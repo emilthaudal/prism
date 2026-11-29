@@ -16,6 +16,9 @@ const (
 	batchHeading = "Emil's answers:"
 	// showOptionsText asks an agent for a picture per option; %s is its quoted ask.
 	showOptionsText = "Render each option of your ask %s to an image and ask again with (see: PATH) after each option, but only if the options are visual (icons, colours, layouts, screenshots). If they are words or plans an image can't show, say so in one line and leave your ask as it is."
+	// askAboutText is Emil's question about an ask; %s are the quoted ask and his words. It says the
+	// answer is text, so an agent doesn't render pictures for a staging check (EMI-503).
+	askAboutText = "Emil asks about your ask %s: %s (Answer him in words in your reply and leave the ask open as it is. Render images only if he asks for pictures.)"
 )
 
 // batchAnswer is one answer of a batch: Option is 1-based, or Text is the answer in words.
@@ -139,7 +142,7 @@ func askText(q store.Question, words string, showOptions bool) string {
 	if showOptions {
 		return fmt.Sprintf(showOptionsText, quoteAsk(q.Question))
 	}
-	return fmt.Sprintf("Emil asks about your ask %s: %s", quoteAsk(q.Question), words)
+	return fmt.Sprintf(askAboutText, quoteAsk(q.Question), words)
 }
 
 // askQuestion tells whoever asked question id what Emil wants to know, without answering it: a

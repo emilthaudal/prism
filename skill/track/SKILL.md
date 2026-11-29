@@ -60,6 +60,8 @@ When a milestone is a PR, put its ref on it instead of in prose: `tracks milesto
 
 Emil answers from the pane or Prism as one line, "Emil's answer to your ask N, "the ask's text": the option or his words." That line answers that one ask and nothing else. The command prints the asks, numbered. End your reply with them, so Emil can answer in one message ("1 yes, 2 B"). If it prints `closed`, Emil closed the track meanwhile: say so in your reply. If it prints `renamed to NEW`, use NEW from then on.
 
+"Emil asks about your ask "…": his words" is a question, not an answer: answer it in words in your reply and leave the ask on the card as it is. Render images or re-ask with `(see: PATH)` only when he asks for pictures, which Prism's "Show me the options" does in its own words (EMI-503).
+
 ## You own the track to the door
 
 You are the track's owner, not a step in someone else's pipeline (Emil, 26 Nov). Getting the goal shipped is yours: nobody else will notice a PR that sits unqueued, unreviewed or unmerged. For each PR the track opens, carry it through every step without being told:
