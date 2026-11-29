@@ -34,7 +34,9 @@ struct BoardView: View {
     }
 
     var body: some View {
-        let s = store.snapshot
+        // The work, not the whole snapshot: a report or message arriving in the chat leaves the board alone (EMI-504).
+        let _ = BodyProbe.hit("board")
+        let s = store.work
         let now = store.now
         let active = model.activeQuestion(in: s)?.id
         let placements = board.placements
@@ -358,6 +360,7 @@ struct QuestionCard: View {
     var pick: () -> Void
 
     var body: some View {
+        let _ = BodyProbe.hit("question-card")
         Button(action: pick) { card }
             .buttonStyle(RowButtonStyle(fill: Theme.cardFill, radius: Theme.cardRadius, card: true, decides: true))
             .targetID("card:\(question.id)")
@@ -546,6 +549,7 @@ struct DoneReport: View {
     var open: () -> Void
 
     var body: some View {
+        let _ = BodyProbe.hit("report-card")
         Button(action: open) { card }
             .buttonStyle(RowButtonStyle(fill: Theme.cardFill, radius: Theme.cardRadius, card: true, informs: true))
     }

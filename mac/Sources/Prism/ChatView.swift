@@ -130,6 +130,8 @@ struct AgentMessage: View {
         }
         .conversationText()
         .frame(maxWidth: .infinity, alignment: .leading)
+        // A selection stops at the edge of a paragraph, list or table, so the whole message copies from here (EMI-506).
+        .copyOnHover(text, help: "Copy the whole message")
     }
 }
 

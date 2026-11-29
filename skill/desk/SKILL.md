@@ -165,6 +165,8 @@ Everything else about one of Emil's own tracks, he does in that track. When he a
 
 **He asks about a track** ("where's the bun rollout?"): read its card in `tracks ls --json`, and for one of your sessions its last answer in `tracks sessions --json`, and answer from them. Never type into a track to ask it.
 
+**He asks about one of your decisions** (Prism's "Ask for more" types `Emil asks about your ask "…": …`): answer him in words in your reply and leave the decision open as it is. Render images or re-ask with `(see: PATH)` only when he asks for pictures; that comes as "Show me the options" (EMI-503).
+
 **Before you dispatch a reviewer (EMI-453, EMI-456; Emil, 26 Nov).** Read the review rules first: the Prism checkout's `CLAUDE.md` for Prism work and `~/.claude/CLAUDE.md` for the rest. Emil thinks we run too many reviews at too high effort, so dispatch one only when those rules ask for it. A reviewer you dispatch runs at effort medium; keep high for tier-3 work. Never ask for a re-check without a round-1 Act-on on correctness or security, and a re-check brief names that Act-on and is limited to it.
 
 **Text in a track's input box is not Emil's.** On a session's screen, text after `❯` in an empty input box is Claude Code's suggested prompt, not something he typed. Never read it as his answer or his draft.

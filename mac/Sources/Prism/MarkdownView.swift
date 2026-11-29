@@ -69,11 +69,63 @@ private extension View {
     }
 }
 
+/// A small Copy button that says "Copied" for a moment after a click.
+struct CopyButton: View {
+    var text: String
+    var help = "Copy"
+    @State private var copied = false
+
+    var body: some View {
+        Button(copied ? "Copied" : "Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.prismMeta)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, Space.s)
+        .padding(.vertical, Space.xs)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Space.s, style: .continuous))
+        .help(help)
+    }
+}
+
+extension View {
+    /// Shows `CopyButton` in the top-trailing corner while the pointer is over the view.
+    func copyOnHover(_ text: String, help: String = "Copy", top: CGFloat = 0, trailing: CGFloat = 0) -> some View {
+        modifier(CopyOnHover(text: text, help: help, top: top, trailing: trailing))
+    }
+}
+
+private struct CopyOnHover: ViewModifier {
+    var text: String
+    var help: String
+    var top: CGFloat
+    var trailing: CGFloat
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                CopyButton(text: text, help: help)
+                    .padding(.top, top)
+                    .padding(.trailing, trailing)
+                    .opacity(hovering ? 1 : 0)
+                    .allowsHitTesting(hovering)
+                    .animation(Motion.fades(Motion.fade, reduce: reduce), value: hovering)
+            }
+            .onHover { hovering = $0 }
+    }
+}
+
 struct CodeBlock: View {
     var code: String
-    @State private var hovering = false
-    @State private var copied = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -85,29 +137,7 @@ struct CodeBlock: View {
         }
         .scrollIndicators(.automatic)
         .blockSurface()
-        .overlay(alignment: .topTrailing) {
-            Button(copied ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(code, forType: .string)
-                copied = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    copied = false
-                }
-            }
-            .buttonStyle(.plain)
-            .font(.prismMeta)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, Space.s)
-            .padding(.vertical, Space.xs)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Space.s, style: .continuous))
-            .padding(.top, Space.s)
-            .padding(.trailing, Space.s - Space.l)
-            .opacity(hovering ? 1 : 0)
-            .allowsHitTesting(hovering)
-            .animation(Motion.fades(Motion.fade, reduce: reduce), value: hovering)
-        }
-        .onHover { hovering = $0 }
+        .copyOnHover(code, help: "Copy the code", top: Space.s, trailing: Space.s - Space.l)
     }
 }
 

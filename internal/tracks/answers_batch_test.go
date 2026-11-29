@@ -128,7 +128,8 @@ func TestAskingForMoreTypesTheAskAndLeavesTheQuestionOpen(t *testing.T) {
 	if err != nil || queued || status != "asked about D1" {
 		t.Fatalf("%q %v %v", status, queued, err)
 	}
-	if got, want := sentText(bin), "Emil asks about your ask \"Which index?\": which is faster?"; got != want {
+	// It asks for words, not pictures (EMI-503).
+	if got, want := sentText(bin), "Emil asks about your ask \"Which index?\": which is faster? (Answer him in words in your reply and leave the ask open as it is. Render images only if he asks for pictures.)"; got != want {
 		t.Errorf("typed %q", got)
 	}
 	if q := questionNow(t, 1); !q.Open() || !q.AnsweredAt.IsZero() {
@@ -165,7 +166,7 @@ func TestAnAskToABusyAgentIsHeldAndTypedWhenItStops(t *testing.T) {
 	}
 	agentIs(t, bin, "done", "")
 	d.once()
-	if got := sentText(bin); got != "Emil asks about your ask \"Which index?\": why?" {
+	if got := sentText(bin); !strings.HasPrefix(got, "Emil asks about your ask \"Which index?\": why? (") {
 		t.Errorf("typed %q", got)
 	}
 	if len(pendingAsks.all()) != 0 || !questionNow(t, 1).Open() {

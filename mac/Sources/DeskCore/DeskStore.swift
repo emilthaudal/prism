@@ -44,9 +44,19 @@ public struct Notice: Equatable, Sendable {
 public final class DeskStore {
     public private(set) var snapshot = Snapshot.empty {
         didSet {
-            boardCache = nil
+            let w = Self.work(of: snapshot)
+            if w != work { work = w }
             if let id = notice?.questionID, snapshot.question(id)?.isOpen != true { notice = nil }
         }
+    }
+    /// The snapshot without the conversation, the sequence number and the desk's status: what the board draws from.
+    /// It changes only when one of those parts does, so a report arriving in the chat doesn't redraw the board (EMI-504).
+    public private(set) var work = Snapshot.empty {
+        didSet { boardCache = nil }
+    }
+
+    static func work(of s: Snapshot) -> Snapshot {
+        Snapshot(desk: DeskInfo(session: s.desk.session), tracks: s.tracks, sessions: s.sessions, questions: s.questions, handled: s.handled)
     }
     public private(set) var loaded = false
     public private(set) var connection = Connection.connecting
@@ -83,7 +93,7 @@ public final class DeskStore {
     /// The snapshot's board, worked out once per change of the snapshot. Each question card asked for its dialog and
     /// staged answers, and each ask built a Board of its own: 30 open questions sorted some 30 times per redraw.
     public var board: Board {
-        let s = snapshot
+        let s = work
         if let cached = boardCache { return cached }
         let fresh = Board(s)
         boardCache = fresh
@@ -203,7 +213,8 @@ public final class DeskStore {
 
     /// A permission prompt is answered on its own and never batched.
     private func isPermission(_ q: Question) -> Bool {
-        q.session.flatMap { snapshot.session($0) }?.waitsOnPermission == true
+        // `work`: every board card asks this, and a chat message must not redraw them (EMI-504).
+        q.session.flatMap { work.session($0) }?.waitsOnPermission == true
     }
 
     /// The open questions of `q`'s dialog that an answer can still be staged for: not counting down, not permission
@@ -243,7 +254,7 @@ public final class DeskStore {
 
     /// The dialog ⌘↩ sends for: `preferring`'s, else the first with a staged answer.
     public func stagedDialog(preferring questionID: String?) -> String? {
-        if let id = questionID, let q = snapshot.question(id), stagedCount(for: q.dialog) > 0 { return q.dialog }
+        if let id = questionID, let q = work.question(id), stagedCount(for: q.dialog) > 0 { return q.dialog }
         return board.needsYou.first { staged[$0.id] != nil }?.dialog
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import DeskCore
 import SwiftUI
 
@@ -84,11 +85,16 @@ extension View {
         contentShape(Rectangle()).onTapGesture { focus.wrappedValue = field }
     }
 
-    /// Shift+return makes a new line in a field that otherwise sends on return.
+    /// Shift+return makes a new line at the caret, replacing any selection, in a field that otherwise sends on return
+    /// (EMI-507). The field editor does the insert, so it lands where the caret is and Undo takes it back.
     func newlineOnShiftReturn(in text: Binding<String>) -> some View {
         onKeyPress(.return, phases: .down) { press in
             guard press.modifiers.contains(.shift) else { return .ignored }
-            text.wrappedValue += "\n"
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                editor.insertNewlineIgnoringFieldEditor(nil)
+            } else {
+                text.wrappedValue += "\n"
+            }
             return .handled
         }
     }

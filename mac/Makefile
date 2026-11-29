@@ -81,9 +81,11 @@ readme-shots: app
 # Plays SCRIPT on the fixture while recording the window in the background, then prints one line per step (duration,
 # late frames, duplicates) and fails when one hitches, plays twice or doubles. REDUCE_MOTION=1 runs it with Reduce Motion
 # on for Prism alone and also fails on movement beyond fades. See docs/motion.md.
-# Messages, cards and sessions arriving and leaving (EMI-460), on a fixture long enough to scroll.
+# MOTION_RUNS=N films it N times and fails a step only when it failed in every run (EMI-505).
+# Messages, cards and sessions arriving and leaving (EMI-460), on a fixture long enough to scroll. Best of 3: its steps
+# showed a late or repeated frame in some runs and not others, on main and on its parent alike (EMI-505).
 motion-arrive:
-	$(MAKE) motion FIXTURE=../mock/serve-fixture-long.json SCRIPT=scripts/motion-arrive.json
+	MOTION_RUNS=$${MOTION_RUNS:-3} $(MAKE) motion FIXTURE=../mock/serve-fixture-long.json SCRIPT=scripts/motion-arrive.json
 
 # Loading, answering, undoing and sending a decision in the composer (EMI-461).
 motion-composer:

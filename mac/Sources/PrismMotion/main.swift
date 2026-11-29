@@ -5,13 +5,14 @@ import ScreenCaptureKit
 
 // prism-motion record PID DIR: records the largest window of PID with ScreenCaptureKit, filtered to that window, so
 // nothing is activated or brought forward, until the app writes DIR/timings.json; then takes a still of the end state.
-// prism-motion check DIR: judges each scripted step and exits 1 when one hitches, plays twice or doubles.
+// prism-motion check DIR: judges each scripted step and exits 1 when one hitches, plays twice or doubles. With several
+// DIRs, runs of one script, a step fails only when it failed in every run; one that failed in some is shown as flaky.
 // prism-motion ui-compare CAPTURES BASELINES SCRIPT LABEL: compares each of the script's stills in CAPTURES with the one of
 // the same name in BASELINES (settings from the script's "ui" block), prints a line each and exits 1 on a difference.
 
 /// Pictures are the window's point size divided by this: enough to see a row move, small enough to keep every frame.
 let scaleDown = 4.0
-let usage = "usage: prism-motion record PID DIR | prism-motion check DIR [--detail] | prism-motion ui-compare CAPTURES BASELINES SCRIPT LABEL"
+let usage = "usage: prism-motion record PID DIR | prism-motion check DIR [DIR...] [--detail] | prism-motion ui-compare CAPTURES BASELINES SCRIPT LABEL"
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
     FileHandle.standardError.write(Data("prism-motion: \(message)\n".utf8))
@@ -129,7 +130,23 @@ func record(pid: Int32, dir: URL) async throws {
     print("recorded \(recorder.count) frames at \(width)x\(height) into \(dir.path)")
 }
 
-func check(dir: URL, detail: Bool) throws -> Bool {
+/// Judges each run, then with more than one judges them together: a step fails only when it failed in every run (EMI-505).
+func check(dirs: [URL], detail: Bool) throws -> Bool {
+    guard dirs.count > 1 else { return !(try check(dir: dirs[0], detail: detail).failed) }
+    var reports: [MotionCheck.Report] = []
+    for (i, dir) in dirs.enumerated() {
+        print("run \(i + 1) of \(dirs.count): \(dir.lastPathComponent)")
+        reports.append(try check(dir: dir, detail: detail))
+        print("")
+    }
+    let best = BestOf(reports)
+    print("best of \(dirs.count):")
+    best.lines.forEach { print($0) }
+    return !best.failed
+}
+
+@discardableResult
+func check(dir: URL, detail: Bool) throws -> MotionCheck.Report {
     let timings = try JSONDecoder().decode(Timings.self, from: Data(contentsOf: dir.appendingPathComponent(RunFiles.timings)))
     let recording = try JSONDecoder().decode(Recording.self, from: Data(contentsOf: dir.appendingPathComponent(RunFiles.frames)))
     let size = recording.width * recording.height
@@ -151,7 +168,7 @@ func check(dir: URL, detail: Bool) throws -> Bool {
             for c in s.changes { print(String(format: "  +%4.0fms  %6d px  box %@", c.at * 1000, c.pixels, c.box.map(String.init).joined(separator: ","))) }
         }
     }
-    return !report.failed
+    return report
 }
 
 /// The parts of a demo script the comparison reads.
@@ -200,10 +217,11 @@ switch (args.first, args.count) {
 case ("record", 3):
     guard let pid = Int32(args[1]) else { fail(usage, code: 2) }
     do { try await record(pid: pid, dir: URL(fileURLWithPath: args[2])) } catch { fail("\(error)") }
-case ("check", 2), ("check", 3):
-    let detail = args.count == 3 && args[2] == "--detail"
-    guard args.count == 2 || detail else { fail(usage, code: 2) }
-    do { exit(try check(dir: URL(fileURLWithPath: args[1]), detail: detail) ? 0 : 1) } catch { fail("\(error)") }
+case ("check", _) where args.count >= 2:
+    let detail = args.contains("--detail")
+    let dirs = args.dropFirst().filter { $0 != "--detail" }.map { URL(fileURLWithPath: $0) }
+    guard !dirs.isEmpty else { fail(usage, code: 2) }
+    do { exit(try check(dirs: dirs, detail: detail) ? 0 : 1) } catch { fail("\(error)") }
 case ("ui-compare", 5):
     do { exit(try uiCompare(captures: URL(fileURLWithPath: args[1]), baselines: URL(fileURLWithPath: args[2]), script: URL(fileURLWithPath: args[3]), label: args[4]) ? 0 : 1) } catch { fail("\(error)") }
 default:
