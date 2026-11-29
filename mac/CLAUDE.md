@@ -29,5 +29,9 @@ Prism is the desk's native window (renamed from Desk on 2026-11-25; the CLI keep
 - `make stress` writes worst-case fixtures into build/stress (scripts/stress-fixture.py): `big` (40 tracks, 120 sessions,
   30 open questions, 2000 messages, plus `replay.json`, a report every half second), `worst` (long, one-letter, emoji and
   non-Latin names, huge counts, missing fields) and `empty`. An idle window should sit near 0 % CPU on `big` (`top -l`).
+- `PRISM_BODY_PROBE=1` makes `BodyProbe.hit` print `body NAME` to stderr on each body run (board, milestones, question
+  and report cards). Run the binary on `big` with `--background --demo-script build/stress/big/replay.json` and count
+  them: the replay's reports should add none to the board (EMI-504). The board reads `store.work`, the snapshot without
+  the conversation; a board view that reads `store.snapshot` redraws on every chat message.
 - One spacing scale (`Space` in Theme.swift), native controls first, text never closer to a shape's edge than its corner
   radius.

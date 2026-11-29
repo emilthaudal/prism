@@ -13,7 +13,8 @@ struct MilestoneSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        let briefs = BoardPlan.openBriefs(store.snapshot)
+        let _ = BodyProbe.hit("milestones")
+        let briefs = BoardPlan.openBriefs(store.work)
         if !briefs.isEmpty {
             SectionHeading("Tracks", count: briefs.count)
             BoardGroup {
