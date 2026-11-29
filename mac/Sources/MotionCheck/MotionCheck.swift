@@ -317,6 +317,47 @@ public struct MotionCheck: Sendable {
     }
 }
 
+/// Several runs of one script judged together (EMI-505). A step that hitched once in three runs on a quiet Mac was film
+/// noise more often than a hitch, so a step fails only when it failed in every run; one that failed in some is flaky.
+public struct BestOf: Equatable, Sendable {
+    public struct Step: Equatable, Sendable {
+        public var name: String
+        /// The runs this step failed in, and the problems of each.
+        public var failures: [[String]]
+        public var runs: Int
+        public var failed: Bool { failures.count == runs }
+        public var flaky: Bool { !failures.isEmpty && !failed }
+    }
+
+    public var steps: [Step]
+    /// The end state differed from the still in every run that took one.
+    public var endFailed: Bool
+    public var failed: Bool { endFailed || steps.contains(where: \.failed) }
+
+    public init(_ reports: [MotionCheck.Report]) {
+        let names = reports.first?.steps.map(\.name) ?? []
+        steps = names.enumerated().map { i, name in
+            let failures = reports.compactMap { r in i < r.steps.count && !r.steps[i].problems.isEmpty ? r.steps[i].problems : nil }
+            return Step(name: name, failures: failures, runs: reports.count)
+        }
+        let ends = reports.compactMap(\.endClean)
+        endFailed = !ends.isEmpty && ends.allSatisfy { !$0 }
+    }
+
+    /// One line per step: ok, flaky with what it showed, or FAIL when it failed every run.
+    public var lines: [String] {
+        let width = steps.map(\.name.count).max() ?? 0
+        var out = steps.enumerated().map { i, s in
+            let name = s.name.padding(toLength: width, withPad: " ", startingAt: 0)
+            let shown = Array(Set(s.failures.flatMap { $0 })).sorted().joined(separator: ", ")
+            let verdict = s.failed ? "FAIL \(shown) in all \(s.runs) runs" : s.flaky ? "ok, flaky: \(shown) in \(s.failures.count) of \(s.runs) runs" : "ok"
+            return "\(String(format: "%2d", i + 1))  \(name)  \(verdict)"
+        }
+        out.append(endFailed ? "end state differs from the still in every run: FAIL" : "end state: ok")
+        return out
+    }
+}
+
 extension MotionCheck.Report {
     /// One line per step, then the end state.
     public var lines: [String] {

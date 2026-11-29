@@ -205,3 +205,34 @@ private func fade(_ t: Double, from: Double, to: Double) -> [UInt8] {
         #expect(report.steps[0].problems.contains("still moving at the next step"))
     }
 }
+
+/// EMI-505: several runs of one script, judged together.
+@Suite struct BestOfTests {
+    private func report(_ problems: [[String]], end: Bool? = true) -> MotionCheck.Report {
+        MotionCheck.Report(steps: problems.enumerated().map { i, p in MotionCheck.StepResult(name: "step \(i + 1)", problems: p) }, endClean: end, nominalInterval: 1.0 / 120)
+    }
+
+    @Test func aStepThatHitchedInSomeRunsIsFlakyNotFailed() {
+        let best = BestOf([report([["hitch"], []]), report([[], []]), report([["hitch"], []])])
+        #expect(!best.failed)
+        #expect(best.steps[0].flaky)
+        #expect(best.lines[0].hasSuffix("ok, flaky: hitch in 2 of 3 runs"))
+        #expect(best.lines[1].hasSuffix("ok"))
+    }
+
+    @Test func aStepThatFailedInEveryRunFails() {
+        let best = BestOf([report([[], ["hitch"]]), report([[], ["hitch", "played twice"]])])
+        #expect(best.failed)
+        #expect(best.lines[1].hasSuffix("FAIL hitch, played twice in all 2 runs"))
+    }
+
+    @Test func theEndStateFailsOnlyWhenEveryRunDiffered() {
+        #expect(!BestOf([report([[]], end: false), report([[]], end: true)]).failed)
+        #expect(BestOf([report([[]], end: false), report([[]], end: false)]).failed)
+    }
+
+    @Test func oneRunIsJudgedAsBefore() {
+        #expect(BestOf([report([["hitch"]])]).failed)
+        #expect(!BestOf([report([[]])]).failed)
+    }
+}

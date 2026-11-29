@@ -57,6 +57,11 @@ are not replays), `crossfade`, `lateFrames` and `maxMs` (this step may show that
 before it fails; the default is none, and `expect` plus two 60 Hz frames: the composer's glass morph at send is allowed some, EMI-496), and `again` (plays the action again that many seconds later in the same step, to see
 a change that fires twice fail).
 
+`MOTION_RUNS=N` films the script N times into `run-1` … `run-N` and judges them together: a step fails only when it failed
+in every run, and one that failed in some reads `ok, flaky: …` with what it showed. `make motion-arrive` runs best of 3,
+since its steps showed one or two late or repeated frames in some runs and not others, on main and on its parent alike
+(EMI-505). A real hitch shows in every run and still fails.
+
 `Prism --fixture F --demo-script S` plays a script without recording. With `--motion-dir D` it waits for the
 recorder, then writes `D/timings.json`: each step's start and the display link's frame times, on the host clock that
 ScreenCaptureKit stamps its frames with. Each step is also an `OSSignposter` interval (subsystem `dk.thaudal.prism`,
