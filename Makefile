@@ -20,6 +20,8 @@ audit:
 install:
 	go build -o $(HOME)/.local/bin/tracks ./cmd/tracks
 	go build -o $(HOME)/.local/bin/prism ./cmd/prism
+	# Restart prism server so it runs the new build; a machine without the launch agent skips it.
+	-launchctl kickstart -k gui/$$(id -u)/dev.emilthaudal.tracks-serve 2>/dev/null
 
 # Links each skill into Claude Code's personal skills, so /track and /lead read this checkout.
 install-skills:
