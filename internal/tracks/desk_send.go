@@ -298,7 +298,7 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 			lines = append(lines, "could not deliver note to "+label+", it stays held: "+oneLine(errors.Join(err, rerr).Error()))
 			continue
 		}
-		lines = append(lines, "delivered note to "+label)
+		lines = append(lines, deliveredNote+label)
 	}
 	return lines, nil
 }

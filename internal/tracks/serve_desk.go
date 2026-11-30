@@ -84,22 +84,25 @@ type deskRunner struct {
 	ended []string
 	// context is the tokens of the desk's last call; compacting is a /compact under way.
 	context    int
-	compacting bool // interim holds the labels of interim reports the server logged without waking the desk,
-	// since interimAt; interimWake after that, one line tells the desk about them.
-	interim   []string
-	interimAt time.Time
+	compacting bool
+	// held is the labels of events the server logged without waking the desk, since heldAt;
+	// heldWake after that, one line tells the desk about them. settling is a turn deskSettle
+	// will start.
+	held     []string
+	heldAt   time.Time
+	settling bool
 }
 
-// interimWake is how long interim reports gather in the handled log before one line wakes the desk.
-var interimWake = 30 * time.Minute
+// heldWake is how long held events gather in the handled log before one line wakes the desk.
+var heldWake = 30 * time.Minute
 
-// interimDid is the handled-log line for an interim report: the session's own first line.
-func interimDid(label, text string) string {
+// heldDid is the handled-log line for a report the server held: the session's own first line.
+func heldDid(label, what, text string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(cleanText(text)), "\n")
 	if first = sanitizeAnswer(first); first == "" {
 		first = "no message"
 	}
-	return label + " reported, still working: " + first
+	return label + " " + what + ": " + first
 }
 
 // The nudge: past either, the desk's next batch tells it its context is long.
@@ -242,7 +245,26 @@ func (r *deskRunner) event(line string) {
 	defer r.mu.Unlock()
 	r.events = append(r.events, line)
 	r.bump()
-	r.flush()
+	r.flushSoon()
+}
+
+// flushSoon starts the desk's next turn deskSettle from now, so the events that follow within
+// it share the turn; a turn that starts meanwhile takes them. Callers hold r.mu.
+func (r *deskRunner) flushSoon() {
+	if deskSettle <= 0 {
+		r.flush()
+		return
+	}
+	if r.settling {
+		return
+	}
+	r.settling = true
+	time.AfterFunc(deskSettle, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.settling = false
+		r.flush()
+	})
 }
 
 // batch is the next message for the desk: prism server's own notice, Emil's messages, then the
@@ -661,9 +683,11 @@ func (r *deskRunner) watch(ctx context.Context) {
 				}
 			}
 			r.mu.Lock()
-			r.events = append(r.events, lines...)
 			r.bump()
-			r.flush()
+			if len(lines) > 0 {
+				r.events = append(r.events, lines...)
+				r.flushSoon()
+			}
 			r.mu.Unlock()
 		}
 		select {
@@ -674,35 +698,38 @@ func (r *deskRunner) watch(ctx context.Context) {
 	}
 }
 
-// logInterim writes an interim report to the handled log and holds it for the batch line.
-func (r *deskRunner) logInterim(e deskEvent) bool {
-	label := sessionLabel(e.track, "", e.session)
-	err := withBareStore(func(st *store.Store) error {
-		_, err := st.LogDesk(e.track, "noted", "", interimDid(label, e.text))
-		return err
-	})
-	if err != nil {
-		r.logf("logging an interim report: %v", err)
-		return false
+// hold writes did to track's handled log, unless did is "" because the log has the event
+// already, and holds label for the batch line. It is false when the log write failed; the
+// event then goes to the desk.
+func (r *deskRunner) hold(track, did, label string) bool {
+	if did != "" {
+		err := withBareStore(func(st *store.Store) error {
+			_, err := st.LogDesk(track, "noted", "", did)
+			return err
+		})
+		if err != nil {
+			r.logf("logging %s: %v", label, err)
+			return false
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.interim) == 0 {
-		r.interimAt = time.Now()
+	if len(r.held) == 0 {
+		r.heldAt = time.Now()
 	}
-	r.interim = append(r.interim, label)
+	r.held = append(r.held, label)
 	return true
 }
 
-// interimDue is the one line that wakes the desk for the interim reports held longer than interimWake.
-func (r *deskRunner) interimDue(now time.Time) []string {
+// heldDue is the one line that wakes the desk for the events held longer than heldWake.
+func (r *deskRunner) heldDue(now time.Time) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.interim) == 0 || now.Sub(r.interimAt) < interimWake {
+	if len(r.held) == 0 || now.Sub(r.heldAt) < heldWake {
 		return nil
 	}
-	line := fmt.Sprintf("%s logged in the handled log without waking you since %s: %s", plural(len(r.interim), "interim report"), r.interimAt.Format("15:04"), strings.Join(r.interim, ", "))
-	r.interim = nil
+	line := fmt.Sprintf("%s logged in the handled log without waking you since %s: %s", plural(len(r.held), "event"), r.heldAt.Format("15:04"), strings.Join(r.held, ", "))
+	r.held = nil
 	return []string{line}
 }
 
@@ -724,19 +751,34 @@ func (r *deskRunner) watchOnce() ([]string, []store.Entry) {
 	r.mu.Unlock()
 	var lines []string
 	var reports []store.Entry
-	for _, e := range evs {
+	sorted := r.sortDone(evs)
+	for i, e := range evs {
 		if e.session != "" {
 			reports = append(reports, store.Entry{Role: store.RoleReport, Session: e.session, Outcome: e.outcome, Text: e.text})
 		}
-		if e.interim && e.track != "" && r.logInterim(e) {
+		if sorted[i] {
 			continue
+		}
+		if e.interim && e.track != "" {
+			label := sessionLabel(e.track, "", e.session)
+			if r.hold(e.track, heldDid(label, "reported, still working", e.text), label+" reported") {
+				continue
+			}
 		}
 		lines = append(lines, e.line)
 	}
-	lines = append(lines, r.interimDue(time.Now())...)
 	answered, err := answeredLines()
 	if err != nil {
 		r.logf("reading answers: %v", err)
 	}
-	return append(append(lines, answered...), drainQueue()...), reports
+	var out []string
+	for _, l := range append(append(lines, answered...), drainQueue()...) {
+		// A delivered note and a queued start only join the batch line: the desk logs a note as
+		// it holds it, and logDeskStart logged the start.
+		if label := heldLine(l); label != "" && r.hold("", "", label) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return append(out, r.heldDue(time.Now())...), reports
 }

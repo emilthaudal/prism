@@ -356,7 +356,7 @@ func drainQueue() []string {
 			lines = append(lines, q.Track+" started from the queue, but: "+oneLine(err.Error()))
 			continue
 		}
-		lines = append(lines, q.Track+" started from the queue as "+shortID(id))
+		lines = append(lines, q.Track+startedFromQueue+shortID(id))
 	}
 	return lines
 }
@@ -503,7 +503,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 			if note = oneLine(note); note == "" {
 				note = "no message"
 			}
-			lines = append(lines, deskEvent{line: fmt.Sprintf("%s %s: %s", label, s.Status, note), session: s.ID, outcome: s.Status, text: note})
+			lines = append(lines, deskEvent{line: fmt.Sprintf("%s %s: %s", label, s.Status, note), session: s.ID, outcome: s.Status, text: note, track: s.Track})
 		}
 	}
 	if err := withBareStore(func(st *store.Store) error { return st.DeliverReports(ids) }); err != nil {
