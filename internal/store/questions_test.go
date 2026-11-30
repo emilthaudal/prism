@@ -241,6 +241,12 @@ func TestParseAskReadsThe30NovAsks(t *testing.T) {
 			t.Errorf("%q parsed as %+v", in, got.Options)
 		}
 	}
+	if got := ParseAsk("Ship now, or wait until Monday? Recommend: yes, it is flagged."); got.Recommended != 1 || got.Options[0].Label != "Yes" {
+		t.Errorf("yes/no recommendation lost to the , or reading: %+v", got)
+	}
+	if got := ParseAsk("Pick 1) a 2) b. Recommend: 1. The reviewer said recommendation: 2."); got.Recommended != 1 || len(got.Options) != 2 {
+		t.Errorf("a lower-case recommendation: in the text was taken for the mark: %+v", got)
+	}
 }
 
 func TestMigrationMirrorsTheOpenAsksAlreadyThere(t *testing.T) {

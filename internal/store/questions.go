@@ -536,7 +536,8 @@ var (
 	numberedMark = regexp.MustCompile(`\(?(\d)[.)]\s`)
 	yesNoStart   = regexp.MustCompile(`(?i)^(yes|no)\b`)
 	// recommendMarks also take "Recommended:" and "Recommendation:", which sessions write too.
-	recommendMarks = regexp.MustCompile(`(?i)\brecommend(?:ed|ation)?:`)
+	// Only a capital R, so "the reviewer said recommendation: 2" in the text is not taken for it.
+	recommendMarks = regexp.MustCompile(`\bRecommend(?:ed|ation)?:`)
 )
 
 // validMarks are the numbered marks that start the text or follow a space.
@@ -592,7 +593,8 @@ func ParseAsk(text string) ParsedAsk {
 		p.Recommended = pickedByLabel(p.Options, p.Recommendation)
 		return p
 	}
-	if p.Options = orClauses(p.Question); len(p.Options) > 0 {
+	// A yes/no recommendation makes it a yes/no question, even when its wording has ", or".
+	if p.Options = orClauses(p.Question); len(p.Options) > 0 && !yesNoStart.MatchString(p.Recommendation) {
 		p.Recommended = pickedByLabel(p.Options, p.Recommendation)
 		return p
 	}
