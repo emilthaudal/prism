@@ -55,6 +55,29 @@ import Testing
         #expect(after.track(leaving.id)?.mode == "background")
     }
 
+    @MainActor
+    @Test func closingATrackConfirmsOnceNamingWhatItDropsThenLogsIt() async throws {
+        var snap = try loadFixture()
+        let i = try #require(snap.tracks.firstIndex { $0.check == nil })
+        snap.tracks[i].check = TrackCheck(text: "pr 985 approved")
+        let id = snap.tracks[i].id
+        let client = FixtureClient(snapshot: snap)
+        let store = DeskStore(client: client)
+        store.adopt(await client.snapshot())
+        store.requestClose(id)
+        let r = try #require(store.closeRequest)
+        #expect(r.drops.contains { $0.contains("pr 985 approved") })
+        #expect(await client.snapshot().track(id) != nil)
+        store.cancelClose()
+        #expect(await client.snapshot().track(id) != nil)
+        store.requestClose(id)
+        await store.confirmClose()
+        #expect(store.closeRequest == nil)
+        let after = await client.snapshot()
+        #expect(after.track(id) == nil)
+        #expect(after.handled.contains { $0.track == id && $0.kind == "closed" && $0.canUndo })
+    }
+
     @Test func aTrackListsItsSessionsOnlyWhenTwoOrMoreRun() throws {
         // Compact (Emil, 26 Nov): one row per track; the tree shows only when the track fans out.
         let sidebar = Sidebar(try loadFixture())

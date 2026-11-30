@@ -35,6 +35,8 @@ public enum DeskAction: Equatable, Sendable {
     /// `swap` names the focus track that moves to background when focus is full.
     case mode(track: String, mode: String, swap: String? = nil)
     case open(track: String)
+    /// As `tracks close --yes NAME`; the server logs it in the handled log, where Reopen takes it back.
+    case closeTrack(track: String)
     /// Takes back a handled entry, as u does in the pane: reopens a track the desk closed.
     case undoHandled(id: String)
     /// Ends the desk's session and starts a fresh one; refused while the desk is in a turn.
@@ -58,6 +60,7 @@ public enum DeskAction: Equatable, Sendable {
         case .mode(let id, let mode, let swap):
             ("v1/tracks/\(Self.escape(id))/mode", swap.map { ["mode": mode, "swap": $0] } ?? ["mode": mode])
         case .open(let id): ("v1/tracks/\(Self.escape(id))/open", nil)
+        case .closeTrack(let id): ("v1/tracks/\(Self.escape(id))/close", nil)
         case .undoHandled(let id): ("v1/handled/\(Self.escape(id))/undo", nil)
         case .restartDesk: ("v1/desk/restart", nil)
         }

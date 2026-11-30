@@ -350,6 +350,35 @@ func TestServeTrackModeAndDeskMessage(t *testing.T) {
 	}
 }
 
+// EMI-524: Emil closes a track from the app. The track leaves the snapshot, the close shows in
+// the handled log, and the desk is not told.
+func TestServeTrackClose(t *testing.T) {
+	desk, c := liveHome(t)
+	tid := c.snapshot().Tracks[2].ID
+	if code, v := c.post("/v1/tracks/"+tid+"/close", ""); code != 200 {
+		t.Fatalf("close: %d %v", code, v)
+	}
+	s := c.snapshot()
+	for _, tr := range s.Tracks {
+		if tr.ID == tid {
+			t.Errorf("track %s still open", tid)
+		}
+	}
+	found := false
+	for _, h := range s.Handled {
+		found = found || h.Kind == "closed"
+	}
+	if !found {
+		t.Errorf("no closed entry in the handled log: %+v", s.Handled)
+	}
+	if _, n := desk.state(); n != 0 {
+		t.Errorf("the desk was told: %v", desk.events)
+	}
+	if code, _ := c.post("/v1/tracks/"+tid+"/close", ""); code != http.StatusNotFound {
+		t.Errorf("close again: %d", code)
+	}
+}
+
 // readSSEEvents reads SSE events until n arrived or the stream ends.
 func readSSEEvents(t *testing.T, body io.Reader, n int) []apiEvent {
 	t.Helper()

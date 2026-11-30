@@ -393,6 +393,8 @@ struct TrackMenu: View {
                     .disabled(mode.mode == row.track.mode)
             }
         }
+        Divider()
+        Button("Close Track…") { store.requestClose(row.id) }
     }
 }
 

@@ -16,6 +16,19 @@ public struct FocusSwap: Equatable, Sendable {
     public var focus: [Track]
 }
 
+/// A close waiting for Emil's one confirmation, with what the close drops.
+public struct CloseRequest: Equatable, Sendable {
+    public var trackID: String
+    public var trackName: String
+    /// What the card still holds: "2 open asks", "waits on pr 985 approved".
+    public var drops: [String]
+
+    public var message: String {
+        drops.isEmpty ? "It has no open asks or checks."
+            : "This drops " + drops.joined(separator: " and ") + ". Reopen it from the handled log if you change your mind."
+    }
+}
+
 /// Something to tell Emil for a moment: an error, or the command to run when Rex isn't there to take a session over.
 public struct Notice: Equatable, Sendable {
     public var text: String
@@ -73,6 +86,7 @@ public final class DeskStore {
     @ObservationIgnored private(set) var noticeExpiry: Task<Void, Never>?
     /// Set when a track cannot go to focus because focus is full: Emil picks which focus track leaves.
     public var focusSwap: FocusSwap?
+    public var closeRequest: CloseRequest?
 
     /// A question that arrived after the first load and is still open.
     @ObservationIgnored public var onNewQuestion: ((Question) -> Void)?
@@ -454,6 +468,25 @@ public final class DeskStore {
     }
 
     public func cancelFocusSwap() { focusSwap = nil }
+
+    /// Starts closing a track: `closeRequest` holds what the close drops until Emil confirms once.
+    public func requestClose(_ trackID: String) {
+        guard let t = snapshot.track(trackID) else { return }
+        var drops: [String] = []
+        let asks = snapshot.openQuestions.filter { $0.track == trackID && $0.from != "check" }.count
+        if asks > 0 { drops.append(asks == 1 ? "1 open ask" : "\(asks) open asks") }
+        if let c = t.check { drops.append("a check that waits on \(c.text)") }
+        closeRequest = CloseRequest(trackID: trackID, trackName: t.name, drops: drops)
+    }
+
+    public func confirmClose() async {
+        guard let r = closeRequest else { return }
+        closeRequest = nil
+        guard let reply = await send(.closeTrack(track: r.trackID)) else { return }
+        notice = Notice(text: reply.status ?? "Closed \(r.trackName)", symbol: "checkmark.circle")
+    }
+
+    public func cancelClose() { closeRequest = nil }
     /// Opens the track in Rex; a track the desk runs in the background is attached to there.
     public func open(_ trackID: String) async {
         guard let reply = await send(.open(track: trackID)) else { return }

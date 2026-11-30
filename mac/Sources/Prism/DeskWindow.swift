@@ -119,6 +119,11 @@ struct MiddleColumn: View {
             }
         }
         .animation(Motion.fade, value: store.notice)
+        .confirmationDialog("Close this track?", isPresented: Binding(get: { store.closeRequest != nil }, set: { if !$0 { store.cancelClose() } }), presenting: store.closeRequest) { r in
+            Button("Close \(r.trackName)", role: .destructive) { Task { await store.confirmClose() } }
+        } message: { r in
+            Text(r.message)
+        }
         .confirmationDialog("Focus is full", isPresented: Binding(get: { store.focusSwap != nil }, set: { if !$0 { store.cancelFocusSwap() } }), presenting: store.focusSwap) { swap in
             ForEach(swap.focus) { t in
                 Button("Move \(t.name) to Background") { Task { await store.confirmFocusSwap(leaving: t.name) } }

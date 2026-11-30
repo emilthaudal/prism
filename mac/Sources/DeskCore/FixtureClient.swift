@@ -144,6 +144,11 @@ public actor FixtureClient: DeskClient {
             emit(.track(t))
         case .open(let id):
             guard state.track(id) != nil else { throw ClientError.http(status: 404, message: "no track \(id)") }
+        case .closeTrack(let id):
+            guard let t = state.track(id) else { throw ClientError.http(status: 404, message: "no open track \(id)") }
+            emit(.remove(kind: "track", id: id))
+            emit(.handled(Handled(id: nextID(prefix: "e", in: state.handled.map(\.id)), at: now, track: id, kind: "closed", did: "Emil closed it from Prism")))
+            return ActionReply(status: "Closed \(t.name)")
         case .undoHandled(let id):
             guard var h = state.handled.first(where: { $0.id == id }) else { throw ClientError.http(status: 404, message: "no handled entry \(id)") }
             guard h.undone != true else { throw ClientError.http(status: 409, message: "that was taken back already") }

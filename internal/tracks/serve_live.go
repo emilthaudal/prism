@@ -703,6 +703,27 @@ func (l *liveSource) track(ctx context.Context, id, action, mode, swap string) (
 		if err := open([]string{name}, io.Discard, palette{}); err != nil {
 			return 0, nil, err
 		}
+	case "close":
+		// As tracks close --yes NAME, which the app confirmed first. A lead's open threads close
+		// with it, as in the pane. The close is logged for the handled log, so Emil sees it
+		// there and can reopen it; the desk is not told, so it costs no turn.
+		cs, _ := threadsOf(name)
+		var threads []string
+		for _, c := range cs {
+			threads = append(threads, c.Name)
+		}
+		slices.Sort(threads)
+		note, err := closeLead(name, threads, time.Now(), "")
+		if err != nil {
+			return 0, nil, err
+		}
+		if err := withStore(func(st *store.Store) error {
+			_, err := st.LogDesk(name, "closed", "", "Emil closed it from Prism")
+			return err
+		}); err != nil {
+			return 0, nil, fmt.Errorf("%s, but could not log it: %w", note, err)
+		}
+		return http.StatusOK, map[string]string{"status": note}, nil
 	case "loop/stop":
 		msg, err := requestLoopStop(name)
 		if errors.Is(err, errNoLoop) {
