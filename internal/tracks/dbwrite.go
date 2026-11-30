@@ -493,6 +493,7 @@ func runChecksStore(dry bool, eval evaluator, out, errw io.Writer) error {
 		}
 	}
 	refreshMilestones(st, dry, eval, out, errw)
+	askFinishedTracks(st, dry, out, errw)
 	if dry {
 		return nil
 	}

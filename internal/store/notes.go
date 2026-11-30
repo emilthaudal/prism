@@ -29,9 +29,10 @@ const noteSep = "\n\n"
 // busyWhere is the condition, on a sessions row s, under which a note waits: the session works,
 // is blocked, or ended its turn while its subagents still run. Delivering stops the session and
 // resumes it, which would cut those subagents' work, or fork the session while its process
-// lives on for them (EMI-426).
+// lives on for them (EMI-426). A background watcher does not hold a note: a recurring wakeup is
+// listed again at every Stop and would hold it for good.
 const busyWhere = `(s.status IN ('working', 'blocked') OR EXISTS (
-	SELECT 1 FROM session_subagents a WHERE a.session_id = s.id AND a.status = 'working'))`
+	SELECT 1 FROM session_subagents a WHERE a.session_id = s.id AND a.status = 'working' AND a.agent_id NOT LIKE 'bg:%'))`
 
 // SendNote adds text to the session's one held note, or replaces it, and when the session is
 // not busy (busyWhere), or now is true, claims the note for delivery: it is stamped delivered

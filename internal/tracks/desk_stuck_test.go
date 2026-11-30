@@ -116,3 +116,83 @@ func TestIdleSignalReadsTheCard(t *testing.T) {
 		}
 	}
 }
+
+func TestABackgroundWatcherIsSomethingToWakeIt(t *testing.T) {
+	id, seen := stuckSession(t)
+	if out, code := cardIn("waiting_on: CI on main\n", "card", "cleanup"); code != 0 {
+		t.Fatal(out)
+	}
+	poll := func() []string {
+		t.Helper()
+		pollDesk(seen, false) // delivers the stop's report
+		lines, err := pollDesk(seen, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lines
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "watching CI",
+		"background_tasks": []any{map[string]any{"id": "b1", "type": "shell", "status": "running", "description": "watch CI"}}})
+	if lines := poll(); len(lines) != 0 {
+		t.Errorf("a live shell watcher read as stuck: %q", lines)
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "still waiting",
+		"background_tasks": []any{}, "session_crons": []any{map[string]any{"id": "c1", "schedule": "*/5 * * * *", "recurring": true, "prompt": "check CI"}}})
+	if lines := poll(); len(lines) != 0 {
+		t.Errorf("a scheduled wakeup read as stuck: %q", lines)
+	}
+	// The watcher ended, which woke the session, and this turn ended with nothing in flight.
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "still waiting", "background_tasks": []any{}})
+	if lines := poll(); len(lines) != 1 || !strings.HasPrefix(lines[0], "cleanup stuck: waits on") {
+		t.Fatalf("a watcher that ended still counted: %q", lines)
+	}
+	var agents []store.Subagent
+	if err := withBareStore(func(st *store.Store) (err error) { agents, err = st.Subagents(); return err }); err != nil || len(agents) != 0 {
+		t.Errorf("a watcher showed as a subagent: %v %+v", err, agents)
+	}
+}
+
+func TestEmilsOwnFinishedTrackGetsACloseAskOnce(t *testing.T) {
+	id, _ := stuckSession(t)
+	// Emil types into the session: it is his now, and the desk no longer hears of it.
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "finish it up"})
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Done.", "background_tasks": []any{}})
+	if out, code := do("milestones", "cleanup", "set", "one"); code != 0 {
+		t.Fatal(out)
+	}
+	run := func() string {
+		t.Helper()
+		var out, errb strings.Builder
+		if err := runChecks(false, func(string, check) (string, error) { return yes, nil }, &out, &errb); err != nil {
+			t.Fatal(err)
+		}
+		return out.String() + errb.String()
+	}
+	asks := func() []store.Ask {
+		t.Helper()
+		var v store.View
+		if err := withStore(func(st *store.Store) (err error) { v, err = st.Get("cleanup"); return err }); err != nil {
+			t.Fatal(err)
+		}
+		return v.Asks
+	}
+	if out := run(); strings.Contains(out, "asked to close") || len(asks()) != 0 {
+		t.Fatalf("asked with a milestone open: %q", out)
+	}
+	if out, code := do("milestones", "cleanup", "tick", "1"); code != 0 {
+		t.Fatal(out)
+	}
+	if out := run(); !strings.Contains(out, "cleanup: every milestone met and idle, asked to close") {
+		t.Fatalf("no close ask: %q", out)
+	}
+	if a := asks(); len(a) != 1 || a[0].Text != finishedCloseAsk {
+		t.Fatalf("asks: %+v", a)
+	}
+	// Emil drops the ask: the next run does not put it back.
+	if out, code := cardIn("asks:\n", "card", "cleanup"); code != 0 {
+		t.Fatal(out)
+	}
+	if out := run(); strings.Contains(out, "asked to close") || len(asks()) != 0 {
+		t.Errorf("asked again: %q", out)
+	}
+}
