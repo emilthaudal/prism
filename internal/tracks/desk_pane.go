@@ -65,16 +65,8 @@ type handledLog struct {
 	idx     int
 }
 
-// landOn selects the track in the list, unfolding its lead when it is a thread, and reports
-// whether the list has it.
+// landOn selects the track in the list and reports whether the list has it.
 func (m *paneModel) landOn(name string) (tea.Cmd, bool) {
-	if lead, ok := m.parents[name]; ok && !m.unfolded[lead] {
-		if m.unfolded == nil {
-			m.unfolded = map[string]bool{}
-		}
-		m.unfolded[lead] = true
-		m.cards = m.rows()
-	}
 	i := slices.IndexFunc(m.cards, func(c *Card) bool { return c.Name == name })
 	if i < 0 {
 		return nil, false

@@ -323,8 +323,8 @@ func (m *Model) sessionsCol(w, h int) []string {
 			t := r.track
 			var right string
 			switch {
-			case r.lead > 0:
-				right = dimSt.Render(fmt.Sprintf("lead · %d", r.lead))
+			case r.multi > 0:
+				right = dimSt.Render(fmt.Sprintf("%d sessions", r.multi))
 				if _, ok := m.openQuestionOn("", t.ID); ok {
 					right = qChip.Render(" ? ") + " " + right
 				}

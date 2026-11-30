@@ -5,25 +5,15 @@ import (
 	"testing"
 )
 
-// DeleteThread is for a thread whose agent never started; anything with work, asks or an
+// DeleteUnstarted is for a track whose agent never started; anything with work, asks or an
 // outcome stays.
-func TestDeleteThreadOnlyTakesAThreadThatNeverStarted(t *testing.T) {
+func TestDeleteUnstartedOnlyTakesATrackThatNeverStarted(t *testing.T) {
 	s := newStore(t)
-	mustTrack(t, s, "boss")
 	mustTrack(t, s, "plain")
-	if _, err := s.Card("boss", CardUpdate{Role: ptr(RoleLead)}); err != nil {
-		t.Fatal(err)
-	}
-	spawn := func(name string) {
-		t.Helper()
-		if _, err := s.Spawn("boss", SpawnSpec{Name: name, Dir: "/work/" + name, Goal: "g"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	spawn("fresh")
-	spawn("worked")
-	spawn("asking")
-	spawn("closed")
+	mustTrack(t, s, "fresh")
+	mustTrack(t, s, "worked")
+	mustTrack(t, s, "asking")
+	mustTrack(t, s, "closed")
 	if _, err := s.Card("worked", CardUpdate{Where: ptr("did a lot of work")}); err != nil {
 		t.Fatal(err)
 	}
@@ -35,14 +25,12 @@ func TestDeleteThreadOnlyTakesAThreadThatNeverStarted(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"plain":  "is not a thread",
-		"boss":   "is not a thread",
 		"worked": "has started work",
 		"asking": "has asks",
 		"closed": "is closed",
 	} {
-		if err := s.DeleteThread(name); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("DeleteThread(%s) = %v, want an error with %q", name, err, want)
+		if err := s.DeleteUnstarted(name); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("DeleteUnstarted(%s) = %v, want an error with %q", name, err, want)
 		}
 		if _, err := s.Get(name); err != nil {
 			t.Errorf("%s is gone after a refused delete: %v", name, err)
@@ -52,13 +40,13 @@ func TestDeleteThreadOnlyTakesAThreadThatNeverStarted(t *testing.T) {
 	if _, err := s.Card("plain", CardUpdate{BlockedBy: &[]string{"fresh"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteThread("fresh"); err != nil {
-		t.Fatalf("DeleteThread(fresh) = %v", err)
+	if err := s.DeleteUnstarted("fresh"); err != nil {
+		t.Fatalf("DeleteUnstarted(fresh) = %v", err)
 	}
 	if _, err := s.Get("fresh"); err == nil {
 		t.Error("fresh is still there")
 	}
 	if p := get(t, s, "plain"); p.Track.BlockedBy != nil {
-		t.Errorf("plain still waits on the deleted thread: %v", p.Track.BlockedBy)
+		t.Errorf("plain still waits on the deleted track: %v", p.Track.BlockedBy)
 	}
 }

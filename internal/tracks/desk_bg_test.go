@@ -105,7 +105,7 @@ func TestTheDesksStartRunsClaudeInTheBackground(t *testing.T) {
 	if exists(filepath.Join(bin, "rex.newargs")) {
 		t.Error("the desk's start made a Rex session")
 	}
-	settings := threadSettingsPath("refund-retries")
+	settings := deskSettingsPath("refund-retries")
 	args, _ := os.ReadFile(filepath.Join(bin, "claude.bgargs"))
 	if want := "--bg\n-n\nrefund-retries\n--settings\n" + settings + "\n--model\nsonnet\n--effort\nmedium\n/track refund-retries\n"; string(args) != want {
 		t.Errorf("claude args:\n%s\nwant:\n%s", args, want)
@@ -195,7 +195,7 @@ func TestTheDesksStartRefusesAFolderClaudeDoesNotTrust(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "refused: Workspace not trusted") {
 		t.Fatalf("start: %d %q", code, out)
 	}
-	if _, ok := lsTracks(t)["refund-retries"]; ok || exists(cardPath("refund-retries")) || exists(threadSettingsPath("refund-retries")) {
+	if _, ok := lsTracks(t)["refund-retries"]; ok || exists(cardPath("refund-retries")) || exists(deskSettingsPath("refund-retries")) {
 		t.Error("the refused start left its card or settings")
 	}
 	if storeNameTaken("refund-retries") {

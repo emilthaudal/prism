@@ -46,7 +46,7 @@ func TestADeskSessionDropsWhatItDoesNotUse(t *testing.T) {
 	if doc.Permissions == nil || len(doc.Permissions.Deny) != 1 || doc.Permissions.Deny[0] != "Artifact" {
 		t.Errorf("Artifact is not denied: %+v", doc.Permissions)
 	}
-	if doc.SkillOverrides["desk"] != "off" || doc.SkillOverrides["lead"] != "off" || doc.SkillOverrides["track"] != "" {
+	if doc.SkillOverrides["desk"] != "off" || doc.SkillOverrides["track"] != "" {
 		t.Errorf("skill overrides: %+v", doc.SkillOverrides)
 	}
 	if len(doc.EnabledPlugins) != 0 {

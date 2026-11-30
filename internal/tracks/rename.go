@@ -56,11 +56,6 @@ func renameTrack(old, name string, now time.Time) (notes []string, err error) {
 	default:
 		meta = parseCard(name, text).Meta
 	}
-	if meta["parent"] != "" {
-		if err := moveThreadSettings(old, name); err != nil {
-			notes = append(notes, "could not move its Stop hook settings: "+err.Error())
-		}
-	}
 	if sess := meta["rex_session"]; sess != "" {
 		if note := relabelSession(sess, old, name); note != "" {
 			notes = append(notes, note)

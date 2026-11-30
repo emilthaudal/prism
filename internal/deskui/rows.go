@@ -24,14 +24,14 @@ type leftRow struct {
 	count int
 	track *Track
 	sess  *Session // the session itself, or a track's only session
-	lead  int      // a track's sessions when it has more than one
+	multi int      // a track's sessions when it has more than one
 	tree  string   // "├ " or "└ " for a nested session
 }
 
 func (r leftRow) selectable() bool { return r.kind != rowGroup && r.kind != rowBlank }
 
 func (r leftRow) session() *Session {
-	if r.kind == rowSession || (r.kind == rowTrack && r.lead == 0) {
+	if r.kind == rowSession || (r.kind == rowTrack && r.multi == 0) {
 		return r.sess
 	}
 	return nil
@@ -84,7 +84,7 @@ func (m *Model) leftRows() []leftRow {
 		if len(ss) == 1 {
 			r.sess = &ss[0]
 		} else if len(ss) > 1 {
-			r.lead = len(ss)
+			r.multi = len(ss)
 		}
 		rows = append(rows, r)
 		if len(ss) > 1 {

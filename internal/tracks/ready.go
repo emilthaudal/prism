@@ -42,7 +42,7 @@ type readyTrack struct {
 	Waiting string `json:"waiting"`
 }
 
-// readyTracks is what can move: open tracks that are not parked, not a lead's threads, and not
+// readyTracks is what can move: open tracks that are not parked, and not
 // waiting on a track still open. Focus comes first, then background and waiting, each by rank
 // with unranked last, then by name.
 func readyTracks(all []lsTrack) []readyTrack {
@@ -52,7 +52,7 @@ func readyTracks(all []lsTrack) []readyTrack {
 	}
 	var in []lsTrack
 	for _, t := range all {
-		if t.Error != nil || t.Mode == "parked" || t.Parent != nil ||
+		if t.Error != nil || t.Mode == "parked" ||
 			slices.ContainsFunc(t.BlockedBy, func(b string) bool { return open[strings.ToLower(b)] }) {
 			continue
 		}

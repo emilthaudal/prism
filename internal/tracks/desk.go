@@ -80,7 +80,7 @@ type deskLogDoc struct {
 	Did   string `json:"did"`
 }
 
-// repeatFlags is leadFlags where a flag may be given again: each value is kept, in order.
+// repeatFlags is valueFlags where a flag may be given again: each value is kept, in order.
 func repeatFlags(args []string, want ...string) (pos []string, flags map[string][]string, err error) {
 	flags = map[string][]string{}
 	for i := 0; i < len(args); i++ {

@@ -152,7 +152,7 @@ func TestOnlyTheDesksAgentWritesToTheDesk(t *testing.T) {
 	})
 	t.Run("another Rex session", func(t *testing.T) {
 		asDesk(t)
-		for _, sess := range []string{leadSess, "sess-kid", "session:other"} {
+		for _, sess := range []string{bossSess, "sess-kid", "session:other"} {
 			t.Setenv("REX_SESSION", sess)
 			refused(t, "is not the desk's session")
 		}
@@ -222,11 +222,11 @@ func TestAnyoneMayReadTheDesk(t *testing.T) {
 	}
 }
 
-// deskStartHome is leadStubHome where the rex stub's known session, ansSess, can hold a desk,
+// deskStartHome is stubHome where the rex stub's known session, ansSess, can hold a desk,
 // and the desk's folder, ~/Developer, exists and is trusted. dev is that folder.
 func deskStartHome(t *testing.T) (th, bin, dev string) {
 	t.Helper()
-	th, bin = leadStubHome(t)
+	th, bin = stubHome(t)
 	t.Setenv("REX_SESSION", "")
 	dev = filepath.Join(os.Getenv("HOME"), "Developer")
 	if err := os.MkdirAll(dev, 0o755); err != nil {
@@ -413,7 +413,7 @@ func TestDeskStartRefusals(t *testing.T) {
 
 func TestDeskStartEndsADeskStoppedAtADialog(t *testing.T) {
 	_, bin, _ := deskStartHome(t)
-	newThreadShows(t, "──────\n Do you trust the files in this folder?\n Enter to confirm · Esc to cancel\n", rexResult{})
+	newSessionShows(t, "──────\n Do you trust the files in this folder?\n Enter to confirm · Esc to cancel\n", rexResult{})
 	out, code := do("desk", "start")
 	if code == 0 || !strings.Contains(out, "Claude stopped the desk") {
 		t.Errorf("exit %d: %s", code, out)
@@ -575,7 +575,7 @@ func TestWaitAllPrintsAChangeInAnyTrack(t *testing.T) {
 	}
 }
 
-func TestWaitAllSeesAnAskOnATrackThatIsNotAThread(t *testing.T) {
+func TestWaitAllSeesAnAskOnAPlainTrack(t *testing.T) {
 	waitHome(t)
 	var polls atomic.Int32
 	fakeAgents(t, func(string) rexResult {

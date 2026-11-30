@@ -38,9 +38,7 @@ type lsTrack struct {
 	Today     string   `json:"today"`
 	BlockedBy []string `json:"blocked_by"`
 	Tier      *int     `json:"tier"`
-	Role      *string  `json:"role"`
-	Parent    *string  `json:"parent"`
-	// Verified is a thread's last tracks verify result: "pass|fail RFC3339: what ran or why".
+	// Verified is the last tracks verify result: "pass|fail RFC3339: what ran or why".
 	Verified   *string  `json:"verified"`
 	Dir        string   `json:"dir"`
 	RexSession string   `json:"rex_session"`
@@ -109,12 +107,6 @@ func lsTrackOf(c *Card, changed time.Time) lsTrack {
 	}
 	if n, err := strconv.Atoi(c.tier()); err == nil {
 		t.Tier = &n
-	}
-	if r := c.Meta["role"]; r != "" {
-		t.Role = &r
-	}
-	if p := c.Meta["parent"]; p != "" {
-		t.Parent = &p
 	}
 	if v := c.Meta[verifiedKey]; v != "" {
 		t.Verified = &v

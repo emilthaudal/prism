@@ -193,7 +193,7 @@ func TestLsUnreadableCardKeepsShape(t *testing.T) {
 		if tr["name"] != "beta" {
 			continue
 		}
-		if e, _ := tr["error"].(string); e == "" || len(tr) != 21 {
+		if e, _ := tr["error"].(string); e == "" || len(tr) != 19 {
 			t.Errorf("beta: %v", tr)
 		}
 		return

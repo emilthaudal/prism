@@ -593,7 +593,7 @@ func deskPermissionRefusal(q store.Question, option int) string {
 // permission question, as tracks decide records it. Deny with --text is an answer in words,
 // which the session gets as the reason.
 func permissionAnswerCmd(args []string, out io.Writer) error {
-	pos, fl, err := leadFlags(args, "--text")
+	pos, fl, err := valueFlags(args, "--text")
 	if err != nil || len(pos) != 2 {
 		return errors.New(permissionAnswerUsage)
 	}

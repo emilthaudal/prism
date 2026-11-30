@@ -47,7 +47,7 @@ func askFinishedTracks(st *store.Store, dry bool, out, errw io.Writer) {
 	now := time.Now()
 	for _, v := range views {
 		t := v.Track
-		if t.Mode == "parked" || len(v.Asks) > 0 || t.Check != "" || cardOf(v).Meta["parent"] != "" {
+		if t.Mode == "parked" || len(v.Asks) > 0 || t.Check != "" {
 			continue
 		}
 		if _, ok := loops[t.Name]; ok {

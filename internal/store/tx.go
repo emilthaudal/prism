@@ -25,12 +25,6 @@ const (
 	notStarted = "Not started."
 
 	sqliteBusy = 5 // SQLITE_BUSY, the primary result code of every busy extended code
-
-	// MetaRole and MetaParent are the card keys, kept with the card's extra keys, that make a
-	// track a lead or one of a lead's threads.
-	MetaRole   = "role"
-	MetaParent = "parent"
-	RoleLead   = "lead"
 )
 
 var (
@@ -137,9 +131,7 @@ type CardUpdate struct {
 	Goal      *string
 	Where     *string // lines joined by "\n"
 	Later     *string // lines joined by "\n"
-	// Role is "lead" or "" and is refused on a thread, whose parent is set only by Spawn.
-	Role *string
-	Asks []string
+	Asks      []string
 	// Rank, Today and BlockedBy are Emil's and the desk's; Rank 0 and an empty BlockedBy clear.
 	Rank      *int
 	Today     *string
@@ -183,11 +175,6 @@ func (s *Store) Card(name string, u CardUpdate) (CardResult, error) {
 		set(&t.Goal, u.Goal)
 		set(&t.Where, u.Where)
 		set(&t.Later, u.Later)
-		if u.Role != nil {
-			if err := setRole(t, *u.Role); err != nil {
-				return err
-			}
-		}
 		if u.Rank != nil {
 			if *u.Rank < 0 {
 				return ErrBadRank
@@ -350,9 +337,6 @@ func (s *Store) Rename(oldName, newName string) error {
 		}
 		t.Name = newName
 		if err := s.save(tx, &t, false); err != nil {
-			return err
-		}
-		if err := s.renameChildren(tx, oldName, newName); err != nil {
 			return err
 		}
 		if err := touchBlocked(tx, t.ID); err != nil {

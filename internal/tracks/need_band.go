@@ -66,9 +66,6 @@ func (m *paneModel) bandRows() (rows []bandRow) {
 		}
 		// An ask is as old as the card that holds it, also on a blocked track.
 		askAge := shortDur(max(0, m.now.Sub(cardChanged(c))))
-		if m.isThread(c) {
-			continue
-		}
 		if m.useQuestions {
 			for _, q := range m.questionsOf(c.Name) {
 				shown[q.ID] = true
@@ -144,7 +141,7 @@ func shortRec(rec string, max int) string {
 func (m *paneModel) notYetLine(w int) string {
 	var parts []string
 	for _, c := range m.cards {
-		if c.mode() == "parked" || m.isThread(c) || c.asks() == 0 || m.stateOf(c).kind != "working" {
+		if c.mode() == "parked" || c.asks() == 0 || m.stateOf(c).kind != "working" {
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%s ◆%d", c.Name, c.asks()))

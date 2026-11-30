@@ -25,7 +25,7 @@ Two weeks of steering agents by hand (2-16 Nov 2026, 480 interventions) showed t
 
 **Tracks.** A track is one working sphere: an epic, an investigation, or something waiting on another person. It has a goal, a mode (focus, background, waiting, parked), a risk tier (1-3), and a card that says where it stands and what it needs from you. The agent working on it keeps the card current with `tracks card`, and a Stop hook copies the first line of each reply into it. The state lives in SQLite (`$TRACKS_HOME/tracks.db`); the Markdown cards are rendered from it.
 
-**Sessions.** A session is one Claude Code conversation working on a track. Sessions the desk starts run in the background with no terminal (`claude --bg`), report to the desk when they stop, and stop at a commit or a PR. A lead session can split a goal into threads, each a session of its own, and check their work before reporting. Status (idle, working, blocked, done, error) comes from Claude Code hooks, never from reading a screen.
+**Sessions.** A session is one Claude Code conversation working on a track. Sessions the desk starts run in the background with no terminal (`claude --bg`), report to the desk when they stop, and stop at a commit or a PR. Status (idle, working, blocked, done, error) comes from Claude Code hooks, never from reading a screen.
 
 **The desk.** The desk is a headless Claude session that `prism server` runs. You tell it what you want in plain words; it starts tracks for it, nudges stuck sessions, merges and installs within its standing orders, and logs what it handled. It only acts on sessions it owns. Once you type into a session yourself, that session is yours and the desk only reads it.
 
@@ -54,14 +54,14 @@ Two weeks of steering agents by hand (2-16 Nov 2026, 480 interventions) showed t
 Needs Go, macOS, [Claude Code](https://claude.com/claude-code), and Xcode for the app's icon.
 
 ```sh
-make install install-skills   # tracks and prism into ~/.local/bin; /track, /lead and /desk into ~/.claude/skills
+make install install-skills   # tracks and prism into ~/.local/bin; /track and /desk into ~/.claude/skills
 make install-check            # tracks check every 10 minutes under launchd
 cd mac && make install        # Prism.app into ~/Applications
 ```
 
 Open Prism; it starts `prism server` itself. `prism tui` works the same way. Both take `--fixture mock/serve-fixture.json` to run on sample data without touching `tracks.db`.
 
-In any Claude Code session, `/track NAME` binds the session to a track and keeps its card, and `/lead GOAL` leads a goal through threads.
+In any Claude Code session, `/track NAME` binds the session to a track and keeps its card.
 
 The skills are written for one person's way of working (the person is called Emil in them): read them and make them yours before you rely on them.
 
@@ -87,7 +87,7 @@ All optional, as environment variables. `tracks` and `prism` also read them from
 | `internal/tracks` | The CLI, the pane, `prism server`, `prism tui`, hooks, checks, resume. |
 | `internal/store` | `tracks.db`: schema, migrations, card rendering. |
 | `mac/` | Prism.app (SwiftPM; `DeskCore` holds the logic, `Prism` the UI). See [mac/CLAUDE.md](mac/CLAUDE.md). |
-| `skill/` | The `track`, `lead` and `desk` skills the agents follow. |
+| `skill/` | The `track` and `desk` skills the agents follow. |
 | `mock/` | Fixtures for the app, the TUI and screenshots. |
 | `docs/` | Design docs: [serve API](docs/serve-api.md), [desk v3](docs/desk-v3.md), [store](docs/store.md), [modes](docs/track-modes.md). |
 

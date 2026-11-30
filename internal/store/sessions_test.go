@@ -406,22 +406,16 @@ func TestOnlyOneProcessMigratesAtATime(t *testing.T) {
 	eq(t, "schema after the first finished", userVersion(t, s), schemaVersion)
 }
 
-func TestDeleteThreadKeepsItsSessionRow(t *testing.T) {
+func TestDeleteUnstartedKeepsItsSessionRow(t *testing.T) {
 	s := newStore(t)
-	mustTrack(t, s, "lead")
-	if _, err := s.Card("lead", CardUpdate{Role: ptr(RoleLead)}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Spawn("lead", SpawnSpec{Name: "kid", Dir: "/w", Goal: "g"}); err != nil {
-		t.Fatal(err)
-	}
+	mustTrack(t, s, "kid")
 	if err := s.SetSession("kid", "", "s-kid", "/w"); err != nil {
 		t.Fatal(err)
 	}
 	hookSession(t, s, SessionEvent{Event: SessionStart, ID: "s-kid"})
-	if err := s.DeleteThread("kid"); err != nil {
+	if err := s.DeleteUnstarted("kid"); err != nil {
 		t.Fatal(err)
 	}
 	x := session(t, s, "s-kid")
-	eq(t, "track of the deleted thread's session", x.Track, "")
+	eq(t, "track of the deleted track's session", x.Track, "")
 }

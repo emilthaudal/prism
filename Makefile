@@ -1,6 +1,6 @@
 .PHONY: build test install install-check install-skills audit
 
-SKILLS = track lead desk
+SKILLS = track desk
 
 CHECK_PLIST = dev.emilthaudal.tracks-check.plist
 
@@ -23,9 +23,10 @@ install:
 	# Restart prism server so it runs the new build; a machine without the launch agent skips it.
 	-launchctl kickstart -k gui/$$(id -u)/dev.emilthaudal.tracks-serve 2>/dev/null
 
-# Links each skill into Claude Code's personal skills, so /track and /lead read this checkout.
+# Links each skill into Claude Code's personal skills, so /track and /desk read this checkout.
 install-skills:
 	mkdir -p $(HOME)/.claude/skills
+	[ -L $(HOME)/.claude/skills/lead ] && unlink $(HOME)/.claude/skills/lead || true
 	for s in $(SKILLS); do ln -sfn $(abspath skill)/$$s $(HOME)/.claude/skills/$$s; done
 
 install-check: install

@@ -15,7 +15,7 @@ The desk's chat in the middle with the reports as messages, the composer at the 
 │                                ││                                                                                                                ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  recipe-search  ? Question  2m ││                                                                                                                ││                                                  │
-│  bun-rollout          lead · 3 ││                                                                                                                ││ NEEDS YOU                                      2 │
+│  bun-rollout        3 sessions ││                                                                                                                ││ NEEDS YOU                                      2 │
 │   ├ pantry-api           ◐ now ││                                                                                                                ││  ◆ D14 recipe-search                   desk · 2m │
 │   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
@@ -72,7 +72,7 @@ tab to the board: the cursor is on D14, its evidence and link unfold, and the co
 │                                ││                                                                                                                ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  recipe-search  ? Question  2m ││                                                                                                                ││                                                  │
-│  bun-rollout          lead · 3 ││                                                                                                                ││ NEEDS YOU                                      2 │
+│  bun-rollout        3 sessions ││                                                                                                                ││ NEEDS YOU                                      2 │
 │   ├ pantry-api           ◐ now ││                                                                                                                ││ ▌◆ D14 recipe-search                   desk · 2m │
 │   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
@@ -129,7 +129,7 @@ enter takes the recommendation; it is sent when the 5 s run out, z takes it back
 │                                ││                                                                                                                ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  recipe-search  ? Question  2m ││                                                                                                                ││                                                  │
-│  bun-rollout          lead · 3 ││                                                                                                                ││ NEEDS YOU                                      2 │
+│  bun-rollout        3 sessions ││                                                                                                                ││ NEEDS YOU                                      2 │
 │   ├ pantry-api           ◐ now ││                                                                                                                ││ ▌◆ D14 recipe-search                   desk · 2m │
 │   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
 │   └ app-template-node ○ queued ││                                                                                                                ││    → Merge now, squash      sending in 3 s · z   │
@@ -186,7 +186,7 @@ Emil types; two desk entries arrive. The composer and its text stay put, and the
 │                                ││                                                                                                                ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  recipe-search  ? Question  2m ││                                                                                                                ││                                                  │
-│  bun-rollout          lead · 3 ││                                                                                                                ││ NEEDS YOU                                      2 │
+│  bun-rollout        3 sessions ││                                                                                                                ││ NEEDS YOU                                      2 │
 │   ├ pantry-api           ◐ now ││                                                                                                                ││  ◆ D14 recipe-search                   desk · 2m │
 │   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
@@ -243,7 +243,7 @@ In the sessions column, pantry-api: its transcript with tool calls folded into s
 │                                ││  Now: Bash: bun test --shard 2/3                                                                               ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │  recipe-search  ? Question  2m ││  Prism  12:58                                                                                                  ││                                                  │
-│  bun-rollout          lead · 3 ││    Replace node with bun in pantry-api: Dockerfile, CI and package scripts. Run bun test. Stop at a commit on  ││ NEEDS YOU                                      2 │
+│  bun-rollout        3 sessions ││    Replace node with bun in pantry-api: Dockerfile, CI and package scripts. Run bun test. Stop at a commit on  ││ NEEDS YOU                                      2 │
 │ ▌ ├ pantry-api           ◐ now ││    bun/pantry-api.                                                                                             ││  ◆ D14 recipe-search                   desk · 2m │
 │   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
 │   └ app-template-node ○ queued ││  pantry-api  13:20                                                                                             ││    ★1 Merge now  2 Wait for Alex                 │

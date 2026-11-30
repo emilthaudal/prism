@@ -79,10 +79,9 @@ func installedTracks() string { return filepath.Join(userHome(), ".local", "bin"
 // writeDeskSettings writes the settings of a desk session on track name. Claude's background
 // service starts a session with the environment of whichever claude --bg started the service,
 // so the settings give it the environment it needs: this tracks first on PATH, this home, and
-// no Rex session, since it has none. tracks verify is its Stop hook, as tracks spawn gives a
-// thread, tracks permission its PermissionRequest hook and tracks elicitation its Elicitation
-// hook; when this tracks is not the one
-// Emil's global hook runs, tracks hook is there too. leanSettings cut its start-up context.
+// no Rex session, since it has none. tracks verify is its Stop hook, tracks permission its
+// PermissionRequest hook and tracks elicitation its Elicitation hook; when this tracks is not
+// the one Emil's global hook runs, tracks hook is there too. leanSettings cut its start-up context.
 func writeDeskSettings(name, exe, dir, parent, prompt string) (string, error) {
 	cmd := func(command string, timeout int) any {
 		return map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": timeout}}}
@@ -111,11 +110,16 @@ func writeDeskSettings(name, exe, dir, parent, prompt string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := threadSettingsPath(name)
+	path := deskSettingsPath(name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
 	return path, writeAtomic(path, append(b, '\n'))
+}
+
+// deskSettingsPath is the Claude Code settings file of the desk session on track name.
+func deskSettingsPath(name string) string {
+	return filepath.Join(home(), "settings", name+".settings.json")
 }
 
 // claudeAgent is one entry of claude agents --json.
@@ -301,7 +305,7 @@ func takeBackStart(name string, why error) error {
 			derr = err
 		}
 	}
-	os.Remove(threadSettingsPath(name))
+	os.Remove(deskSettingsPath(name))
 	os.Remove(loopPath(name))
 	if derr != nil {
 		return fmt.Errorf("refused: %w. Removing %s's card failed, so close it by hand: %v", why, name, derr)
@@ -534,7 +538,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 func waitDeskCmd(args []string, out, errw io.Writer) error {
 	follow := slices.Contains(args, "--follow")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--follow" })
-	pos, fl, err := leadFlags(args, "--timeout")
+	pos, fl, err := valueFlags(args, "--timeout")
 	if err != nil || len(pos) != 0 {
 		return errors.New(waitUsage)
 	}

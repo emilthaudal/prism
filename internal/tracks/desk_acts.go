@@ -118,7 +118,7 @@ func deskAnswer(args []string, out io.Writer) error {
 func startCmd(args []string, out io.Writer) error {
 	loop := slices.Contains(args, "--loop")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--loop" })
-	pos, fl, err := leadFlags(args, "--dir", "--model", "--name", "--mode", "--until", "--for", "--turns", "--budget")
+	pos, fl, err := valueFlags(args, "--dir", "--model", "--name", "--mode", "--until", "--for", "--turns", "--budget")
 	if err != nil || len(pos) != 1 {
 		return errors.New(startUsage)
 	}
@@ -176,7 +176,7 @@ func startCmd(args []string, out io.Writer) error {
 		return fmt.Errorf("--dir is not a directory: %s", dir)
 	}
 	if why := noTrustedFolder(dir); why != "" {
-		return errors.New("refused: " + strings.ReplaceAll(why, "thread", "track"))
+		return errors.New("refused: " + why)
 	}
 	if desk {
 		return deskStartCmd(goal, dir, model, named, mode, loopAt, out)

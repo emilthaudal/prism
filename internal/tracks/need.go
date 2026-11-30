@@ -117,26 +117,18 @@ func plural(n int, one string) string {
 
 // needsOrder is the one ordering of the tracks that need Emil, used by the pane's tab and by
 // `tracks next`: blocked first, then error, then asks, then done; within each, focus before background
-// before waiting, then the one waiting longest. Parked tracks never need him. A thread needs him only when blocked or in error; its asks are for its lead.
+// before waiting, then the one waiting longest. Parked tracks never need him.
 func needsOrder(cards []*Card, states map[string]agentState, evs []Event, now time.Time) []needItem {
 	var out []needItem
-	threads := threadParents(cards)
 	for _, c := range cards {
 		if c.mode() == "parked" {
 			continue
 		}
-		lead, thread := threads[c.Name]
 		sess := c.Meta["rex_session"]
 		s, ok := states[sess]
 		v := agentView(s, ok, sess, evs, now)
 		it := needItem{card: c, at: cardUpdated(c)}
 		asks := c.asks()
-		if thread { // its asks are for its lead; only a prompt or an error only Emil can clear counts
-			asks = 0
-			if v.kind != "blocked" && v.kind != "error" {
-				continue
-			}
-		}
 		switch {
 		case v.kind == "blocked":
 			it.level, it.why = needBlocked, v.label
@@ -163,9 +155,6 @@ func needsOrder(cards []*Card, states map[string]agentState, evs []Event, now ti
 			}
 		default:
 			continue
-		}
-		if thread {
-			it.why += " · thread of " + lead
 		}
 		if it.at.IsZero() {
 			it.at = now

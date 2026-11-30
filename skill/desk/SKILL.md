@@ -252,7 +252,7 @@ today: PR 212 merged and deployed to staging
 EOF
 ```
 
-An empty value clears a field (`today:` alone). `tracks ready [--json]` lists the open, unparked tracks whose `blocked_by` tracks are all closed, focus first and then by rank, each with what it waits on: `emil` (it has asks), `check` (a `check:` line tracks runs), `waiting` (a `waiting_on:` with no check) or `nothing` (it can move now). A lead's threads are its lead's and never show there.
+An empty value clears a field (`today:` alone). `tracks ready [--json]` lists the open, unparked tracks whose `blocked_by` tracks are all closed, focus first and then by rank, each with what it waits on: `emil` (it has asks), `check` (a `check:` line tracks runs), `waiting` (a `waiting_on:` with no check) or `nothing` (it can move now).
 
 **The morning chat.** The first time Emil talks to you on a new day, before anything else he asked is done, propose the day from `tracks ready`: at most 2 focus tracks (the pane warns past 2), each with a `today:` line, and the order of the rest. `today:` is optional: propose it once, and if he doesn't answer that part, leave it empty and don't ask again. Prefer tracks that wait on nothing or on Emil's quick answer, and say in one line per track why. Change nothing until he answers; then set exactly what he agreed, moving tracks out of focus that he did not keep, and log it: `tracks desk log desk noted 'morning: focus bun-rollout, recipe-search' --asked 'morning chat'`. That entry is how a restarted desk knows today's plan is set: when the handled log has a `morning:` entry from today, skip the chat. If he says "not now", ask again on his next message after an hour, once.
 

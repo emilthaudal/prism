@@ -78,7 +78,7 @@ func TestSessionsColumn(t *testing.T) {
 	tm := newTest(t, 200, 50)
 	s := tm.screen()
 	for _, want := range []string{
-		"● Prism", "FOCUS", "recipe-search  ? Question  2m", "bun-rollout          lead · 3",
+		"● Prism", "FOCUS", "recipe-search  ? Question  2m", "bun-rollout        3 sessions",
 		"├ pantry-api           ◐ now", "└ app-template-node ○ queued", "▲ Perm  6m",
 		"weekly-brief      emil ● done", "invoice-export      Alex · 3h", "PARKED 2 ▸",
 	} {

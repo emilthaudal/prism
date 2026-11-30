@@ -8,8 +8,8 @@ import (
 )
 
 // leanSkillsOff are skills a track's session never uses and whose listing every call rereads:
-// the desk's and the lead's own skills. TRACKS_LEAN_SKILLS_OFF adds more, comma-separated.
-var leanSkillsOff = []string{"desk", "lead"}
+// the desk's own skill. TRACKS_LEAN_SKILLS_OFF adds more, comma-separated.
+var leanSkillsOff = []string{"desk"}
 
 // envList reads a comma-separated list from the environment, dropping empty entries.
 func envList(name string) []string {

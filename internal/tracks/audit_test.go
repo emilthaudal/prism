@@ -119,26 +119,6 @@ func TestPaneAudit(t *testing.T) {
 			m.reload()
 		}},
 	}
-	leads := leadCards(many)
-	leadStates := map[string]agentState{
-		"s-l":  {State: "idle", At: ago(6 * time.Minute)},
-		"s-ka": {State: "working", Msg: "Running go test ./..."},
-		"s-kb": {State: "done", Msg: "PR 17 is open"},
-		"s-kc": {State: "blocked", Kind: "permission", Msg: "Allow docker compose up?"},
-		"s-c":  manyStates["s-c"],
-		"s-d":  manyStates["s-d"],
-		"s-a":  manyStates["s-a"],
-	}
-	unfold := func(m *paneModel) { m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}) }
-	scenes = append(scenes,
-		scene{name: "33-lead-folded", w: 140, h: 40, cards: leads, states: leadStates, sel: 2},
-		scene{name: "34-lead-unfolded", w: 140, h: 40, cards: leads, states: leadStates, sel: 2, prep: unfold},
-		scene{name: "35-lead-thread-selected", w: 140, h: 40, cards: leads, states: leadStates, sel: 2, prep: func(m *paneModel) { unfold(m); key(m, "down") }},
-		scene{name: "36-lead-close-confirm", w: 140, h: 40, cards: leads, states: leadStates, sel: 2, prep: func(m *paneModel) { key(m, "x") }},
-		scene{name: "37-lead-unfolded-80x24", w: 80, h: 24, cards: leads, states: leadStates, sel: 2, prep: unfold},
-		scene{name: "38-lead-folded-80x24", w: 80, h: 24, cards: leads, states: leadStates, sel: 2},
-		scene{name: "39-lead-close-confirm-80x24", w: 80, h: 24, cards: leads, states: leadStates, sel: 2, prep: func(m *paneModel) { key(m, "x") }},
-	)
 	for _, s := range scenes {
 		t.Run(s.name, func(t *testing.T) {
 			th, _ := setup(t)
@@ -172,30 +152,6 @@ func auditCard(name, mode, tier, sess, links, waiting, goal, where, needs string
 	return "---\nname: " + name + "\nmode: " + mode + "\ntier: " + tier + "\ndir: %DIR%\nrex_session: " + sess +
 		"\nwaiting_on: " + waiting + "\nlinks: " + links + "\n---\n## Goal\n" + goal + "\n\n## Where it is\n" + where +
 		"\n\n## Needs me\n" + needs + "\n## Standing orders\n- Commit, push branches and open PRs without asking.\n"
-}
-
-// leadCards is a lead with three threads among a few ordinary tracks: one thread working, one
-// done and one blocked on a permission that has asks of its own.
-func leadCards(many map[string]string) map[string]string {
-	asRole := func(card, line string) string { return strings.Replace(card, "\nmode:", "\n"+line+"\nmode:", 1) }
-	out := map[string]string{
-		"pan-213-refund-retries": many["pan-213-refund-retries"],
-		"metrics-meeting-prep":   many["metrics-meeting-prep"],
-		"hammi-streak-reset":     many["hammi-streak-reset"],
-		"tars-paused":            many["tars-paused"],
-		"refund-lead": asRole(auditCard("refund-lead", "focus", "3", "s-l", "PAN-300", "",
-			"Refunds retry on carrier failure and the customer is told, across shop-api and the notifier.",
-			"Two of three parts are running; the retry part is checked and merged.",
-			"1. Merge the notifier PR to staging now? Recommend: yes, e2e passed.\n"), "role: lead"),
-		"refund-retry-window": asRole(auditCard("refund-retry-window", "focus", "3", "s-ka", "", "",
-			"Retry window is 72h in shop-api.", "Writing the retry window and its tests.", ""), "parent: refund-lead"),
-		"refund-notify-customer": asRole(auditCard("refund-notify-customer", "focus", "3", "s-kb", "", "",
-			"The notifier sends a mail when a refund is retried.", "Done and pushed; PR 17 is open.", ""), "parent: refund-lead"),
-		"refund-carrier-fixture": asRole(auditCard("refund-carrier-fixture", "focus", "3", "s-kc", "", "",
-			"A carrier fixture for the e2e run.", "Blocked on a permission.",
-			"1. Allow the thread to run docker compose?\n2. Which carrier sandbox account?\n"), "parent: refund-lead"),
-	}
-	return out
 }
 
 func withExtraFocus(cards map[string]string) map[string]string {

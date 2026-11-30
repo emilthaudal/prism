@@ -171,14 +171,14 @@ func stallEvents(stalls []Stall, known map[string]string, report bool) []string 
 	return lines
 }
 
-// waitAllCmd is tracks wait --all: wait over every open track. It prints a line per change as
-// wait LEAD does and a line per new stall. Without --follow it returns after the first poll that
+// waitAllCmd is tracks wait --all: wait over every open track. It prints a line per change and
+// a line per new stall. Without --follow it returns after the first poll that
 // prints; with it, it keeps watching from the same starting point, so nothing that changes
 // between two polls is missed, and a failed poll is reported as a line rather than ending it.
 func waitAllCmd(args []string, out, errw io.Writer) error {
 	follow := slices.Contains(args, "--follow")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--follow" })
-	pos, fl, err := leadFlags(args, "--timeout", "--idle")
+	pos, fl, err := valueFlags(args, "--timeout", "--idle")
 	if err != nil || len(pos) != 0 {
 		return errors.New(waitUsage)
 	}

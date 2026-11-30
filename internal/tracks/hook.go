@@ -24,7 +24,7 @@ var classifier = []struct {
 
 func classify(prompt string) string {
 	t := strings.TrimSpace(prompt)
-	if strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>") || continueShape.MatchString(t) || leadMessage.MatchString(t) {
+	if strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>") || continueShape.MatchString(t) || deskMessage.MatchString(t) {
 		return "system"
 	}
 	s := strings.ReplaceAll(strings.ToLower(t), "\n", " ")

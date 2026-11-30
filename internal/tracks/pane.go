@@ -162,7 +162,7 @@ var (
 		{"tab  ⇧tab", "next, prev needing you"},
 		{"enter  o  O", "open in Rex; links"},
 		{"1-9  r  a", "accept N, reply, answer"},
-		{"f b w p  space", "set the mode; fold threads"},
+		{"f b w p", "set the mode"},
 		{"n  x", "new track, close the track"},
 		{"pgup pgdn", "scroll, or wheel; shift-drag selects"},
 		{"h  d  ?  esc", "log, desk, help"},
@@ -196,10 +196,8 @@ type sinceInfo struct {
 }
 
 type paneModel struct {
-	cards         []*Card // the rows drawn: tracks that are not threads, and the threads of unfolded leads
-	all           []*Card // every live card, threads folded or not
-	parents       map[string]string
-	unfolded      map[string]bool // leads whose threads are shown
+	cards         []*Card // the rows drawn
+	all           []*Card // every live card
 	evs           []Event
 	hookFail      hookRecord // hook.err while it is newer than hook.ok
 	hookFailing   bool
@@ -420,8 +418,7 @@ func (m *paneModel) reload() {
 		}
 	}
 	m.all = orderedCards(cards)
-	m.parents = threadParents(m.all)
-	m.cards = m.rows()
+	m.cards = m.all
 	m.viewNote = ""
 	if ev := editedViews(); len(ev) > 0 {
 		m.viewNote = fmt.Sprintf("A card file was edited by hand; the view was rendered again and the edit kept as %s", filepath.Base(ev[len(ev)-1]))
@@ -440,9 +437,6 @@ func (m *paneModel) reload() {
 		m.desk = d
 	}
 	m.cur, m.hold = m.follow(m.cur), m.follow(m.hold)
-	if lead, ok := m.parents[m.cur]; ok && !m.unfolded[lead] { // its lead folded, or it became a thread
-		m.cur = lead
-	}
 	if m.reply != nil {
 		m.reply.track = m.follow(m.reply.track)
 	}
@@ -544,16 +538,12 @@ func (m *paneModel) moveTo(i int) tea.Cmd {
 }
 
 func (m *paneModel) closeCmd(name string) tea.Cmd {
-	var threads []string
-	for _, t := range m.openThreads(name) {
-		threads = append(threads, t.Name)
-	}
 	self := ""
 	if m.float {
 		self = os.Getenv("REX_BLOCK") // the float goes with the session; a docked pane is a pane of its own
 	}
 	return func() tea.Msg {
-		note, err := closeLead(name, threads, time.Now(), self)
+		_, note, err := closeTrack(name, time.Now(), self)
 		return closedMsg{name, note, err}
 	}
 }
@@ -784,8 +774,6 @@ func (m *paneModel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.accept(int(k[0] - '0'))
 	case "r":
 		m.openReply()
-	case "space":
-		m.toggleFold()
 	case "n":
 		m.form = newTrackForm()
 	case "q":
@@ -964,9 +952,6 @@ func (m *paneModel) needsYou(c *Card) bool {
 		return false
 	}
 	k := m.stateOf(c).kind
-	if m.isThread(c) { // its asks are for its lead; a prompt or error only Emil can clear still counts
-		return k == "blocked" || k == "error"
-	}
 	return (c.asks() > 0 && k != "working") || k == "blocked" || k == "error"
 }
 
@@ -1060,7 +1045,7 @@ func (m *paneModel) stateW() int {
 
 func (m *paneModel) counts() (focus, needs int) {
 	for _, c := range m.all {
-		if c.mode() == "focus" && !m.isThread(c) {
+		if c.mode() == "focus" {
 			focus++
 		}
 		if m.needsYou(c) {
@@ -1167,11 +1152,11 @@ func (m *paneModel) left(w, bodyH int) []string {
 	i := 0
 	for _, g := range groups {
 		first := true
-		for ; i < len(m.cards) && m.rowGroup(m.cards[i]) == g.mode; i++ {
+		for ; i < len(m.cards) && groupOf(m.cards[i]) == g.mode; i++ {
 			c := m.cards[i]
 			if first {
 				label := dimSt.Render(g.label)
-				if n := m.focusCount(); g.mode == "focus" && n > maxFocus {
+				if n, _ := m.counts(); g.mode == "focus" && n > maxFocus {
 					label = warnSt.Render(fmt.Sprintf("%s  %d, plan says %d", g.label, n, maxFocus))
 				}
 				if len(lines) > 0 {
@@ -1198,21 +1183,15 @@ func (m *paneModel) left(w, bodyH int) []string {
 				asks = badSt.Render(fmt.Sprintf("%*s", askWidth, "!"))
 			}
 			lead, marker := " ", " "
-			name, strip := fit(c.Name, nameW), ""
-			switch glyphs, gw := m.glyphStrip(c); {
-			case m.isThread(c):
-				name = dimSt.Render(" └ ") + fit(c.Name, nameW-threadIndent)
-			case gw > 0:
-				name, strip = fit(c.Name, max(1, nameW-gw-1)), " "+glyphs
-			}
+			name := fit(c.Name, nameW)
 			if m.unread(c) {
 				lead = warnSt.Render("•")
 			}
 			sub := ""
-			if subs && !m.isThread(c) {
+			if subs {
 				sub = m.subLine(c, w)
 			}
-			tail := strip + " " + state + " " + asks + " " + chip(c)
+			tail := " " + state + " " + asks + " " + chip(c)
 			row := lead + marker + name + tail
 			if i == m.idx {
 				row = m.tint(lead+selSt.Render("▌")+boldSt.Render(name)+tail, w)
@@ -1497,11 +1476,7 @@ func (m *paneModel) detailGeom() (w, bodyH int) {
 func (m *paneModel) leftW() int {
 	longest := 0
 	for _, c := range m.cards {
-		w := lipgloss.Width(c.Name)
-		if m.isThread(c) {
-			w += threadIndent
-		}
-		longest = max(longest, w)
+		longest = max(longest, lipgloss.Width(c.Name))
 	}
 	return max(leftWidth, min(m.w/2, longest+listFixed+m.stateW()))
 }
@@ -1589,31 +1564,9 @@ func (m *paneModel) prompt(question string, keys []hint) string {
 // ends the session only when nothing in it can be lost, which the pane cannot know in full
 // (pane count, foreground process). It names the two reasons it does know: another card
 // uses the session, or the agent is in a state outside restStates.
-//
-// A lead's open threads close with it, each under the same rules, so the question counts them
-// and how many of their sessions stay.
 func (m *paneModel) closeQuestion(c *Card) string {
 	closing := map[string]bool{c.Name: true}
-	threads := m.openThreads(c.Name)
-	for _, t := range threads {
-		closing[t.Name] = true
-	}
 	q := "Close " + c.Name + "? "
-	if len(threads) > 0 {
-		q = fmt.Sprintf("Close %s and %s? ", c.Name, plural(len(threads), "thread"))
-		kept := 0
-		for _, t := range threads {
-			if k, _ := m.keepsSession(t, closing); k {
-				kept++
-			}
-		}
-		switch {
-		case kept == 1:
-			q += "1 session stays. "
-		case kept > 1:
-			q += fmt.Sprintf("%d sessions stay. ", kept)
-		}
-	}
 	if asks, later := leftovers(c); len(asks)+len(later) > 0 {
 		q += fmt.Sprintf("%d left over go to the inbox. ", len(asks)+len(later))
 	}
@@ -1652,10 +1605,7 @@ func (m *paneModel) keysLine() string {
 		}
 		return styleHints(hs)
 	}
-	var answer, link, move, open, next, mode, closeKey, fold []hint
-	if c != nil && len(m.openThreads(c.Name)) > 0 {
-		fold = []hint{{"space", "threads", false}}
-	}
+	var answer, link, move, open, next, mode, closeKey []hint
 	if m.canAnswer(c) {
 		answer = answerHints
 	}
@@ -1686,11 +1636,8 @@ func (m *paneModel) keysLine() string {
 		handledKey = []hint{{"h", "handled", false}}
 	}
 	sets := [][]hint{
-		slices.Concat(move, open, next, answer, link, fold, newKey, mode, closeKey, handledKey, helpKey, []hint{quit}),
-		slices.Concat(terse, next, answer, link, fold, newKey, closeKey, helpKey, []hint{quit}),
-	}
-	if fold != nil { // a lead keeps its fold key before "new" at 80 columns
-		sets = append(sets, slices.Concat(terse, next, answer, []hint{{"space", "fold", false}}, closeKey, helpKey, []hint{quit}))
+		slices.Concat(move, open, next, answer, link, newKey, mode, closeKey, handledKey, helpKey, []hint{quit}),
+		slices.Concat(terse, next, answer, link, newKey, closeKey, helpKey, []hint{quit}),
 	}
 	sets = append(sets,
 		slices.Concat(terse, next, answer, newKey, closeKey, helpKey, []hint{quit}),

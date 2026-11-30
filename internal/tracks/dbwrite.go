@@ -32,7 +32,7 @@ func cardStore(name string, u *cardUpdate, out io.Writer) error {
 		return nil
 	}
 	cu.Tier, cu.Dir, cu.Links, cu.Check, cu.WaitingOn = meta("tier"), meta("dir"), meta("links"), meta("check"), meta("waiting_on")
-	cu.Role, cu.Today = meta("role"), meta("today")
+	cu.Today = meta("today")
 	if v := meta("rank"); v != nil {
 		n, _ := strconv.Atoi(*v) // parseCardInput took only a whole number from 1, or empty for none
 		cu.Rank = &n

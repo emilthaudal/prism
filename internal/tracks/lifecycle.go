@@ -351,22 +351,11 @@ func closeCmd(args []string, out io.Writer) error {
 			}
 		}
 	}
-	var threads []string
-	if storeOn() {
-		cs, _ := threadsOf(args[0])
-		for _, c := range cs {
-			threads = append(threads, c.Name)
-		}
-		slices.Sort(threads)
-	}
 	dest, note, err := closeTrack(args[0], time.Now(), "")
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s\narchived to %s\n", note, dest)
-	if len(threads) > 0 {
-		fmt.Fprintf(out, "left open: %s of %s: %s\n", plural(len(threads), "thread"), args[0], strings.Join(threads, ", "))
-	}
 	return nil
 }
 

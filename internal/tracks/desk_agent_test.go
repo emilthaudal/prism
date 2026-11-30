@@ -11,12 +11,11 @@ import (
 	"github.com/emilthaudal/prism/internal/store"
 )
 
-// deskSendHome is leadStubHome with a desk running: boss leads kid, solo is a track of its
-// own, and both agents run idle in ansSess.
+// deskSendHome is stubHome with a desk running: kid and solo are tracks, and both agents run idle in ansSess.
 func deskSendHome(t *testing.T) (bin string) {
 	t.Helper()
-	_, bin = leadStubHome(t)
-	threadIn(t, "kid")
+	_, bin = stubHome(t)
+	trackIn(t, "kid")
 	rawCard(t, "solo", nil)
 	asDesk(t)
 	return bin
@@ -27,7 +26,7 @@ func TestTheDeskSendsToAnyOpenTrack(t *testing.T) {
 	for _, c := range []struct{ track, text, typed string }{
 		{"solo", "lint is red on #212\nlog attached", "[desk] lint is red on #212 log attached"},
 		{"kid", "idle 40m with no ask: what is next?", "[desk] idle 40m with no ask: what is next?"},
-		{"solo", "[lead boss] merge it", "[desk] [lead boss] merge it"},
+		{"solo", "[desk] merge it", "[desk] [desk] merge it"},
 	} {
 		out, code := do("send", c.track, c.text)
 		if code != 0 || out != "sent to "+c.track+"\n" {
@@ -51,7 +50,6 @@ func TestOnlyTheDesksAgentSendsAsTheDesk(t *testing.T) {
 			[]string{"send", "solo", "x"}, "does not run under the desk's agent"},
 		{"Rex reports no desk agent", func(t *testing.T) { deskAgentIs(t, 0, os.ErrNotExist) },
 			[]string{"send", "solo", "x"}, "could not confirm the desk's agent"},
-		{"the desk with --from", nil, []string{"send", "solo", "x", "--from", "boss"}, "the desk sends as itself"},
 		{"a closed track", func(t *testing.T) {
 			if err := withStore(func(st *store.Store) error { return st.CloseTrack("solo") }); err != nil {
 				t.Fatal(err)
@@ -64,7 +62,7 @@ func TestOnlyTheDesksAgentSendsAsTheDesk(t *testing.T) {
 			}
 		}, []string{"send", "solo", "x"}, "runs in the desk's own session"},
 		{"another session claims nothing", func(t *testing.T) { t.Setenv("REX_SESSION", "session:nobody") },
-			[]string{"send", "solo", "x"}, "solo has no parent"},
+			[]string{"send", "solo", "x"}, "only the desk may send to a track"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -81,18 +79,13 @@ func TestOnlyTheDesksAgentSendsAsTheDesk(t *testing.T) {
 	}
 }
 
-func TestALeadStillSendsAsTheLeadWithADeskRunning(t *testing.T) {
+func TestAnotherSessionCannotSendWithADeskRunning(t *testing.T) {
 	bin := deskSendHome(t)
-	t.Setenv("REX_SESSION", leadSess)
-	if out, code := do("send", "kid", "go on"); code != 0 {
-		t.Fatalf("send: %d %s", code, out)
+	t.Setenv("REX_SESSION", bossSess)
+	if out, code := do("send", "kid", "go on"); code == 0 || !strings.Contains(out, "only the desk may send to a track") {
+		t.Errorf("send from a session that is not the desk's: %d %s", code, out)
 	}
-	if typed, _ := os.ReadFile(filepath.Join(bin, "rex.sent")); string(typed) != "[lead boss] go on" {
-		t.Errorf("typed %q", typed)
-	}
-	if out, code := do("send", "solo", "x"); code == 0 || !strings.Contains(out, "solo has no parent") {
-		t.Errorf("a lead sending to a track that is not its thread: %d %s", code, out)
-	}
+	nothingTyped(t, bin)
 }
 
 func TestADeskMessageIsNotEmilsAnswer(t *testing.T) {

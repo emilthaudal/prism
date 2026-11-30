@@ -73,7 +73,7 @@ func TestAnMCPApprovalOfADeskSessionBecomesEmilsQuestionWithItsPage(t *testing.T
 	setTier(t, "cleanup", "1: docs")
 	fastPermission(t, "1m")
 	exe, _ := os.Executable()
-	if s := fileText(t, threadSettingsPath("cleanup")); !strings.Contains(s, `"command": "`+shellJoin([]string{exe, "elicitation"})+`"`) || !strings.Contains(s, `"timeout": 3600`) {
+	if s := fileText(t, deskSettingsPath("cleanup")); !strings.Contains(s, `"command": "`+shellJoin([]string{exe, "elicitation"})+`"`) || !strings.Contains(s, `"timeout": 3600`) {
 		t.Errorf("no Elicitation hook in the settings:\n%s", s)
 	}
 	seen := map[string]deskSeen{}

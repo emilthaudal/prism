@@ -24,8 +24,7 @@ func (e *focusFullError) Error() string {
 		strings.Join(e.focus, " and "), e.track, e.track)
 }
 
-// openFocus is the tracks in focus other than except, older first. A thread sits under its
-// lead and does not count.
+// openFocus is the tracks in focus other than except, older first.
 func openFocus(except string) ([]string, error) {
 	var names []string
 	if storeOn() {
@@ -35,14 +34,14 @@ func openFocus(except string) ([]string, error) {
 		}
 		slices.SortFunc(vs, func(a, b store.View) int { return int(a.Track.ID - b.Track.ID) }) // older first
 		for _, v := range vs {
-			if t := v.Track; t.Mode == "focus" && t.Parent() == "" && t.Name != except {
+			if t := v.Track; t.Mode == "focus" && t.Name != except {
 				names = append(names, t.Name)
 			}
 		}
 		return names, nil
 	}
 	for _, c := range loadCards() {
-		if c.mode() == "focus" && c.Meta["parent"] == "" && c.Name != except {
+		if c.mode() == "focus" && c.Name != except {
 			names = append(names, c.Name)
 		}
 	}

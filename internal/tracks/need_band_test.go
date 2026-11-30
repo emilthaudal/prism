@@ -31,18 +31,14 @@ func bandFixture() (map[string]string, map[string]agentState) {
 		"docs-sync":     bandCard("docs-sync", "background", "s6", "", time.Hour, "1. Publish?\n"),
 		"old-spike":     bandCard("old-spike", "parked", "s7", "", time.Hour, "1. Still wanted? Recommend: no\n"),
 		"shipped":       bandCard("shipped", "focus", "s8", "", time.Hour, ""),
-		"boss":          bandCard("boss", "focus", "s9", "role: lead\n", time.Hour, ""),
-		"boss-t1":       bandCard("boss-t1", "focus", "s10", "parent: boss\n", time.Hour, "1. A thread's ask is for its lead? Recommend: yes\n"),
-		"boss-t2":       bandCard("boss-t2", "focus", "s11", "parent: boss\n", time.Hour, "1. Another thread ask? Recommend: yes\n"),
 	}
 	states := map[string]agentState{
 		"s1": {State: "blocked", Kind: "permission", At: bandBase.Add(-12 * time.Minute)},
 		"s2": {State: "error", At: bandBase.Add(-time.Hour)},
-		"s3": idle, "s4": idle, "s7": idle, "s9": idle, "s11": idle,
-		"s5":  {State: "working"},
-		"s6":  {State: "working"},
-		"s8":  {State: "done", At: bandBase.Add(-time.Hour)},
-		"s10": {State: "blocked", Kind: "question", At: bandBase.Add(-5 * time.Minute)},
+		"s3": idle, "s4": idle, "s7": idle,
+		"s5": {State: "working"},
+		"s6": {State: "working"},
+		"s8": {State: "done", At: bandBase.Add(-time.Hour)},
 	}
 	return cards, states
 }
@@ -70,12 +66,11 @@ func bandOf(out string) []string {
 func TestNeedBandRowsOrderAndExclusions(t *testing.T) {
 	m := bandPane(t, 170, 40)
 	band := bandOf(ansi.Strip(m.render()))
-	if len(band) != 9 || !strings.HasPrefix(band[0], " NEEDS YOU 6") {
-		t.Fatalf("band is %d lines, want a heading with 6 decisions, 6 rows and a rule:\n%s", len(band), strings.Join(band, "\n"))
+	if len(band) != 8 || !strings.HasPrefix(band[0], " NEEDS YOU 5") {
+		t.Fatalf("band is %d lines, want a heading with 5 decisions, 5 rows, the not-yet line and a rule:\n%s", len(band), strings.Join(band, "\n"))
 	}
 	for i, want := range []struct{ name, text string }{
 		{"orders-api", "permission"},
-		{"boss-t1", "question"},
 		{"billing", "error"},
 		{"pantry-logs", "D7 agent login"},
 		{"", "D3 Returns context"},
@@ -87,33 +82,33 @@ func TestNeedBandRowsOrderAndExclusions(t *testing.T) {
 		}
 	}
 	joined := strings.Join(band, "\n")
-	for _, gone := range []string{"old-spike", "shipped", "boss-t2", "A thread's ask", "search-tuning", "docs-sync", "boss "} {
-		if strings.Contains(strings.Join(band[:7], "\n"), gone) {
+	for _, gone := range []string{"old-spike", "shipped", "search-tuning", "docs-sync"} {
+		if strings.Contains(strings.Join(band[:6], "\n"), gone) {
 			t.Errorf("%q does not need him but the band shows it:\n%s", gone, joined)
 		}
 	}
 	if strings.Count(joined, "pantry-logs") != 1 {
 		t.Errorf("a track's name belongs on its first row only:\n%s", joined)
 	}
-	if !strings.Contains(band[4], "→ yes") || strings.Contains(band[4], "since") || strings.Contains(band[4], "Recommend") {
-		t.Errorf("the recommendation is the pick, cut where its reasons start: %q", band[4])
+	if !strings.Contains(band[3], "→ yes") || strings.Contains(band[3], "since") || strings.Contains(band[3], "Recommend") {
+		t.Errorf("the recommendation is the pick, cut where its reasons start: %q", band[3])
 	}
-	if !strings.Contains(band[5], "→ wait for Robin") || strings.Contains(band[5], "ADR") {
-		t.Errorf("the recommendation is cut at its first ';': %q", band[5])
+	if !strings.Contains(band[4], "→ wait for Robin") || strings.Contains(band[4], "ADR") {
+		t.Errorf("the recommendation is cut at its first ';': %q", band[4])
 	}
-	if strings.Contains(band[6], "→") {
-		t.Errorf("a question without a recommendation shows an arrow: %q", band[6])
+	if strings.Contains(band[5], "→") {
+		t.Errorf("a question without a recommendation shows an arrow: %q", band[5])
 	}
-	for i, age := range []string{"12m", "5m", "1h", "26h", "26h", "3d"} {
+	for i, age := range []string{"12m", "1h", "26h", "26h", "3d"} {
 		if !strings.HasSuffix(band[i+1], age) {
 			t.Errorf("row %d should end with its age %s: %q", i, age, band[i+1])
 		}
 	}
-	if _, needs := m.counts(); needs != 5 {
-		t.Errorf("counts() is %d tracks, want 5", needs)
+	if _, needs := m.counts(); needs != 4 {
+		t.Errorf("counts() is %d tracks, want 4", needs)
 	}
-	if h := ansi.Strip(m.header()); !strings.Contains(h, "◆ 6 for you") {
-		t.Errorf("the header counts the band's 6 rows: %q", h)
+	if h := ansi.Strip(m.header()); !strings.Contains(h, "◆ 5 for you") {
+		t.Errorf("the header counts the band's 5 rows: %q", h)
 	}
 	if !strings.Contains(joined, "not yours yet") {
 		t.Errorf("no not-yours-yet line: %s", joined)
@@ -131,8 +126,8 @@ func TestNeedBandNotYoursYetLine(t *testing.T) {
 	if line != "not yours yet  docs-sync ◆1 · search-tuning ◆2" && line != "not yours yet  search-tuning ◆2 · docs-sync ◆1" {
 		t.Errorf("not-yours-yet line %q", line)
 	}
-	if strings.Contains(line, "old-spike") || strings.Contains(line, "boss") {
-		t.Errorf("parked and thread asks are not listed: %q", line)
+	if strings.Contains(line, "old-spike") {
+		t.Errorf("parked asks are not listed: %q", line)
 	}
 	if !strings.Contains(m.render(), dimSt.Render("not yours yet")[:3]) {
 		t.Error("the line is not dim")
@@ -177,7 +172,7 @@ func TestNeedBandEmptyAndOverflow(t *testing.T) {
 
 	m = bandPane(t, 100, 17) // a third of 14 body lines, less heading, rule and "not yours yet": one row and the note
 	band := bandOf(ansi.Strip(m.render()))
-	if len(band) != 5 || strings.TrimSpace(band[2]) != "+5 more · tab walks them" {
+	if len(band) != 5 || strings.TrimSpace(band[2]) != "+4 more · tab walks them" {
 		t.Errorf("overflow:\n%s", strings.Join(band, "\n"))
 	}
 	m = bandPane(t, 100, 12) // too short for a band: the list keeps its room

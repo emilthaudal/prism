@@ -17,7 +17,7 @@ import (
 // as given, and the desk bound to deskSess. The test runs outside Rex.
 func actsHome(t *testing.T, tier string, asks ...string) (th, bin string) {
 	t.Helper()
-	th, bin = leadStubHome(t)
+	th, bin = stubHome(t)
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	rawCard(t, "solo", nil)
 	in := "where: working on it\n"
@@ -151,16 +151,16 @@ func TestTheDeskCannotAnswerACheckAsk(t *testing.T) {
 	}
 }
 
-// The desk answers a thread's ask too, but types nothing while Emil's own prompt is in flight.
-func TestTheDeskAnswersAThreadsAskButNotWhileEmilAnswers(t *testing.T) {
+// The desk answers a kid track's ask too, but types nothing while Emil's own prompt is in flight.
+func TestTheDeskAnswersAKidsAskButNotWhileEmilAnswers(t *testing.T) {
 	_, bin := actsHome(t, "2: product code", versionAsk)
-	threadIn(t, "kid")
+	trackIn(t, "kid")
 	if out, code := cardIn("tier: 2: product code\nasks:\n"+versionAsk+"\n", "card", "kid"); code != 0 {
 		t.Fatal(out)
 	}
 	asDesk(t)
 	if out, code := do("desk", "answer", "kid", "1", "4.6.0"); code != 0 {
-		t.Errorf("answering a thread: %d %s", code, out)
+		t.Errorf("answering kid: %d %s", code, out)
 	}
 	os.Remove(filepath.Join(bin, "rex.sent"))
 	os.Remove(filepath.Join(bin, "rex.calls"))
@@ -342,7 +342,7 @@ func TestStartMakesACardAndASessionAndLogsTheStart(t *testing.T) {
 	}
 	name := strings.Fields(out)[1]
 	ls := lsTracks(t)[name]
-	if ls.Goal != "investigate our scanner routines" || ls.Dir != th || ls.RexSession != "session:new-0001" || ls.Parent != nil {
+	if ls.Goal != "investigate our scanner routines" || ls.Dir != th || ls.RexSession != "session:new-0001" {
 		t.Errorf("the card: %+v", ls)
 	}
 	newArgs, _ := os.ReadFile(filepath.Join(bin, "rex.newargs"))

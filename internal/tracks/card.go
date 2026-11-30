@@ -19,7 +19,7 @@ import (
 
 const (
 	maxWhereLines = 3 // where it stands, then at most two lines of detail
-	cardUsage     = "usage: tracks card NAME < fields (where:, tier:, goal:, dir:, links:, check:, waiting_on:, role:, asks:, later:; Emil's and the desk's: rank:, today:, blocked_by:)"
+	cardUsage     = "usage: tracks card NAME < fields (where:, tier:, goal:, dir:, links:, check:, waiting_on:, asks:, later:; Emil's and the desk's: rank:, today:, blocked_by:)"
 )
 
 // afterCardRead runs between tracks card reading the card and writing it; tests write there.
@@ -29,7 +29,7 @@ var (
 	errNoCard = errors.New("no card")
 	// cardFields are the fields tracks card writes; where, asks and later take the lines that
 	// follow. portfolioFields among them are Emil's and the desk's, like mode.
-	cardFields      = []string{"where", "tier", "goal", "dir", "links", "check", "waiting_on", "role", "asks", "later", "rank", "today", "blocked_by"}
+	cardFields      = []string{"where", "tier", "goal", "dir", "links", "check", "waiting_on", "asks", "later", "rank", "today", "blocked_by"}
 	portfolioFields = []string{"rank", "today", "blocked_by"}
 	tierInput       = regexp.MustCompile(`^[Tt]?([123])(?:\s*[:.,;–—-]\s*|\s+|$)(.*)$`)
 	askPrefix       = regexp.MustCompile(`^(?:[0-9]+[.)]|[-*])\s+`)
@@ -142,11 +142,6 @@ func parseCardInput(s string) (*cardUpdate, error) {
 				u.meta["tier"], u.tierWhy = m[1], strings.TrimSpace(m[2])
 			case "goal":
 				u.goal = &v
-			case "role":
-				if v != "" && v != "lead" {
-					return nil, fmt.Errorf("line %d: role must be lead, or empty to clear it: %q", i+1, v)
-				}
-				u.meta["role"] = v
 			case "rank":
 				if n, err := strconv.Atoi(v); v != "" && (err != nil || n < 1) {
 					return nil, fmt.Errorf("line %d: rank must be a whole number from 1, or empty to clear it: %q", i+1, v)
@@ -352,9 +347,6 @@ func cardCmd(args []string, in io.Reader, out io.Writer) error {
 	}
 	if storeOn() {
 		return cardStore(name, u, out)
-	}
-	if _, ok := u.meta["role"]; ok {
-		return errors.New("role: needs tracks.db: run tracks migrate first")
 	}
 	for _, k := range portfolioFields {
 		if _, ok := u.meta[k]; ok {

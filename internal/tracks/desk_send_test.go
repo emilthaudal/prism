@@ -250,7 +250,7 @@ func TestAPermissionPromptOfADeskSessionBecomesAQuestionTheDeskAnswers(t *testin
 	id, _ := deskStarted(t)
 	setTier(t, "cleanup", "2: product code")
 	fastPermission(t, "1m")
-	settings := fileText(t, threadSettingsPath("cleanup"))
+	settings := fileText(t, deskSettingsPath("cleanup"))
 	exe, _ := os.Executable()
 	var doc struct {
 		Hooks map[string][]struct {

@@ -48,7 +48,7 @@ func askCmd(args []string, out io.Writer) error {
 		}
 		rest = append(rest, a)
 	}
-	pos, fl, err := leadFlags(rest, "--timeout")
+	pos, fl, err := valueFlags(rest, "--timeout")
 	if err != nil || len(pos) != 2 {
 		return errors.New(askUsage)
 	}

@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/emilthaudal/prism/internal/store"
 )
 
 const (
@@ -72,11 +70,10 @@ func gitRoot(dir string) string {
 	return root
 }
 
-// verifyChecks are what tracks verify runs for a thread working in dir: lefthook's pre-push,
-// in the repo's root, when that root has a lefthook config with that hook, then the card's
-// verify: command in dir. why is set when a pre-push hook exists but there is no lefthook to
-// run it.
-func verifyChecks(dir, verify string) (checks []verifyStep, why string) {
+// verifyChecks are what tracks verify runs for a session working in dir: lefthook's pre-push,
+// in the repo's root, when that root has a lefthook config with that hook. why is set when a
+// pre-push hook exists but there is no lefthook to run it.
+func verifyChecks(dir string) (checks []verifyStep, why string) {
 	root := gitRoot(dir)
 	for _, f := range lefthookConfigs {
 		b, err := os.ReadFile(filepath.Join(root, f))
@@ -101,9 +98,6 @@ func verifyChecks(dir, verify string) (checks []verifyStep, why string) {
 		}
 		checks = append(checks, verifyStep{"lefthook pre-push", root, []string{bin, "run", "pre-push"}})
 		break
-	}
-	if verify != "" {
-		checks = append(checks, verifyStep{"verify: " + verify, dir, []string{"/bin/sh", "-c", verify}})
 	}
 	return checks, ""
 }
@@ -140,13 +134,13 @@ func runCheck(ctx context.Context, c verifyStep, out io.Writer) error {
 	return cmd.Run()
 }
 
-// verifyCmd is tracks verify, the Stop hook tracks spawn gives a thread's agent: it runs the
-// thread's checks in the card's dir and records pass or fail on the card. A failure exits 2
+// verifyCmd is tracks verify, the Stop hook of a session the desk started: it runs the
+// track's checks in the card's dir and records pass or fail on the card. A failure exits 2
 // with the end of the output on stderr, which Claude Code hands back to the agent to keep it
 // working; once Claude Code says the agent is already continuing for a stop hook, it records
 // the result and lets the agent stop, so a check the agent cannot fix never loops.
 func verifyCmd(args []string, in io.Reader, out, errw io.Writer) (err error) {
-	pos, fl, err := leadFlags(args, "--timeout")
+	pos, fl, err := valueFlags(args, "--timeout")
 	if err != nil || len(pos) != 1 {
 		return errors.New(verifyUsage)
 	}
@@ -214,13 +208,13 @@ func verifyCmd(args []string, in io.Reader, out, errw io.Writer) (err error) {
 	if st, err := os.Stat(dir); dir == "" || err != nil || !st.IsDir() {
 		return fail("the card's dir is not a directory: "+dir, "")
 	}
-	checks, why := verifyChecks(dir, v.Track.Extra.Meta[store.MetaVerify])
+	checks, why := verifyChecks(dir)
 	if why != "" {
 		return fail(why, "")
 	}
 	if len(checks) == 0 {
-		record("pass " + stamp + ": nothing to run (no lefthook pre-push hook at the repo root, no verify: command)")
-		fmt.Fprintln(out, "nothing to verify: no lefthook pre-push hook and no verify: command")
+		record("pass " + stamp + ": nothing to run (no lefthook pre-push hook at the repo root)")
+		fmt.Fprintln(out, "nothing to verify: no lefthook pre-push hook")
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

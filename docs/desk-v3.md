@@ -32,10 +32,10 @@ Bad primitives make everything after them harder, so this comes before any v3 co
 
 ### What is wrong today
 
-1. **A track is three things in one row.** It is an intent (goal, mode, rank, today, waiting on, check), an agent session (`rex_session`, `claude_session`, `claude_cwd`) and a status page the agent writes about itself (`where`, asks). So a track can't have no agent (waiting on Alex), can't have two (a lead and its threads have to be tracks of their own) and can't change agent without rebinding. Lead mode had to make threads into tracks (`extra.meta.parent`, `role: lead`), and the desk had to be a special table, because the model has no word for "a session".
+1. **A track is three things in one row.** It is an intent (goal, mode, rank, today, waiting on, check), an agent session (`rex_session`, `claude_session`, `claude_cwd`) and a status page the agent writes about itself (`where`, asks). So a track can't have no agent (waiting on Alex), can't have two and can't change agent without rebinding. The desk had to be a special table, because the model has no word for "a session".
 2. **Status is guessed from outside.** Working, idle and blocked come from Rex and from reading screens, so every client and the desk infer them again. Superego derives one status vocabulary (`idle | working | done | blocked{permission|question} | error`) in the runtime and stores "seen" per thread, so "done" means "finished and you haven't looked".
 3. **Three kinds of question.** `asks` (free text lines on a card), `desk_asks` (with a recommendation and evidence) and check asks (matched by text) are the same thing three times, and none of them has options.
-4. **No messages.** The desk, a lead and Emil all reach an agent by typing into its pane with a text prefix (`[desk]`, `[lead X]`). Whether a prompt counts as Emil's comes from matching that prefix, and a busy agent means refusing and trying again. Superego makes a message a record (`From [thread]: …`) that the runtime delivers when the thread is free.
+4. **No messages.** The desk and Emil both reach an agent by typing into its pane with a text prefix (`[desk]`). Whether a prompt counts as Emil's comes from matching that prefix, and a busy agent means refusing and trying again. Superego makes a message a record (`From [thread]: …`) that the runtime delivers when the thread is free.
 5. **Two logs.** `events` (the attention log) and `desk_log` both record who did what.
 
 ### v3 primitives
@@ -43,9 +43,9 @@ Bad primitives make everything after them harder, so this comes before any v3 co
 | Primitive | What it is | Replaces |
 |---|---|---|
 | **Track** | Emil's intent: goal, mode, tier, rank, today, blocked by, waiting on, check, links, where, later. It can have no session (waiting on a person) or several over time. | the session columns on `tracks`; `role`, `parent` in `extra` |
-| **Session** | One Claude Code conversation. Id = Claude's session id. `track` (none for the desk), `parent` (the desk or a lead session), `owner` (desk or emil), `host` (background, rex or stopped), cwd, worktree and branch, model, `status`, `seen_at`, last answer. A lead is just a session with children; the desk is a session with no track. | `desk` table, lead role, threads as tracks |
+| **Session** | One Claude Code conversation. Id = Claude's session id. `track` (none for the desk), `parent` (the desk's session), `owner` (desk or emil), `host` (background, rex or stopped), cwd, worktree and branch, model, `status`, `seen_at`, last answer. The desk is a session with no track. | `desk` table |
 | **Question** | Something Emil (or a parent) has to decide. Track and session, `from` (agent, desk or check), the question, up to 9 options (label and one-line description), the recommended one, evidence lines with sources, links, and the answer (option or words, by whom, when). | `asks`, `desk_asks`, check asks |
-| **Message** | Text for a session: `from` (emil, desk, a session or the system), `kind` (note, answer or report), when it was delivered. A note to a busy session is held and merged, and delivered at its next Stop. A child's report to its parent is a message too. | typed `[desk]`/`[lead]` prefixes, busy refusals, `tracks ask --wait` |
+| **Message** | Text for a session: `from` (emil, desk, a session or the system), `kind` (note, answer or report), when it was delivered. A note to a busy session is held and merged, and delivered at its next Stop. A child's report to its parent is a message too. | typed `[desk]` prefixes, busy refusals, `tracks ask --wait` |
 | **Event** | The append-only log: who (emil, desk, a session, the system) did what to which track or session. The pane's handled log is a view of it. | `events` + `desk_log` |
 | Check, Name, Blocker | Unchanged. A check that flips makes a Question. | |
 
@@ -74,7 +74,7 @@ Two ways to build it:
 
 - **Hooks run in `--bg` sessions.** SessionStart, UserPromptSubmit, Stop and PermissionRequest all fired, with the session id, cwd and transcript path. **Stop carries `last_assistant_message`**, so a report to the parent needs no transcript parsing.
 - **A background session's default permission mode is `auto`**, as for interactive sessions.
-- **`--bg` refuses an untrusted folder** at once ("Workspace not trusted…", exit 1) instead of hanging on a dialog. That makes `tracks spawn`'s 10-second dialog watch unnecessary.
+- **`--bg` refuses an untrusted folder** at once ("Workspace not trusted…", exit 1) instead of hanging on a dialog. That makes the 10-second dialog watch of a Rex-started session unnecessary.
 - **A finished background session stays alive and idle** (`state: done`, `status: idle`, with a pid). `--resume` on it, or on a stopped one with any flags, starts a copy with a new id.
 - **Delivering a message works:** `claude stop ID`, then `claude --bg --resume SESSION_ID "text"` *with no other flags*. Claude wakes the same session with its saved options (name, settings, model) and the text as the next prompt. About 4 seconds end to end. So a held note is delivered at Stop by stop + resume, and never typed into a pane.
 - **Permission prompts can be answered from outside.** The session shows `state: blocked`, `waitingFor: "permission prompt"`, and a PermissionRequest hook gets `tool_name` and `tool_input`. A hook that waits (here 10 s, timeout set to 300 s) and then prints `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` let the session go on. So a permission prompt can become a Question on the board. The hook should give up after a few minutes and leave the prompt to `claude attach`.
@@ -90,13 +90,13 @@ Two ways to build it:
 - *The desk's*: a track the desk started (`tracks start` from the desk), or one Emil handed it ("desk, take bun-rollout"). The desk briefs it, answers its questions, sends it back, and brings Emil only its decisions.
 - *Emil's*: every track Emil started or typed into. The desk never types into it, never answers its asks and never nudges it. It shows the track in the portfolio and in "what's up?", read from the card.
 
-**2. Reports push, the desk does not watch.** A desk track reports through the machinery lead mode already has: `parent:` on the card, the Stop hook, `tracks wait` on the parent. The desk's Monitor follows only its own children, so an event is always about work it owns. Emil's tracks reach the desk only as card changes for the portfolio view, and never as events to act on.
+**2. Reports push, the desk does not watch.** A desk track reports through the session's parent, the Stop hook and `tracks wait`. The desk's Monitor follows only its own children, so an event is always about work it owns. Emil's tracks reach the desk only as card changes for the portfolio view, and never as events to act on.
 
 **3. Emil's first prompt takes a track back.** The UserPromptSubmit hook (the attention log already runs there) sets `owner: emil` when a prompt arrives that the desk did not type. The desk is told once, and the track leaves its watch. Giving a track back to the desk is a sentence in the desk's chat. This is Superego's rule, and it is what removes take-back locks: a track has one owner at a time, so nobody needs to tell two voices apart.
 
 **4. Notes wait for idle.** `tracks send` to a busy desk track holds one note on the card and delivers it at the track's next Stop. A second send merges into the held note or replaces it (`--replace`). The send is never refused and never typed into a busy pane.
 
-**5. Desk tracks stop before shipping.** As threads do in lead mode, a desk track stops at a commit or an open PR. Merging, installing and deploying are the desk's to do by the track's tier, or Emil's to answer. The rule follows from what a desk track is, so the word lists that sort asks into questions and decisions are no longer needed.
+**5. Desk tracks stop before shipping.** A desk track stops at a commit or an open PR. Merging, installing and deploying are the desk's to do by the track's tier, or Emil's to answer. The rule follows from what a desk track is, so the word lists that sort asks into questions and decisions are no longer needed.
 
 **6. Caps.** At most 4 desk tracks run at once, and further starts queue. Emil's own focus stays at 2. The first cap limits what the desk runs, the second limits Emil's attention.
 
@@ -177,9 +177,8 @@ The old tracks pane keeps working until step 6 is in daily use.
 
 ## Open questions for Emil
 
-1. **Lead mode.** With the desk owning its tracks, a lead is the same pattern one level down. Recommend: keep `/lead` for one large goal, and let the desk start a lead track for one, rather than merging the two.
-2. **What takes a track back.** Any prompt Emil types (Superego's rule, my pick), or only an explicit "take it"? Any prompt is simpler, and a sentence to the desk gives the track back.
-3. **Today's open tracks.** All start as Emil's, and he hands over the ones he wants the desk to run (my pick). Or the desk adopts every background track.
-4. **The cap.** 4 running desk tracks, as Superego does, or fewer to start with?
-5. **What bothers you most when answering today?** The design above guesses: answers spread over two places, typing instead of picking, and evidence not next to the question. Name what it misses.
-6. **Accept all recommendations.** One key (with a confirm) that takes every open decision's recommendation in one go. Fast for rounds, but it invites approving without reading, which the proposal's end-of-day question watches for. My pick: not in v3.
+1. **What takes a track back.** Any prompt Emil types (Superego's rule, my pick), or only an explicit "take it"? Any prompt is simpler, and a sentence to the desk gives the track back.
+2. **Today's open tracks.** All start as Emil's, and he hands over the ones he wants the desk to run (my pick). Or the desk adopts every background track.
+3. **The cap.** 4 running desk tracks, as Superego does, or fewer to start with?
+4. **What bothers you most when answering today?** The design above guesses: answers spread over two places, typing instead of picking, and evidence not next to the question. Name what it misses.
+5. **Accept all recommendations.** One key (with a confirm) that takes every open decision's recommendation in one go. Fast for rounds, but it invites approving without reading, which the proposal's end-of-day question watches for. My pick: not in v3.

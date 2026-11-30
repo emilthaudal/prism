@@ -22,8 +22,8 @@ const (
 	deskModel = "opus"
 	// deskPaneRatio is the share of the desk's window, in percent, the tracks pane takes on the right.
 	deskPaneRatio = 40
-	// deskMark is what tracks send types in front of the desk's text. Like a lead's, the hook
-	// counts such a prompt as the system's, not Emil's.
+	// deskMark is what tracks send types in front of the desk's text. The hook counts such a
+	// prompt as the system's, not Emil's.
 	deskMark = "[desk] "
 )
 
@@ -168,8 +168,8 @@ func deskDir() (string, error) {
 }
 
 // deskArgv is the desk's command. The desk runs the tracks that started it: the shell puts this
-// binary's folder first on the PATH the session's login shell set up, as a thread's Stop hook
-// names the tracks that spawned it. TRACKS_HOME and TRACKS_DESK_IDLE go along, so the desk
+// binary's folder first on the PATH the session's login shell set up, so the desk's hooks
+// name the tracks that started it. TRACKS_HOME and TRACKS_DESK_IDLE go along, so the desk
 // reads the same store and judges stalls as the pane that started it.
 func deskArgv(settings string) ([]string, error) {
 	return asTheDesk("claude", "--model", deskModel, "--name", deskLabel, "--settings", settings, "/desk")

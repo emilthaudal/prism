@@ -488,7 +488,6 @@ func TestAskWaitTakesOnlyTheQuestionsOwnPrompt(t *testing.T) {
 func TestAskWaitStopsTheReplyAtTheNextTypedPrompt(t *testing.T) {
 	cases := map[string]string{
 		"the desk":    "[desk] yes, merge it",
-		"a lead":      "[lead boss] go on with step 2",
 		"a continue":  "Check \"pr 153 approved\" is now yes. Continue per the card.",
 		"Emil typing": "carry on with the deploy",
 	}
