@@ -361,8 +361,9 @@ func drainQueue() []string {
 	return lines
 }
 
-// deskSeen is what wait --desk last saw of a session.
-type deskSeen struct{ status, host, owner string }
+// deskSeen is what wait --desk last saw of a session; flagged is the stuck or finished line it
+// last printed for it, with the turn (see idleSignals).
+type deskSeen struct{ status, host, owner, flagged string }
 
 // sessionLabel is how a wait line names a session: its track, else its name, else its id.
 func sessionLabel(track, name, id string) string {
@@ -406,7 +407,7 @@ func pollDesk(seen map[string]deskSeen, first bool) ([]string, error) {
 // session that turned done, blocked or error, or stopped, and once for one Emil took over, and
 // last each question a desk session asks. A session that asks a question reports nothing else
 // meanwhile, and one a note was just delivered to does not report the stop that delivery
-// made. The first poll only records the sessions' state. Sessions Emil owns are never
+// made. The first poll only records the sessions' state, bar the stuck and finished lines (see idleSignals). Sessions Emil owns are never
 // reported, and neither is the headless desk's own session.
 func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 	var (
@@ -482,7 +483,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 			continue
 		}
 		old, known := seen[s.ID]
-		seen[s.ID] = deskSeen{s.Status, s.Host, s.Owner}
+		seen[s.ID] = deskSeen{s.Status, s.Host, s.Owner, old.flagged}
 		label := sessionLabel(s.Track, s.Name, s.ID)
 		switch {
 		case s.Owner != "desk":
@@ -508,6 +509,11 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 	if err := withBareStore(func(st *store.Store) error { return st.DeliverReports(ids) }); err != nil {
 		return nil, err
 	}
+	idle, err := idleSignals(list, agents, asking, reported, seen, self, now)
+	if err != nil {
+		return nil, err
+	}
+	lines = append(lines, idle...)
 	lines = loopEvents(lines, list, first, noted)
 	for _, l := range questionLines(questions, seen) {
 		lines = append(lines, deskEvent{line: l})

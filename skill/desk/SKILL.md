@@ -76,6 +76,8 @@ A session blocked on `permission: …` or `approval in …` with no D id lost it
 **What a turn brings.** Start no Monitor. `prism server` does the watch's work and holds everything for you until your turn ends, then sends it as one message: `Emil: …` lines first, one per message he wrote, oldest first, then `Events:` with one `- …` line per event. Answer Emil's lines; sort the events (see Sort every event). The events are only about sessions you own:
 
 - `TRACK done: …` with the session's last answer when it stops; `TRACK blocked: …` with the question or permission it waits on; `TRACK error: …`; `TRACK stopped`.
+- `TRACK stuck: …` when its session has sat done for a few minutes waiting on something (its `waiting_on:`, or a `where:` that says it waits or retries) with no `check:`, no ask and no subagent working, so nothing will wake it (EMI-511). Nudge it: `tracks send TRACK '[desk] you are waiting with nothing to wake you: set a check: that fits, check it yourself now, or say what you wait on as an ask.'` Once per turn of the session.
+- `TRACK finished: …` when its session sits done with every milestone met and no ask or `check:`. Finish it as The desk closes its finished tracks says, or send it what is left.
 - `TRACK is Emil's now: …` once when he takes one over.
 - `TRACK started from the queue as ID` when a queued start gets a slot.
 - `answered D14: merge` when Emil answers a decision you raised.
