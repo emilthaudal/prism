@@ -109,6 +109,7 @@ func TestDeliveredNotesAndQueuedStartsAreHeld(t *testing.T) {
 		"cleanup started from the queue, but: no slot":     "",
 		"could not deliver note to cleanup, it stays held": "",
 		"cleanup done: delivered note to the reviewer":     "",
+		"cleanup done: review started from the queue as x": "",
 	} {
 		if got := heldLine(line); got != want {
 			t.Errorf("%q: %q, want %q", line, got, want)

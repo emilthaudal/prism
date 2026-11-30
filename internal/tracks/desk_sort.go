@@ -58,7 +58,7 @@ func haikuSort(ctx context.Context, report string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "claude", "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config",
 		"--setting-sources", "", "--settings", `{"disableAllHooks":true}`, "--no-session-persistence",
-		"--output-format", "text", "--system-prompt", sortPrompt, report)
+		"--output-format", "text", "--system-prompt", sortPrompt, "--", report)
 	cmd.Dir = os.TempDir()
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
@@ -141,7 +141,8 @@ func heldLine(line string) string {
 	if label, ok := strings.CutPrefix(line, deliveredNote); ok {
 		return "note delivered to " + label
 	}
-	if track, _, ok := strings.Cut(line, startedFromQueue); ok {
+	// The track name has no spaces, so a report that quotes the phrase is never taken for one.
+	if track, _, ok := strings.Cut(line, startedFromQueue); ok && track != "" && !strings.ContainsAny(track, " :") {
 		return track + " started from the queue"
 	}
 	return ""
