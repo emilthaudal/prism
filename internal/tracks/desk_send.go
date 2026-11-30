@@ -280,7 +280,7 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 		if running {
 			continue
 		}
-		if tokens, _ := transcriptContext(n.Session.ID); !ended && tokens >= trackCompactAt {
+		if tokens, _ := transcriptContext(n.Session.ID); n.Session.Owner != "emil" && !ended && tokens >= trackCompactAt {
 			err := compactSession(n.Session)
 			if err == nil {
 				lines = append(lines, fmt.Sprintf("compacting %s's context (%dk tokens) before its note", label, tokens/1000))

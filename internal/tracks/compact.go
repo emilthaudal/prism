@@ -106,11 +106,15 @@ func compactState(id string) (running, ended bool) {
 }
 
 // holdForCompaction is whether a note for the idle session s waits for the watch to compact
-// it first: it is being compacted, or past trackCompactAt.
+// it first: it is being compacted, or past trackCompactAt. A session Emil owns is never
+// compacted by the watch: its context is his to keep.
 func holdForCompaction(s store.Session) bool {
 	running, ended := compactState(s.ID)
 	if running {
 		return true
+	}
+	if s.Owner == "emil" {
+		return false
 	}
 	tokens, _ := transcriptContext(s.ID)
 	return !ended && tokens >= trackCompactAt
