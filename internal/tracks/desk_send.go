@@ -351,6 +351,10 @@ func permissionCmd(in io.Reader, out io.Writer) {
 	if json.NewDecoder(in).Decode(&h) != nil || !claudeSessionID.MatchString(h.SessionID) || !storeOn() {
 		return
 	}
+	if track, rule, ok := ruleAllowed(h); ok {
+		allowByRule(out, track, rule, permissionQuestion(h.ToolName, h.ToolInput))
+		return
+	}
 	opts := []string{optAllowOnce}
 	if rules := permissionRules(h.Suggestions); rules != "" {
 		opts = append(opts, optAllowSession+": "+rules)
