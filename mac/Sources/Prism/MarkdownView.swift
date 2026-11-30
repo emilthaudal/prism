@@ -147,40 +147,132 @@ struct TableBlock: View {
     var rows: [[String]]
     var inline: (String) -> AttributedString
 
-    /// A cell wraps at this width once the table is too wide to fit.
-    private static let cellMaxWidth: CGFloat = 240
-
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            grid(capped: false)
-            ScrollView(.horizontal) { grid(capped: true) }
+        let columns = max(header.count, rows.map(\.count).max() ?? 0, 1)
+        TableLayout(columns: columns, columnSpacing: Space.l, rowSpacing: Space.s) {
+            ForEach(0..<columns, id: \.self) { c in
+                cell(c < header.count ? header[c] : "", column: c, bold: true)
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Rectangle().fill(Theme.hairline)
+                ForEach(0..<columns, id: \.self) { c in cell(c < row.count ? row[c] : "", column: c, bold: false) }
+            }
         }
         .blockSurface()
     }
 
-    private func grid(capped: Bool) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: Space.l, verticalSpacing: Space.s) {
-            GridRow {
-                ForEach(Array(header.enumerated()), id: \.offset) { c, s in
-                    cell(s, column: c, capped: capped).fontWeight(.semibold)
-                }
+    private func cell(_ s: String, column: Int, bold: Bool) -> some View {
+        let align = column < alignments.count ? alignments[column] : .leading
+        let frameAlign: Alignment = align == .trailing ? .trailing : align == .center ? .center : .leading
+        return Text(inline(s))
+            .fontWeight(bold ? .semibold : nil)
+            .textSelection(.enabled)
+            .multilineTextAlignment(align == .trailing ? .trailing : align == .center ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: frameAlign)
+            .layoutValue(key: CellMinWidth.self, value: Self.longestWord(s, bold: bold))
+    }
+
+    /// The width of the cell's longest word, so a column never narrows to break one mid-word while it has room.
+    private static func longestWord(_ s: String, bold: Bool) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: bold ? .semibold : .regular)
+        return s.split(whereSeparator: \.isWhitespace)
+            .map { ceil(String($0).size(withAttributes: [.font: font]).width) }
+            .max() ?? 0
+    }
+}
+
+private struct CellMinWidth: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// A Markdown table laid out like a browser's auto table: each column gets its unwrapped width when the table fits,
+/// otherwise its longest word plus a share of the free width in proportion to how much more it wants. Every row is
+/// then as tall as its tallest cell at those widths, so wrapped text never runs into the next row (EMI-517).
+/// Subviews: `columns` header cells, then per row a separator and `columns` cells.
+struct TableLayout: Layout {
+    var columns: Int
+    var columnSpacing: CGFloat
+    var rowSpacing: CGFloat
+
+    struct Plan {
+        var widths: [CGFloat]
+        var heights: [CGFloat]
+        var size: CGSize
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        plan(width: proposal.width, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let p = plan(width: bounds.width, subviews: subviews)
+        var y = bounds.minY
+        for (r, cells) in rowCells(subviews).enumerated() {
+            if r > 0 {
+                y += rowSpacing
+                let sep = subviews[cells.lowerBound - 1]
+                sep.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: p.size.width, height: 1))
+                y += 1 + rowSpacing
             }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                Rectangle().fill(Theme.hairline).frame(height: 1).gridCellColumns(max(header.count, 1))
-                GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { c, s in cell(s, column: c, capped: capped) }
-                }
+            var x = bounds.minX
+            for (c, i) in cells.enumerated() {
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: p.widths[c], height: p.heights[r]))
+                x += p.widths[c] + columnSpacing
             }
+            y += p.heights[r]
         }
     }
 
-    private func cell(_ s: String, column: Int, capped: Bool) -> some View {
-        let align = column < alignments.count ? alignments[column] : .leading
-        return Text(inline(s))
-            .textSelection(.enabled)
-            .multilineTextAlignment(align == .trailing ? .trailing : align == .center ? .center : .leading)
-            .fixedSize(horizontal: !capped, vertical: true)
-            .frame(maxWidth: capped ? Self.cellMaxWidth : nil, alignment: align == .trailing ? .trailing : align == .center ? .center : .leading)
+    /// The subview indices of each row's cells, header first.
+    private func rowCells(_ subviews: Subviews) -> [Range<Int>] {
+        guard columns > 0, subviews.count >= columns else { return [] }
+        var out = [0..<columns]
+        var i = columns
+        while i + 1 + columns <= subviews.count {
+            out.append((i + 1)..<(i + 1 + columns))
+            i += 1 + columns
+        }
+        return out
+    }
+
+    func plan(width: CGFloat?, subviews: Subviews) -> Plan {
+        let rows = rowCells(subviews)
+        guard !rows.isEmpty else { return Plan(widths: [], heights: [], size: .zero) }
+        var ideal = [CGFloat](repeating: 0, count: columns)
+        var least = [CGFloat](repeating: 0, count: columns)
+        for cells in rows {
+            for (c, i) in cells.enumerated() {
+                ideal[c] = max(ideal[c], ceil(subviews[i].sizeThatFits(.unspecified).width))
+                least[c] = max(least[c], subviews[i][CellMinWidth.self])
+            }
+        }
+        least = zip(least, ideal).map { min($0, $1) }
+        let gaps = columnSpacing * CGFloat(columns - 1)
+        let widths = Self.columnWidths(ideal: ideal, least: least, available: width.map { max(0, $0 - gaps) })
+        let heights = rows.map { cells in
+            cells.enumerated().map { c, i in
+                ceil(subviews[i].sizeThatFits(ProposedViewSize(width: widths[c], height: nil)).height)
+            }.max() ?? 0
+        }
+        let height = heights.reduce(0, +) + CGFloat(rows.count - 1) * (2 * rowSpacing + 1)
+        return Plan(widths: widths, heights: heights, size: CGSize(width: widths.reduce(0, +) + gaps, height: height))
+    }
+
+    /// Ideal widths when they fit; otherwise each column's least width plus a share of what is left in proportion to
+    /// how much more it wants; when even the least widths don't fit, those scaled down to fit.
+    static func columnWidths(ideal: [CGFloat], least: [CGFloat], available: CGFloat?) -> [CGFloat] {
+        guard let available else { return ideal }
+        let wantAll = ideal.reduce(0, +)
+        if wantAll <= available { return ideal }
+        let leastAll = least.reduce(0, +)
+        if leastAll >= available {
+            guard leastAll > 0 else { return least }
+            return least.map { floor($0 * available / leastAll) }
+        }
+        let spare = available - leastAll
+        let more = zip(ideal, least).map { $0 - $1 }
+        let moreAll = more.reduce(0, +)
+        return zip(least, more).map { l, m in floor(l + (moreAll > 0 ? spare * m / moreAll : 0)) }
     }
 }
 
