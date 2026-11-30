@@ -439,7 +439,8 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 		return err
 	}
 	// Emil answers a track he took over in its session, so its asks stay on the card and out of
-	// the queue (EMI-521): no new question, and the open ones close.
+	// the queue: no new question, and the open ones close. A closed question is never remade, so
+	// an ask open during a takeover stays out of the queue even once the session goes back to the desk.
 	if emilHasTrack(tx, trackID) {
 		_, err = tx.Exec(`UPDATE questions SET closed_at = ?, answer_text = ? WHERE track_id = ? AND ask_id IS NOT NULL
 			AND answered_at IS NULL AND closed_at IS NULL`, fmtTime(now), EmilsNowNote, trackID)

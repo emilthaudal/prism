@@ -222,8 +222,8 @@ func (s *Store) SetOwner(id, owner string) error {
 const EmilsNowNote = "closed: the session is Emil's now, answer it there"
 
 // closeForEmil closes the unanswered prompts of a session Emil took over: he answers those in
-// the session itself. The asks on its track's card stay open, since his answer to one still
-// reaches the session as his note (EMI-510).
+// the session itself, and so the decisions raised from its track's card asks. The asks stay on
+// the card.
 func closeForEmil(tx *wtx, id string, now time.Time) error {
 	_, err := tx.Exec(`UPDATE questions SET closed_at = ?, answer_text = ? WHERE closed_at IS NULL AND answered_at IS NULL
 		AND session_id = ? AND ask_id IS NULL`,
