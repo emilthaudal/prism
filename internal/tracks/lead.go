@@ -172,7 +172,7 @@ func spawnCmd(args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("made the card %s but could not write its Stop hook settings (card kept, no session started): %w", name, err)
 	}
-	sid, block, err := rexNewSession(trackSpec{name: name, dir: dir, argv: withTracksHome(append(append([]string{"claude"}, modelArgs(model)...), "--name", name, "--settings", settings, "/track "+name)...)})
+	sid, block, err := rexNewSession(trackSpec{name: name, dir: dir, argv: withTracksHome(append(append(append([]string{"claude"}, modelArgs(model)...), "--name", name, "--settings", settings), append(mcpArgs(dir), "/track "+name)...)...)})
 	if err != nil {
 		return fmt.Errorf("made the card %s but could not start a Rex session (card kept): %w", name, err)
 	}

@@ -214,8 +214,8 @@ func linkNew(path string, data []byte, mode os.FileMode) error {
 // agentArgv is the command the new session runs. The session gets Rex's environment, not
 // the pane's, so a TRACKS_HOME the pane runs with goes along. --name titles Claude's window
 // with the track's name rather than one Claude makes up from "/track NAME".
-func agentArgv(name string) []string {
-	return withTracksHome("claude", "--name", name, "/track "+name)
+func agentArgv(name, dir string) []string {
+	return withTracksHome(append(append([]string{"claude", "--name", name}, mcpArgs(dir)...), "/track "+name)...)
 }
 
 func withTracksHome(argv ...string) []string {
@@ -232,7 +232,7 @@ func withTracksHome(argv ...string) []string {
 func rexNewArgs(s trackSpec) []string {
 	argv := s.argv
 	if argv == nil {
-		argv = agentArgv(s.name)
+		argv = agentArgv(s.name, s.dir)
 	}
 	return append([]string{"new", s.name, "--cwd=" + s.dir, "--keep-open", "--interactive", "--json", "--"}, argv...)
 }
