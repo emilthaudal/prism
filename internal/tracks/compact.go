@@ -3,9 +3,11 @@ package tracks
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
@@ -105,19 +107,73 @@ func compactState(id string) (running, ended bool) {
 	return false, true
 }
 
-// holdForCompaction is whether a note for the idle session s waits for the watch to compact
-// it first: it is being compacted, or past trackCompactAt. A session Emil owns is never
-// compacted by the watch: its context is his to keep.
-func holdForCompaction(s store.Session) bool {
+// holdForWatch says why a note for the idle session s waits for the watch, "" when it goes in
+// now: s is being compacted or is past trackCompactAt, or it reached a milestone and goes on in
+// a fresh session (freshDue). A session Emil owns is never compacted or ended by the watch:
+// its context is his to keep.
+func holdForWatch(s store.Session) string {
+	const compactFirst = "its context is compacted first"
 	running, ended := compactState(s.ID)
-	if running {
-		return true
+	switch {
+	case running:
+		return compactFirst
+	case s.Owner == "emil":
+		return ""
+	case freshDue(s):
+		return "it goes on in a fresh session first"
 	}
-	if s.Owner == "emil" {
-		return false
+	if tokens, _ := transcriptContext(s.ID); !ended && tokens >= trackCompactAt {
+		return compactFirst
 	}
-	tokens, _ := transcriptContext(s.ID)
-	return !ended && tokens >= trackCompactAt
+	return ""
+}
+
+// contextHint is what a card shows of a session's context: its size, and for a session Emil
+// owns past trackCompactAt a nudge to clear or compact it, since Prism never types into his.
+func contextHint(tokens int, owner string) string {
+	if tokens <= 0 {
+		return ""
+	}
+	hint := fmt.Sprintf("context %dk", tokens/1000)
+	if owner == "emil" && tokens >= trackCompactAt {
+		hint += " · /clear or /compact at the next break"
+	}
+	return hint
+}
+
+type contextSeen struct {
+	path   string
+	mod    time.Time
+	size   int64
+	tokens int
+}
+
+// contextCache keeps each session's context by its transcript's size and time, so the pane
+// and the snapshot read a transcript again only once it changed.
+var contextCache sync.Map
+
+// sessionContext is transcriptContext's tokens for session id, read again only when its
+// transcript changed.
+func sessionContext(id string) int {
+	if id == "" {
+		return 0
+	}
+	files := newestFirst(id + ".jsonl")
+	if len(files) == 0 {
+		return 0
+	}
+	st, err := os.Stat(files[0])
+	if err != nil {
+		return 0
+	}
+	if v, ok := contextCache.Load(id); ok {
+		if c := v.(contextSeen); c.path == files[0] && c.mod.Equal(st.ModTime()) && c.size == st.Size() {
+			return c.tokens
+		}
+	}
+	tokens, _ := transcriptContext(id)
+	contextCache.Store(id, contextSeen{files[0], st.ModTime(), st.Size(), tokens})
+	return tokens
 }
 
 // compactSession resumes session s, which stopped working, with /compact and marks it compacting.

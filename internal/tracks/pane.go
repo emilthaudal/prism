@@ -866,6 +866,16 @@ func center(s string, w int) string {
 	return strings.Repeat(" ", max(0, (w-lipgloss.Width(s))/2)) + s
 }
 
+// paneContextHint is the detail's context line for the card's Claude session: a track with a
+// Rex session is Emil's, so past trackCompactAt it suggests he clears or compacts it.
+func paneContextHint(c *Card) string {
+	owner := "desk"
+	if c.Meta["rex_session"] != "" {
+		owner = "emil"
+	}
+	return contextHint(sessionContext(c.Meta["claude_session"]), owner)
+}
+
 // stateView is what a track's row and detail show for its agent.
 type stateView struct {
 	kind  string // working, blocked, error, done, idle, none
@@ -1336,6 +1346,9 @@ func (m *paneModel) right(w int) (head, body []string) {
 			}
 		}
 		head = append(head, m.styleState(v, fit(v.glyph+" "+text, mw)))
+	}
+	if h := paneContextHint(c); h != "" {
+		head = append(head, dimSt.Render(fit(h, mw)))
 	}
 	m.editLine = -1
 	// Sections run Where it is, Needs me, Goal with its links, Since; each starts with one blank line.

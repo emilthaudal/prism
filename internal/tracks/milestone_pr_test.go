@@ -72,6 +72,8 @@ func TestMilestonePRRefsSetClearAndList(t *testing.T) {
 }
 
 func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
+	// The session goes on as it is here: TestAMergedMilestonePRStartsAFreshSession covers the roll.
+	t.Setenv(freshEnv, "off")
 	id, bin := milestoneTrack(t)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "PRs are up."})
 	gh := milestoneStates{"acme/api#4": "open", "acme/api#9": "open", "acme/web#2": "open"}
@@ -116,6 +118,23 @@ func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
 	out, errs = checks(t, false, gh.eval)
 	if errs != "" || !strings.Contains(out, "acme/web#2 is approved, woke its session") || strings.Contains(out, "acme/api#4") {
 		t.Fatalf("approved: %q %q", out, errs)
+	}
+}
+
+// A merged milestone PR with milestones left ticks it, and the wake note goes to the track's
+// fresh session, which the watch starts at the old one's quiet moment.
+func TestAMergedMilestonePRStartsAFreshSession(t *testing.T) {
+	id, bin := milestoneTrack(t)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "PRs are up."})
+	gh := milestoneStates{"acme/api#4": "merged", "acme/api#9": "open", "acme/web#2": "open"}
+	if out, errs := checks(t, false, gh.eval); errs != "" || !milestoneList(t)[0].Done() || exists(filepath.Join(bin, "claude.notes")) {
+		t.Fatalf("merged: %q %q", out, errs)
+	}
+	if out := waitDesk(t); !strings.Contains(out, "cleanup"+freshStarted+"aaaaaaa2") {
+		t.Fatalf("wait --desk:\n%s", out)
+	}
+	if n := notes(t, fullID("aaaaaaa2")); len(n) != 1 || !n[0].Held || !strings.Contains(n[0].Text, "acme/api#4 merged") {
+		t.Errorf("the fresh session's note: %+v", n)
 	}
 }
 

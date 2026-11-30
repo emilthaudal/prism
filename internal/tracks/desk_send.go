@@ -89,11 +89,11 @@ func deskSendCmd(s store.Session, text string, replace, now bool, out io.Writer)
 		fmt.Fprintf(out, "held for %s: delivered when it stops\n", label)
 		return nil
 	}
-	if !now && holdForCompaction(s) {
+	if why := holdForWatch(s); !now && why != "" {
 		if err := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "held for %s: its context is compacted first, then the watch delivers it\n", label)
+		fmt.Fprintf(out, "held for %s: %s, then the watch delivers it\n", label, why)
 		return nil
 	}
 	if err := deliverNote(s, n.Text); err != nil {
@@ -167,7 +167,7 @@ func noteAnswer(name string, s store.Session, from, text string) (held bool, fai
 	if !n.Deliver {
 		return true, nil, nil
 	}
-	if holdForCompaction(s) {
+	if holdForWatch(s) != "" {
 		return true, nil, withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 	}
 	if err := deliverNote(s, n.Text); err != nil {
@@ -256,7 +256,9 @@ func awaitExit(id string) error {
 
 // deliverHeld delivers the held notes of the desk's sessions that stopped working, once per
 // note per watch: a note whose delivery failed stays held for the next watch or send. A
-// session past trackCompactAt is compacted first, and its note waits until that is done.
+// session that reached a milestone with more left goes on in a fresh session, which gets the
+// note at its first stop (freshDue); one past trackCompactAt is compacted first, and its note
+// waits until that is done.
 func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 	var lines []string
 	var dropped int
@@ -278,6 +280,15 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 		label := sessionLabel(n.Session.Track, n.Session.Name, n.Session.ID)
 		running, ended := compactState(n.Session.ID)
 		if running {
+			continue
+		}
+		if freshDue(n.Session) {
+			var took bool
+			if err := withBareStore(func(st *store.Store) (err error) { took, err = st.ClaimNote(n.ID); return err }); err != nil || !took {
+				continue
+			}
+			seen[key] = deskSeen{status: "fresh"}
+			lines = append(lines, freshStart(n.Session, n.ID, n.Text))
 			continue
 		}
 		if tokens, _ := transcriptContext(n.Session.ID); n.Session.Owner != "emil" && !ended && tokens >= trackCompactAt {

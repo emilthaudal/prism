@@ -122,9 +122,13 @@ type apiSession struct {
 	Activity   string        `json:"activity"`
 	Subagents  []apiSubagent `json:"subagents"`
 	LastAnswer string        `json:"last_answer"`
-	Changes    *apiChanges   `json:"changes"`
-	SeenAt     *time.Time    `json:"seen_at"`
-	UpdatedAt  time.Time     `json:"updated_at"`
+	// ContextTokens is the context of the session's last call (EMI-522); ContextHint is the
+	// card's line for it, which past trackCompactAt nudges Emil to clear or compact his own.
+	ContextTokens int         `json:"context_tokens"`
+	ContextHint   string      `json:"context_hint,omitempty"`
+	Changes       *apiChanges `json:"changes"`
+	SeenAt        *time.Time  `json:"seen_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 	// Loop is the session's loop (EMI-466), left out when it runs none.
 	Loop *apiLoop `json:"loop,omitempty"`
 }
@@ -338,6 +342,9 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 			Name: s.Name, Status: s.Status, WaitingFor: s.WaitingFor, Activity: s.Activity, Subagents: []apiSubagent{}, LastAnswer: s.LastAnswer, SeenAt: apiTimePtr(s.SeenAt), UpdatedAt: apiTime(s.UpdatedAt)}
 		if s.Host == "stopped" {
 			a.Status = "stopped"
+		} else {
+			a.ContextTokens = sessionContext(s.ID)
+			a.ContextHint = contextHint(a.ContextTokens, s.Owner)
 		}
 		if s.ParentID != "" {
 			a.Loop = loops[s.Track]
