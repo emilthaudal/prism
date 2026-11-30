@@ -75,10 +75,10 @@ func TestTheDeskAnswersABackgroundSession(t *testing.T) {
 	}
 }
 
-// EMI-510: an ask on a session Emil took over stays in the queue, and his answer from the app
-// reaches the session as his note, as on a session the desk still runs.
-func TestEmilsAnswerReachesASessionHeTookOver(t *testing.T) {
-	id, bin := bgAsked(t)
+// EMI-521: an ask on a session Emil took over leaves the queue: he answers it in the session,
+// and the card keeps it.
+func TestAnAskOnASessionHeTookOverLeavesTheQueue(t *testing.T) {
+	id, _ := bgAsked(t)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
 	if s, _ := deskSessionRow(t, id); s.Owner != "emil" {
@@ -86,14 +86,13 @@ func TestEmilsAnswerReachesASessionHeTookOver(t *testing.T) {
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	t.Setenv("REX_SESSION", "")
-	if out, code := do("decide", "D1", "1"); code != 0 || !strings.HasPrefix(out, "answered D1") {
-		t.Fatalf("decide: %d %q", code, out)
+	if out, code := do("decide", "D1", "1"); code == 0 || !strings.Contains(out, "closed already") {
+		t.Fatalf("decide on a closed decision: %d %q", code, out)
 	}
-	want := "Emil's answer to your ask 1, \"Merge PR 12?\": Yes.\n<end>\n"
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
-		t.Errorf("delivered %q\nwant      %q", n, want)
+	if v, err := getView("cleanup"); err != nil || len(v.Asks) != 1 {
+		t.Fatalf("the card's asks: %v %+v", err, v.Asks)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].From != "emil" || !n[0].Delivered {
+	if n := notes(t, id); len(n) != 0 {
 		t.Errorf("notes %+v", n)
 	}
 }

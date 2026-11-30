@@ -243,7 +243,7 @@ func TestPromptHandsADeskSessionToEmilUnlessTheDeskDeliveredIt(t *testing.T) {
 	eq(t, "Emil's own prompt", session(t, s, "d1").Owner, "emil")
 }
 
-func TestEmilTakingADeskSessionOverClosesItsPromptsNotItsAsks(t *testing.T) {
+func TestEmilTakingADeskSessionOverClosesItsPromptsAndTheDecisionsOfItsAsks(t *testing.T) {
 	s := newStore(t)
 	mustTrack(t, s, "alpha")
 	mustTrack(t, s, "beta")
@@ -273,8 +273,20 @@ func TestEmilTakingADeskSessionOverClosesItsPromptsNotItsAsks(t *testing.T) {
 	}
 	eq(t, "before", open(), []string{"alpha:Sign in to pantry?", "beta:Ship it?", "alpha:Allow Bash: make install?"})
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "I'll sign in myself"})
-	// EMI-510: the session's prompt is Emil's to answer in it; the card's ask still takes his answer from the queue.
-	eq(t, "after Emil typed into it", open(), []string{"alpha:Sign in to pantry?", "beta:Ship it?"})
+	// EMI-521: Emil answers the session's prompt and its card asks in it, so both leave the queue.
+	eq(t, "after Emil typed into it", open(), []string{"beta:Ship it?"})
+	// A new ask on a track Emil holds raises no decision; one on a desk track still does.
+	if err := s.AddAsk("alpha", "Which region? 1) eu 2) us. Recommend: 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAsk("beta", "Which flag? 1) a 2) b. Recommend: 1"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "new asks", open(), []string{"beta:Ship it?", "beta:Which flag?"})
+	// The card keeps the asks.
+	if v, err := s.Get("alpha"); err != nil || len(v.Asks) != 2 {
+		t.Fatalf("alpha's card asks: %+v, %v", v.Asks, err)
+	}
 }
 
 // EMI-404: a desk session whose background review finished stayed the desk's no longer.
