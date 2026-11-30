@@ -712,7 +712,7 @@ func (r *deskRunner) watchOnce() ([]string, []store.Entry) {
 	r.ended = nil
 	r.mu.Unlock()
 	for _, id := range ended {
-		seen[id] = deskSeen{"done", "stopped", "desk"}
+		seen[id] = deskSeen{status: "done", host: "stopped", owner: "desk", flagged: seen[id].flagged}
 	}
 	evs, err := deskEvents(seen, first)
 	if err != nil {
