@@ -20,13 +20,24 @@ const (
 // freshDue is whether the desk's session s reached a milestone of its track and more remain:
 // at its next quiet moment the watch ends it and the track goes on in a fresh session from its
 // card, which with the milestones and reports carries the state over. A session Emil owns is
-// never ended, and neither is a loop's, whose next run starts from its own prompt.
+// never ended, and neither is a loop's, whose next run starts from its own prompt. A session a
+// newer desk session on its track already replaced is never due again, so a note that lands on it
+// later can't start a second fresh session beside the first.
 func freshDue(s store.Session) bool {
 	if os.Getenv(freshEnv) == "off" || s.Owner != "desk" || s.ParentID == "" || s.Track == "" || s.CreatedAt.IsZero() || isLoopSession(s.ID) {
 		return false
 	}
-	var list []store.Milestone
-	if err := withBareStore(func(st *store.Store) (err error) { list, err = st.Milestones(s.Track); return err }); err != nil {
+	var (
+		list []store.Milestone
+		desk []store.Session
+	)
+	if err := withBareStore(func(st *store.Store) (err error) {
+		if list, err = st.Milestones(s.Track); err != nil {
+			return err
+		}
+		desk, err = st.DeskSessions()
+		return err
+	}); err != nil || superseded(desk, s) {
 		return false
 	}
 	reached := slices.ContainsFunc(list, func(m store.Milestone) bool { return m.ReachedAt.After(s.CreatedAt) })
