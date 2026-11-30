@@ -407,7 +407,7 @@ func pollDesk(seen map[string]deskSeen, first bool) ([]string, error) {
 // session that turned done, blocked or error, or stopped, and once for one Emil took over, and
 // last each question a desk session asks. A session that asks a question reports nothing else
 // meanwhile, and one a note was just delivered to does not report the stop that delivery
-// made. The first poll only records the sessions' state. Sessions Emil owns are never
+// made. The first poll only records the sessions' state, bar the stuck and finished lines (see idleSignals). Sessions Emil owns are never
 // reported, and neither is the headless desk's own session.
 func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 	var (

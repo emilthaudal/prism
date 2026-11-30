@@ -45,7 +45,13 @@ func idleSignal(v store.View, ms []store.Milestone) (reason, detail string) {
 // that got stuck before it.
 func idleSignals(list []store.Session, agents []store.Subagent, asking, reported map[string]bool, seen map[string]deskSeen, self string, now time.Time) ([]deskEvent, error) {
 	var due []store.Session
+	// A loop's session sits done between its rounds and through a pause; the loop wakes it, and
+	// its own restart recovery must keep the session's done line (loop.go stalledLoopEvents).
+	loops := activeLoops()
 	for _, s := range list {
+		if l, ok := loops[s.Track]; ok && l.owns(s.ID) {
+			continue
+		}
 		if s.ID == self || s.Owner != "desk" || s.Host == "stopped" || s.Status != "done" || s.TrackID == 0 ||
 			asking[s.ID] || reported[s.ID] || now.Sub(s.UpdatedAt) < stuckAfter ||
 			slices.ContainsFunc(agents, func(a store.Subagent) bool { return a.Session == s.ID && a.Status == "working" }) {
