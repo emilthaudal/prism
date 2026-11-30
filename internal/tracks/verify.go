@@ -59,14 +59,19 @@ const heldAtStopLead = "Held for you while your subagents ran; take it in now, t
 
 // heldAtStop is the note held for the stopping session while its subagents still run, which the
 // watch can't deliver without stopping the session (EMI-426): the Stop hook gives it as the
-// reason to go on, so the session takes it in its own process. Empty when there is none, or the
-// watch must compact or refresh the session first (EMI-526).
+// reason to go on, so the session takes it in its own process. Empty when there is none, or its
+// context is being compacted. A fresh session or a compaction the watch would start first needs a
+// quiet session, which running subagents never give, so they don't hold the note here: lai-523 was
+// due a fresh session when its answers were held (EMI-526).
 func heldAtStop(session string) string {
 	if !claudeSessionID.MatchString(session) {
 		return ""
 	}
 	s, ok, err := deskTarget(session)
-	if err != nil || !ok || s.ID != session || holdForWatch(s) != "" {
+	if err != nil || !ok || s.ID != session {
+		return ""
+	}
+	if running, _ := compactState(s.ID); running {
 		return ""
 	}
 	var n store.HeldNote

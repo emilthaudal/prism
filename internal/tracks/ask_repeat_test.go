@@ -15,6 +15,9 @@ import (
 // reports wake it) and listed the same asks again, so Emil was asked them a second and third time.
 func TestEmilsAnswerHeldBehindASubagentGoesInAtTheSessionsNextStop(t *testing.T) {
 	id, bin := bgAsked(t)
+	// As on lai-523, a milestone was reached since the session began: it is due a fresh session,
+	// which the watch can't start while the implementer runs.
+	milestonesFor(t, "cleanup", 1, "first", "second")
 	bgHook(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": id, "agent_id": "impl1", "agent_type": "workflows:implementer"})
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Waiting on the implementer.",
 		"background_tasks": []map[string]string{{"id": "impl1", "type": "subagent", "description": "implement"}}})

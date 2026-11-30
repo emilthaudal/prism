@@ -171,3 +171,32 @@ func TestAClosedAskIsAskedAgainOnlyWhenEmilNeverAnsweredIt(t *testing.T) {
 		t.Fatalf("open questions: %+v", open)
 	}
 }
+
+// A claimed note moved to a fresh session has not reached anyone yet: its answers lose the stamp.
+func TestAMovedNoteTakesBackTheDeliveredStampOfItsAnswers(t *testing.T) {
+	s := newStore(t)
+	q := heldTrack(t, s, brandAsk)
+	if _, err := s.SendNote("sess", "emil", "answer", false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decide(q.ID, 1, "", "emil"); err != nil {
+		t.Fatal(err)
+	}
+	hookSession(t, s, SessionEvent{Event: SessionAgentStop, ID: "sess", AgentID: "impl"})
+	notes, _ := s.DeliverableNotes()
+	if len(notes) != 1 {
+		t.Fatalf("deliverable: %+v", notes)
+	}
+	if took, err := s.ClaimNote(notes[0].ID); err != nil || !took {
+		t.Fatalf("claim: %v, %v", took, err)
+	}
+	if err := s.StartDeskSession(DeskStart{ID: "fresh", Parent: "desk-parent", Track: "lai", Prompt: "/track lai"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveNote(notes[0].ID, "fresh"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetQuestion(q.ID); !got.DeliveredAt.IsZero() {
+		t.Fatalf("still stamped after the move: %+v", got)
+	}
+}

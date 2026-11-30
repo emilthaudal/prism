@@ -205,17 +205,13 @@ func (s *Store) ClaimNote(id int64) (bool, error) {
 // Emil owns only his own later note joins it: a desk note there waits for him to give it back.
 func (s *Store) ReleaseNote(id int64) error {
 	return s.tx(func(tx *wtx) error {
-		var session, text string
-		var claimed sql.NullString
-		if err := tx.QueryRow(`SELECT session_id, text, delivered_at FROM messages WHERE id = ?`, id).Scan(&session, &text, &claimed); err != nil {
+		// The answers the claim stamped were not delivered after all: they wait in the note again.
+		if err := unstampNoteAnswers(tx, id); err != nil {
 			return err
 		}
-		// The answers the claim stamped were not delivered after all: they wait in the note again.
-		if claimed.Valid {
-			if _, err := tx.Exec(`UPDATE questions SET delivered_at = NULL WHERE from_kind = 'agent' AND delivered_at = ?
-				AND track_id = (SELECT track_id FROM sessions WHERE id = ?)`, claimed.String, session); err != nil {
-				return err
-			}
+		var session, text string
+		if err := tx.QueryRow(`SELECT session_id, text FROM messages WHERE id = ?`, id).Scan(&session, &text); err != nil {
+			return err
 		}
 		var later int64
 		var more string
@@ -238,14 +234,33 @@ func (s *Store) ReleaseNote(id int64) error {
 }
 
 // MoveNote holds a claimed note again for session to, so it goes in at that session's next stop.
+// The answers the claim stamped wait in it again, so their stamps go too.
 func (s *Store) MoveNote(id int64, to string) error {
 	if s.stale {
 		return ErrStale
 	}
 	return s.tx(func(tx *wtx) error {
+		if err := unstampNoteAnswers(tx, id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`UPDATE messages SET session_id = ?, held = 1, delivered_at = NULL WHERE id = ?`, to, id)
 		return err
 	})
+}
+
+// unstampNoteAnswers takes back the delivered stamps the claim of note id gave its answers.
+func unstampNoteAnswers(tx *wtx, id int64) error {
+	var session string
+	var claimed sql.NullString
+	if err := tx.QueryRow(`SELECT session_id, delivered_at FROM messages WHERE id = ?`, id).Scan(&session, &claimed); err != nil {
+		return err
+	}
+	if !claimed.Valid {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE questions SET delivered_at = NULL WHERE from_kind = 'agent' AND delivered_at = ?
+		AND track_id = (SELECT track_id FROM sessions WHERE id = ?)`, claimed.String, session)
+	return err
 }
 
 // DropNote deletes the held note of a session the desk owns, by hand, and logs it; n is how many
