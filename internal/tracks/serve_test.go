@@ -226,7 +226,9 @@ func TestServeAnswersAndClosesQuestionsAsEmil(t *testing.T) {
 	}
 }
 
-func TestServeTakeoverClosesTheTracksOpenAsks(t *testing.T) {
+// EMI-510: a takeover leaves the track's card asks open, since Emil's answer to one still
+// reaches the session (EMI-475 closed them while it could not).
+func TestServeTakeoverKeepsTheTracksAsksOpen(t *testing.T) {
 	_, c := liveHome(t)
 	id := fullID("aaaaaaa1")
 	var asked store.Question
@@ -253,8 +255,8 @@ func TestServeTakeoverClosesTheTracksOpenAsks(t *testing.T) {
 	if err := withBareStore(func(st *store.Store) (err error) { q, err = st.GetQuestion(asked.ID); return err }); err != nil {
 		t.Fatal(err)
 	}
-	if q.Open() || !strings.Contains(q.AnswerText, "the session is Emil's now") {
-		t.Errorf("the ask is still answerable after takeover: open %v, note %q", q.Open(), q.AnswerText)
+	if !q.Open() {
+		t.Errorf("the takeover closed the ask: %q", q.AnswerText)
 	}
 }
 

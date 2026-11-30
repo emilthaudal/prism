@@ -74,6 +74,9 @@ func deskSendCmd(s store.Session, text string, replace, now bool, out io.Writer)
 	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
 		from = "desk"
 	}
+	if s.Owner == "emil" && !emilsHand() {
+		return fmt.Errorf("refused: %s is Emil's", label)
+	}
 	var n store.NoteSend
 	err := withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, from, text, replace, now); return err })
 	if errors.Is(err, store.ErrEmils) {
@@ -135,13 +138,26 @@ func bgSession(track string) (s store.Session, ok bool) {
 	return s, true
 }
 
+// emilsHand is whether Emil runs this command himself, from Prism, the pane or a terminal: no
+// Claude session and no desk token in its environment. Only his words reach a session he took
+// over (EMI-510); an agent's tracks send to it stays refused.
+func emilsHand() bool {
+	return os.Getenv("CLAUDE_CODE_SESSION_ID") == "" && os.Getenv(deskTokenEnv) == ""
+}
+
 // noteAnswer gives text to the background session s of track name as tracks send does:
 // delivered now when the session is neither working nor blocked, held until it stops otherwise.
 // held is true when the text waits; a delivery that failed leaves it held for the desk's watch,
 // and failed says why, so the caller can tell that apart from a session that is still working.
 func noteAnswer(name string, s store.Session, from, text string) (held bool, failed, err error) {
 	var n store.NoteSend
-	err = withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, from, text, false, false); return err })
+	err = withBareStore(func(st *store.Store) (err error) {
+		if s.Owner == "emil" && !emilsHand() {
+			return store.ErrEmils
+		}
+		n, err = st.SendNote(s.ID, from, text, false, false)
+		return err
+	})
 	if errors.Is(err, store.ErrEmils) {
 		return false, nil, fmt.Errorf("%s's session is Emil's now: answer it in claude attach %s", name, shortID(s.ID))
 	}

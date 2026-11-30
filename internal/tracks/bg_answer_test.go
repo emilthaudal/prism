@@ -74,3 +74,44 @@ func TestTheDeskAnswersABackgroundSession(t *testing.T) {
 		t.Errorf("notes %+v", n)
 	}
 }
+
+// EMI-510: an ask on a session Emil took over stays in the queue, and his answer from the app
+// reaches the session as his note, as on a session the desk still runs.
+func TestEmilsAnswerReachesASessionHeTookOver(t *testing.T) {
+	id, bin := bgAsked(t)
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
+	if s, _ := deskSessionRow(t, id); s.Owner != "emil" {
+		t.Fatalf("not taken over: %+v", s)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("REX_SESSION", "")
+	if out, code := do("decide", "D1", "1"); code != 0 || !strings.HasPrefix(out, "answered D1") {
+		t.Fatalf("decide: %d %q", code, out)
+	}
+	want := "Emil's answer to your ask 1, \"Merge PR 12?\": Yes.\n<end>\n"
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+		t.Errorf("delivered %q\nwant      %q", n, want)
+	}
+	if n := notes(t, id); len(n) != 1 || n[0].From != "emil" || !n[0].Delivered {
+		t.Errorf("notes %+v", n)
+	}
+}
+
+// Only Emil's own words reach a session he took over: the desk and any other agent stay refused.
+func TestOnlyEmilAnswersASessionHeTookOver(t *testing.T) {
+	id, bin := bgAsked(t)
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
+	if out, code := do("desk", "answer", "cleanup", "1", "yes"); code == 0 {
+		t.Errorf("desk answer: %d %q", code, out)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "another-track-agent")
+	v, _ := getView("cleanup")
+	if msg := sendAnswer("cleanup", "yes, merge it", "", []int{1}, []int64{v.Asks[0].ID}); msg.sent || !strings.Contains(msg.status, "Emil's") {
+		t.Errorf("an agent's answer: %+v", msg)
+	}
+	if n := notes(t, id); len(n) != 0 || exists(filepath.Join(bin, "claude.notes")) {
+		t.Errorf("a refused answer left %+v", n)
+	}
+}

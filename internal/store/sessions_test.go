@@ -243,7 +243,7 @@ func TestPromptHandsADeskSessionToEmilUnlessTheDeskDeliveredIt(t *testing.T) {
 	eq(t, "Emil's own prompt", session(t, s, "d1").Owner, "emil")
 }
 
-func TestEmilTakingADeskSessionOverClosesItsQuestions(t *testing.T) {
+func TestEmilTakingADeskSessionOverClosesItsPromptsNotItsAsks(t *testing.T) {
 	s := newStore(t)
 	mustTrack(t, s, "alpha")
 	mustTrack(t, s, "beta")
@@ -257,6 +257,9 @@ func TestEmilTakingADeskSessionOverClosesItsQuestions(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE sessions SET owner = 'desk', track_id = (SELECT id FROM tracks WHERE name = 'alpha') WHERE id = 'd1'`); err != nil {
 		t.Fatal(err)
 	}
+	if _, ok, err := s.AddPermissionQuestion("d1", "Allow Bash: make install?", []string{"allow", "deny"}); err != nil || !ok {
+		t.Fatalf("permission prompt: %v, %v", ok, err)
+	}
 	open := func() (names []string) {
 		t.Helper()
 		qs, err := s.OpenQuestions()
@@ -264,13 +267,14 @@ func TestEmilTakingADeskSessionOverClosesItsQuestions(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, q := range qs {
-			names = append(names, q.Track)
+			names = append(names, q.Track+":"+q.Question)
 		}
 		return names
 	}
-	eq(t, "before", open(), []string{"alpha", "beta"})
+	eq(t, "before", open(), []string{"alpha:Sign in to pantry?", "beta:Ship it?", "alpha:Allow Bash: make install?"})
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "I'll sign in myself"})
-	eq(t, "after Emil typed into it", open(), []string{"beta"})
+	// EMI-510: the session's prompt is Emil's to answer in it; the card's ask still takes his answer from the queue.
+	eq(t, "after Emil typed into it", open(), []string{"alpha:Sign in to pantry?", "beta:Ship it?"})
 }
 
 // EMI-404: a desk session whose background review finished stayed the desk's no longer.
