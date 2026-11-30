@@ -125,8 +125,11 @@ type claudeAgent struct {
 	// PID is the session's process, 0 once it exited: claude agents keeps listing a stopped
 	// background session, with no pid, so that it can be resumed.
 	PID int `json:"pid"`
-	// Status is the process's own: busy in a turn, idle between turns.
+	// Status is the process's own: busy in a turn, idle between turns, waiting on a prompt.
 	Status string `json:"status"`
+	// Kind is background or interactive; Name is the session's name in the agents list.
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 func claudeAgents() ([]claudeAgent, error) {
@@ -422,6 +425,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 	// A session whose process is gone, or whose turn a usage limit cut off, must not stay
 	// working: its held notes would never go out (EMI-426).
 	reapDue()
+	claudeSweepDue()
 	now := time.Now()
 	err := withBareStore(func(st *store.Store) (err error) {
 		if reports, err = st.DeskReports(); err != nil {

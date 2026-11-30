@@ -130,6 +130,9 @@ func closeTrack(name string, now time.Time, self string) (dest, note string, err
 		ended, why, rerr := endSession(sess, name, self)
 		note = closeNote(name, ended, why, rerr)
 	}
+	if cn := endTrackClaude(name); cn != "" {
+		note += "; " + cn
+	}
 	return dest, note, nil
 }
 
@@ -319,8 +322,17 @@ func closedToday(now time.Time) int {
 }
 
 func closeCmd(args []string, out io.Writer) error {
-	if len(args) == 1 && args[0] == "--sweep" {
-		return sweepSessions(out)
+	if len(args) >= 1 && args[0] == "--sweep" && (len(args) == 1 || len(args) == 2 && args[1] == "--yes") {
+		if err := sweepSessions(out); err != nil {
+			fmt.Fprintf(out, "%v\n", err)
+		}
+		if !storeOn() {
+			return nil
+		}
+		return sweepClaude(out, len(args) == 2)
+	}
+	if len(args) == 2 && args[0] == "--end-claude-when-idle" { // started by a desk track's agent closing it
+		return endClaudeWhenIdle(args[1])
 	}
 	if len(args) == 2 && args[0] == "--end-when-idle" { // started by a track's agent closing it
 		return endWhenIdle(args[1])
@@ -330,7 +342,7 @@ func closeCmd(args []string, out io.Writer) error {
 		yes, args = true, args[1:]
 	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: tracks close [--yes] NAME | tracks close --sweep")
+		return fmt.Errorf("usage: tracks close [--yes] NAME | tracks close --sweep [--yes]")
 	}
 	if c, err := loadCard(args[0]); err == nil && !yes {
 		if asks, _ := leftovers(c); len(asks) > 0 {

@@ -361,6 +361,17 @@ func (s *Store) Sessions() ([]Session, error) {
 	return s.sessionsWhere(`s.track_id IS NULL OR t.closed_at IS NULL`)
 }
 
+// AllSessions lists every session the store knows, open track or closed, for the cleanup
+// that ends the Claude sessions Prism is done with (EMI-520).
+func (s *Store) AllSessions() ([]Session, error) {
+	return s.sessionsWhere(`1 = 1`)
+}
+
+// ClosedTrackSessions lists the sessions whose track is closed.
+func (s *Store) ClosedTrackSessions() ([]Session, error) {
+	return s.sessionsWhere(`t.closed_at IS NOT NULL`)
+}
+
 // Holders are the sessions other than self that run on the open track called name: their
 // process lives, whatever their turn's state, since a session that finished its turn takes the
 // desk's next note. tracks bind refuses a track that has one (EMI-427).
