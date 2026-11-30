@@ -438,6 +438,14 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	// Emil answers a track he took over in its session, so its asks stay on the card and out of
+	// the queue: no new question, and the open ones close. A closed question is never remade, so
+	// an ask open during a takeover stays out of the queue even once the session goes back to the desk.
+	if emilHasTrack(tx, trackID) {
+		_, err = tx.Exec(`UPDATE questions SET closed_at = ?, answer_text = ? WHERE track_id = ? AND ask_id IS NOT NULL
+			AND answered_at IS NULL AND closed_at IS NULL`, fmtTime(now), EmilsNowNote, trackID)
+		return err
+	}
 	for _, a := range asks {
 		if a.Kind != kindAgent {
 			continue
@@ -480,6 +488,13 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 		return err
 	}
 	return closeConfirmDuplicates(tx, trackID, now)
+}
+
+// emilHasTrack is whether a live session of the track is Emil's, one he started or took over.
+func emilHasTrack(q querier, trackID int64) bool {
+	var n int
+	err := q.QueryRow(`SELECT count(*) FROM sessions WHERE track_id = ? AND owner = 'emil' AND host != 'stopped'`, trackID).Scan(&n)
+	return err == nil && n > 0
 }
 
 // confirmAskPrefix starts the card ask a session writes for an MCP server's confirm page
