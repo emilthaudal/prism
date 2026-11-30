@@ -55,6 +55,7 @@ func permissionRule(tool string, input json.RawMessage, cwd, dir string) (string
 		Command  string `json:"command"`
 		FilePath string `json:"file_path"`
 		Path     string `json:"path"`
+		Pattern  string `json:"pattern"`
 	}
 	if json.Unmarshal(input, &in) != nil {
 		return "", false
@@ -65,10 +66,20 @@ func permissionRule(tool string, input json.RawMessage, cwd, dir string) (string
 		if p == "" {
 			p = in.Path
 		}
-		if p == "" || pathInside(p, cwd, dir) {
-			return "a read in the track's folder", true
+		if p != "" && !pathInside(p, cwd, dir) {
+			return "", false
 		}
-		return "", false
+		// A Glob pattern names a folder too: the part before its first wildcard.
+		if tool == "Glob" {
+			base := in.Pattern
+			if i := strings.IndexAny(base, "*?[{"); i >= 0 {
+				base = base[:i]
+			}
+			if (strings.HasPrefix(base, "/") || strings.HasPrefix(base, "~") || strings.Contains(base, "..")) && !pathInside(base, cwd, dir) {
+				return "", false
+			}
+		}
+		return "a read in the track's folder", true
 	case "Bash":
 		return bashRule(in.Command, cwd, dir)
 	}
@@ -169,11 +180,19 @@ func bashRule(command, cwd, dir string) (string, bool) {
 	return "", false
 }
 
-// anyArg says whether args hold one of flags, alone or as --flag=value.
+// anyArg says whether args hold one of flags, alone or as flag=value, spelt with one dash or
+// two (Go takes both), or as an abbreviation of a long flag (git takes --amen for --amend).
 func anyArg(args []string, flags ...string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
+		if !strings.HasPrefix(a, "-") {
+			return false
+		}
 		name, _, _ := strings.Cut(a, "=")
-		return slices.Contains(flags, name)
+		name = strings.TrimLeft(name, "-")
+		return slices.ContainsFunc(flags, func(f string) bool {
+			f = strings.TrimLeft(f, "-")
+			return name == f || len(name) >= 3 && strings.HasPrefix(f, name)
+		})
 	})
 }
 
@@ -228,10 +247,15 @@ func plainWords(command string) ([]string, bool) {
 }
 
 // argInside says whether a command's argument stays in dir: any path it names, alone or as
-// a --flag=path value, resolves inside dir.
+// a --flag=path value, resolves inside dir. A flag with its value attached (-F/etc/passwd,
+// -Rowner/repo) can't be told from bundled short flags, so one that names a path matches no
+// rule.
 func argInside(a, cwd, dir string) bool {
 	if strings.HasPrefix(a, "-") {
-		_, v, ok := strings.Cut(a, "=")
+		f, v, ok := strings.Cut(a, "=")
+		if strings.ContainsAny(f, "/") || strings.Contains(f, "..") {
+			return false
+		}
 		if !ok {
 			return true
 		}
