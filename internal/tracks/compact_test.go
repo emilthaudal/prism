@@ -144,6 +144,28 @@ func TestATrackSessionPastItsThresholdIsCompactedBeforeItsNextNote(t *testing.T)
 	}
 }
 
+// The watch never compacts a session Emil took over: his held answer goes in as it is.
+func TestTheWatchDeliversEmilsAnswerWithoutCompactingHisSession(t *testing.T) {
+	id, bin := deskStarted(t)
+	writeContext(t, id, trackCompactAt+20_000)
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+		t.Fatalf("Emil's send: %d %q", code, out)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+	if out := waitDesk(t); strings.Contains(out, "compacting") {
+		t.Fatalf("compacted Emil's session:\n%s", out)
+	}
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); strings.Contains(n, compactPrompt) || !strings.Contains(n, "go with 1") {
+		t.Errorf("resumed with %q", n)
+	}
+	if n := notes(t, id); len(n) != 1 || n[0].From != "emil" || !n[0].Delivered {
+		t.Errorf("notes %+v", n)
+	}
+}
+
 // tracks send to an idle session past its threshold holds the note for the watch, which
 // compacts first; under it the note goes in at once.
 func TestSendHoldsANoteForABigSessionAndDeliversToASmallOne(t *testing.T) {

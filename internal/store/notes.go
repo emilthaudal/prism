@@ -6,8 +6,14 @@ import (
 	"time"
 )
 
-// ErrEmils is a send to a session Emil owns: the desk sends only to its own.
+// ErrEmils is a send to a session Emil owns: the desk sends only to its own. Emil's own words
+// reach a session he took over, as a note of their own (EMI-510).
 var ErrEmils = errors.New("the session is Emil's")
+
+// noteFor is the condition, on a messages row m and a sessions row s, under which a held note
+// may go to its session: the desk owns the session, or Emil does and the note is his. A desk
+// note held when Emil took the session over waits until he gives it back.
+const noteFor = `(s.owner = 'desk' OR (s.owner = 'emil' AND m.from_kind = 'emil'))`
 
 // NoteSend is what SendNote did: the note's message id and its whole text, and whether the
 // caller must deliver it now (the session is neither working nor blocked) or it stays held.
@@ -42,13 +48,14 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 		if err := tx.QueryRow(`SELECT owner, `+busyWhere+` FROM sessions s WHERE id = ?`, session).Scan(&owner, &busy); err != nil {
 			return err
 		}
-		if owner != "desk" {
+		if owner != "desk" && (owner != "emil" || from != "emil") {
 			return ErrEmils
 		}
 		at := fmtTime(s.now())
 		var held string
-		err := tx.QueryRow(`SELECT id, text FROM messages WHERE session_id = ? AND kind = 'note' AND held = 1 AND delivered_at IS NULL
-			ORDER BY id LIMIT 1`, session).Scan(&out.ID, &held)
+		err := tx.QueryRow(`SELECT m.id, m.text FROM messages m JOIN sessions s ON s.id = m.session_id
+			WHERE m.session_id = ? AND m.kind = 'note' AND m.held = 1 AND m.delivered_at IS NULL AND `+noteFor+`
+			ORDER BY m.id LIMIT 1`, session).Scan(&out.ID, &held)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			res, err := tx.Exec(`INSERT INTO messages (session_id, from_kind, kind, text, created_at, held) VALUES (?, ?, 'note', ?, ?, 1)`,
@@ -81,19 +88,21 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 	return out, err
 }
 
-// HeldNote is a note held for a session the desk owns that is neither working nor blocked now.
+// HeldNote is a note held for a session that is neither working nor blocked now, and that the
+// desk owns, or Emil does and the note is his.
 type HeldNote struct {
 	ID      int64
 	Session Session
 	Text    string
 }
 
-// DeliverableNotes are the held notes whose session the desk owns and has stopped working.
+// DeliverableNotes are the held notes that may go to their session (noteFor) once it has
+// stopped working.
 func (s *Store) DeliverableNotes() ([]HeldNote, error) {
 	if s.stale {
 		return nil, ErrStale
 	}
-	list, err := s.sessionsWhere(`s.owner = 'desk' AND NOT ` + busyWhere)
+	list, err := s.sessionsWhere(`s.owner IN ('desk', 'emil') AND NOT ` + busyWhere)
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
@@ -101,8 +110,9 @@ func (s *Store) DeliverableNotes() ([]HeldNote, error) {
 	err = s.read(func(q querier) error {
 		for _, x := range list {
 			var n HeldNote
-			err := q.QueryRow(`SELECT id, text FROM messages WHERE session_id = ? AND kind = 'note' AND held = 1 AND delivered_at IS NULL
-				ORDER BY id LIMIT 1`, x.ID).Scan(&n.ID, &n.Text)
+			err := q.QueryRow(`SELECT m.id, m.text FROM messages m JOIN sessions s ON s.id = m.session_id
+				WHERE m.session_id = ? AND m.kind = 'note' AND m.held = 1 AND m.delivered_at IS NULL AND `+noteFor+`
+				ORDER BY m.id LIMIT 1`, x.ID).Scan(&n.ID, &n.Text)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -118,12 +128,13 @@ func (s *Store) DeliverableNotes() ([]HeldNote, error) {
 }
 
 // ClaimNote stamps a held note delivered, false when another process claimed it first or the
-// session is no longer the desk's.
+// note may no longer go to its session (noteFor), as when Emil took a desk session over.
 func (s *Store) ClaimNote(id int64) (bool, error) {
 	var n int64
 	err := s.tx(func(tx *wtx) error {
 		res, err := tx.Exec(`UPDATE messages SET held = 0, delivered_at = ? WHERE id = ? AND held = 1 AND delivered_at IS NULL
-			AND EXISTS (SELECT 1 FROM sessions WHERE id = messages.session_id AND owner = 'desk')`, fmtTime(s.now()), id)
+			AND EXISTS (SELECT 1 FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.id = messages.id AND `+noteFor+`)`,
+			fmtTime(s.now()), id)
 		if err == nil {
 			n, err = res.RowsAffected()
 		}
@@ -133,7 +144,8 @@ func (s *Store) ClaimNote(id int64) (bool, error) {
 }
 
 // ReleaseNote holds a claimed note again, after its delivery failed, with the text of any note
-// held for the session since added after it, so the session keeps one held note.
+// held for the session since added after it, so the session keeps one held note. On a session
+// Emil owns only his own later note joins it: a desk note there waits for him to give it back.
 func (s *Store) ReleaseNote(id int64) error {
 	return s.tx(func(tx *wtx) error {
 		var session, text string
@@ -142,8 +154,9 @@ func (s *Store) ReleaseNote(id int64) error {
 		}
 		var later int64
 		var more string
-		err := tx.QueryRow(`SELECT id, text FROM messages WHERE session_id = ? AND kind = 'note' AND held = 1 AND delivered_at IS NULL AND id != ?
-			ORDER BY id LIMIT 1`, session, id).Scan(&later, &more)
+		err := tx.QueryRow(`SELECT m.id, m.text FROM messages m JOIN sessions s ON s.id = m.session_id
+			WHERE m.session_id = ? AND m.kind = 'note' AND m.held = 1 AND m.delivered_at IS NULL AND m.id != ? AND `+noteFor+`
+			ORDER BY m.id LIMIT 1`, session, id).Scan(&later, &more)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 		case err != nil:
