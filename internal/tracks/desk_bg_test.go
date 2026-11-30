@@ -392,9 +392,9 @@ func TestAnInterimReportIsLoggedByTheServerWithoutWakingTheDesk(t *testing.T) {
 	if lines, _ := desk.watchOnce(); len(lines) != 0 {
 		t.Fatalf("first watch: %q", lines)
 	}
-	old := interimWake
-	interimWake = time.Hour
-	defer func() { interimWake = old }()
+	old := heldWake
+	heldWake = time.Hour
+	defer func() { heldWake = old }()
 
 	bgHook(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": id, "agent_id": "ag1", "agent_type": "Explore"})
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Explorer is still reading.\nMore detail.", "background_tasks": []any{map[string]any{"id": "b1"}}})
@@ -432,9 +432,9 @@ func TestInterimReportsPastTheWaitWakeTheDeskOnce(t *testing.T) {
 	id := fullID("aaaaaaa1")
 	desk := newDeskRunner(io.Discard)
 	desk.watchOnce()
-	old := interimWake
-	interimWake = 50 * time.Millisecond
-	defer func() { interimWake = old }()
+	old := heldWake
+	heldWake = time.Second
+	defer func() { heldWake = old }()
 
 	for _, msg := range []string{"first look", "second look"} {
 		bgHook(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": id, "agent_id": "ag1", "agent_type": "Explore"})
@@ -446,9 +446,9 @@ func TestInterimReportsPastTheWaitWakeTheDeskOnce(t *testing.T) {
 	if n := len(loggedByDesk(t)); n != 2 {
 		t.Fatalf("handled log has %d entries", n)
 	}
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(1100 * time.Millisecond)
 	lines, _ := desk.watchOnce()
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "2 interim reports logged in the handled log") || !strings.HasSuffix(lines[0], "cleanup, cleanup") {
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "2 events logged in the handled log") || !strings.HasSuffix(lines[0], "cleanup reported, cleanup reported") {
 		t.Fatalf("the batch line: %q", lines)
 	}
 	if lines, _ := desk.watchOnce(); len(lines) != 0 {

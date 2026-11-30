@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"context"
 	"io"
 	"maps"
 	"os"
@@ -27,6 +28,9 @@ func TestMain(m *testing.M) {
 		beforeStoreCheck = importFixture
 	}
 	watchReaps = false
+	// The desk takes its turn at once, and no test calls Haiku: the sorter sends every report on.
+	deskSettle = 0
+	deskSorter = func(context.Context, string) (string, error) { return "desk", nil }
 	// The tests' issue keys link the way a setup with Linear and Jira would.
 	os.Setenv("TRACKS_ISSUE_URLS", "EMI=https://linear.app/example/issue/,*=https://example.atlassian.net/browse/")
 	os.Exit(runAwayFromRealHome(m))

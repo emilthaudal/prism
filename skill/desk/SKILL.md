@@ -81,9 +81,8 @@ A session blocked on `permission: …` or `approval in …` with no D id lost it
 - `TRACK stuck: …` when its session has sat done for a few minutes waiting on something (its `waiting_on:`, or a `where:` that says it waits or retries) with no `check:`, no ask and no subagent working, so nothing will wake it (EMI-511). Nudge it: `tracks send TRACK '[desk] you are waiting with nothing to wake you: set a check: that fits, check it yourself now, or say what you wait on as an ask.'` Once per turn of the session.
 - `TRACK finished: …` when its session sits done with every milestone met and no ask or `check:`. Finish it as The desk closes its finished tracks says, or send it what is left.
 - `TRACK is Emil's now: …` once when he takes one over.
-- `TRACK started from the queue as ID` when a queued start gets a slot.
 - `answered D14: merge` when Emil answers a decision you raised.
-- `delivered note to TRACK` when a note you held for a session went in at its stop.
+- `N events logged in the handled log without waking you since HH:MM: …` at most every 30 minutes, naming what `prism server` noted for you without a turn: interim reports, a queued start that got a slot, a held note that went in, and `done` reports it held back (EMI-512). Those are `done` reports from a track with a `check:`, no open ask and a milestone left, which a Haiku sorter judged routine progress; each has a `noted` line in the handled log. If one needed you after all, act on it now.
 - `TRACK asks: Allow Bash: gh pr create …? D12` for a permission prompt (see Permission prompts).
 
 **Say little.** A message with only events needs no reply unless one interrupts Emil: do what they need and end the turn with one short line or none, since every word you write shows in his conversation. A report already shows in his conversation as its own card, so write nothing after it unless you add a D id, a correction, or something only you know; "emi-397 has finished" restates the card. On 25 Nov, 33 of 78 desk messages restated the report just before them, and they averaged 600 characters against Emil's 106. When the chat jumps along while he types, he loses what he was answering.
