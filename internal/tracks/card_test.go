@@ -62,7 +62,7 @@ check: pr 9 approved
 waiting_on: review from Anna
 asks:
 1. Ship behind the flag first? Recommend: yes.
-- Retry window 24h or 72h? Recommend: 72h.
+- Retry window? 1) 24h 2) 72h. Recommend: 2.
 later:
 - new idea
 `
@@ -70,7 +70,7 @@ later:
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	want := "1. Ship behind the flag first? Recommend: yes.\n2. Retry window 24h or 72h? Recommend: 72h.\n3. Check \"pr 7 approved\" is now yes. Recommend: set mode to focus.\n"
+	want := "1. Ship behind the flag first? Recommend: yes.\n2. Retry window? 1) 24h 2) 72h. Recommend: 2.\n3. Check \"pr 7 approved\" is now yes. Recommend: set mode to focus.\n"
 	if out != want {
 		t.Errorf("printed:\n%s\nwant:\n%s", out, want)
 	}
@@ -183,6 +183,35 @@ func TestCardPrintsNoAsksAndFillsAFreshCard(t *testing.T) {
 	}
 	if strings.Contains(readCard("fresh"), "Commit, push") {
 		t.Errorf("template still has the default standing order:\n%s", readCard("fresh"))
+	}
+}
+
+// D581 (EMI-519): two asks joined on one line become two asks, and the session is told about the
+// split and about the asks Prism can't show options for.
+func TestCardSplitsJoinedAsksAndNotesUnreadableOnes(t *testing.T) {
+	setup(t)
+	if out, code := cardIn("", "bind", "j"); code != 0 {
+		t.Fatalf("bind: exit %d: %s", code, out)
+	}
+	in := "asks:\n1. Staging toggle: be ready to turn it on within the hour. | 2. Production window? 1) today 2) tomorrow. Recommend: 1, staging passes first.\nShip it? 1) yes 2) no\n"
+	out, code := cardIn(in, "card", "j")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	for _, want := range []string{
+		"1. Staging toggle: be ready to turn it on within the hour.\n",
+		"2. Production window? 1) today 2) tomorrow. Recommend: 1, staging passes first.\n",
+		"3. Ship it? 1) yes 2) no\n",
+		"note: 1 asks line(s) held several asks",
+		"note: ask 1 has no options",
+		"note: ask 3 has no Recommend:",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "note: ask 2") {
+		t.Errorf("a well-formed ask got a note:\n%s", out)
 	}
 }
 

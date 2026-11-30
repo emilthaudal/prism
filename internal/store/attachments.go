@@ -217,3 +217,41 @@ func pickedByLabel(opts []QOption, rec string) int {
 	}
 	return best
 }
+
+const maxClauseWords = 12
+
+var commaOr = regexp.MustCompile(`(?i),\s+or\s+`)
+
+// orClauses reads a question whose last sentence offers two courses joined by ", or" and ends in
+// "?" ("Approve that hold in CircleCI or Conveyor, or tell me to keep retrying later?", D582):
+// each side becomes an option. It takes only exactly one ", or", no colon (proseOptions owns that
+// shape), and two to maxClauseWords words a side.
+func orClauses(q string) []QOption {
+	body, ok := strings.CutSuffix(strings.TrimSpace(q), "?")
+	if !ok {
+		return nil
+	}
+	for _, end := range []string{". ", "! ", "? "} {
+		if i := strings.LastIndex(body, end); i >= 0 {
+			body = body[i+len(end):]
+		}
+	}
+	if strings.Contains(body, ":") {
+		return nil
+	}
+	cuts := commaOr.FindAllStringIndex(body, -1)
+	if len(cuts) != 1 {
+		return nil
+	}
+	out := make([]QOption, 0, 2)
+	for _, side := range []string{body[:cuts[0][0]], body[cuts[0][1]:]} {
+		side = strings.TrimSpace(side)
+		if n := len(strings.Fields(side)); n < 2 || n > maxClauseWords {
+			return nil
+		}
+		r := []rune(side)
+		r[0] = unicode.ToUpper(r[0])
+		out = append(out, QOption{Label: clip(string(r), maxLabelRunes)})
+	}
+	return out
+}

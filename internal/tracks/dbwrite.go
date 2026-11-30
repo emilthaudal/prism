@@ -88,9 +88,16 @@ func cardStore(name string, u *cardUpdate, out io.Writer) error {
 	if len(res.Asks) == 0 {
 		fmt.Fprintln(out, "no asks")
 	}
+	texts := make([]string, 0, len(res.Asks))
 	for i, a := range res.Asks {
 		fmt.Fprintf(out, "%d. %s\n", i+1, a.Text)
+		if a.Kind == "agent" {
+			texts = append(texts, a.Text)
+		} else {
+			texts = append(texts, "") // keeps the numbers; askNotes only reads the session's own asks
+		}
 	}
+	askNotes(u, texts, out)
 	return nil
 }
 

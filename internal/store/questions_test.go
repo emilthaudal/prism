@@ -178,7 +178,7 @@ func TestParseAsk(t *testing.T) {
 		"Use a/b? Recommend: b because fast":                         {Question: "Use a/b?"},
 		"Read Documents/la-delivery-model-audit first":               {Question: "Read Documents/la-delivery-model-audit first"},
 		"Which? 1) one 2) two 3) three Recommend: 1, 2 and 5 first.": {"Which?", []QOption{{Label: "one"}, {Label: "two"}, {Label: "three"}}, 0, "1, 2 and 5 first.", nil},
-		"Which? 1) one 2) two Recommend: 2 since 1 is slow":          {"Which?", []QOption{{Label: "one"}, {Label: "two"}}, 0, "2 since 1 is slow", nil},
+		"Which? 1) one 2) two Recommend: 2 since 1 is slow":          {"Which?", []QOption{{Label: "one"}, {Label: "two"}}, 2, "2 since 1 is slow", nil},
 		"Which? 1) one 2) two Recommend: yes":                        {"Which?", []QOption{{Label: "one"}, {Label: "two"}}, 0, "yes", nil},
 		"1. only one":                                                {Question: "1. only one"},
 		"Ship it? Recommend: yes, it is flagged":                     {"Ship it?", []QOption{{Label: "Yes"}, {Label: "No"}}, 1, "yes, it is flagged", nil},
@@ -191,6 +191,54 @@ func TestParseAsk(t *testing.T) {
 		got := ParseAsk(in)
 		if got.Question != want.Question || got.Recommended != want.Recommended || !reflect.DeepEqual(got.Options, want.Options) {
 			t.Errorf("%q: got %+v, want %+v", in, got, want)
+		}
+	}
+}
+
+// Today's real asks that reached Prism malformed (EMI-519), as their sessions wrote them.
+func TestParseAskReadsThe30NovAsks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		in, question string
+		opts         []QOption
+		rec          int
+	}{
+		"D577 recommendation holds a second number": {
+			"Conveyor won't queue #176 (add_review_prs: github-error, 4 tries; repo has no CODEOWNERS). 1) add it yourself in Conveyor 2) name a GitHub reviewer I should request 3) I retry later. Recommend: 1, it takes 10 seconds and tells us if Conveyor's GitHub token is broken.",
+			"Conveyor won't queue #176 (add_review_prs: github-error, 4 tries; repo has no CODEOWNERS).",
+			labels("add it yourself in Conveyor", "name a GitHub reviewer I should request", "I retry later"), 1},
+		"D578 option 1 right after another number": {
+			"Staging run of #177's branch (has both PRs) before review? The goal keeps deploys with you; the reviewer wants staging evidence for level 3. 1) yes, request the staging deploy 2) no, local screenshots are enough. Recommend: 1, one Conveyor confirm, then I check the real lists on staging.",
+			"Staging run of #177's branch (has both PRs) before review? The goal keeps deploys with you; the reviewer wants staging evidence for level 3.",
+			labels("yes, request the staging deploy", "no, local screenshots are enough"), 1},
+		"D578 written with Recommended:": {
+			"Ship #177? 1) yes 2) no. Recommended: 1, it is green.",
+			"Ship #177?", labels("yes", "no"), 1},
+		"D582 two courses joined by , or": {
+			"Conveyor does not see #173's staging hold at 4111aa2 (CircleCI pipeline ae970021, hold_staging_feature on hold, all builds green), so my deploy_branch request is refused. Approve that hold in CircleCI or Conveyor, or tell me to keep retrying later?",
+			"Conveyor does not see #173's staging hold at 4111aa2 (CircleCI pipeline ae970021, hold_staging_feature on hold, all builds green), so my deploy_branch request is refused. Approve that hold in CircleCI or Conveyor, or tell me to keep retrying later?",
+			labels("Approve that hold in CircleCI or Conveyor", "Tell me to keep retrying later"), 0},
+		"D583 already fine": {
+			`Conveyor says #176 and #177 were "moved" into developer-acceleration's queue, but that queue lists empty (earlier adds failed with github-error). 1) check Conveyor's queue page yourself 2) name a GitHub reviewer I should request instead. Recommend: 1, it tells us whether Conveyor can read deployment-service from GitHub.`,
+			`Conveyor says #176 and #177 were "moved" into developer-acceleration's queue, but that queue lists empty (earlier adds failed with github-error).`,
+			labels("check Conveyor's queue page yourself", "name a GitHub reviewer I should request instead"), 1},
+		", or picked by label": {
+			"Hold is stuck. Approve it yourself, or wait for the webhook? Recommend: wait for the webhook, it fires within minutes.",
+			"Hold is stuck. Approve it yourself, or wait for the webhook?",
+			labels("Approve it yourself", "Wait for the webhook"), 2},
+	} {
+		got := ParseAsk(tc.in)
+		if got.Question != tc.question || !reflect.DeepEqual(got.Options, tc.opts) || got.Recommended != tc.rec {
+			t.Errorf("%s: got %q %+v %d, want %q %+v %d", name, got.Question, got.Options, got.Recommended, tc.question, tc.opts, tc.rec)
+		}
+	}
+	for _, in := range []string{
+		"Pick: a, or b?",                      // proseOptions' shape, refused there
+		"Ship it now, or not?",                // one-word side
+		"A, or b, or c, or d?",                // more than one ", or"
+		"Merge it, or wait for CI to finish.", // no question mark
+	} {
+		if got := ParseAsk(in); len(got.Options) != 0 {
+			t.Errorf("%q parsed as %+v", in, got.Options)
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // questionsSchema is the schema that keyed a question to the card ask it mirrors.
@@ -24,7 +25,6 @@ const deliverySchema = 13
 
 const (
 	maxOptions    = 9
-	recommendMark = "Recommend:"
 	maxLabelRunes = 80
 )
 
@@ -531,9 +531,24 @@ type ParsedAsk struct {
 }
 
 var (
-	numberedMark = regexp.MustCompile(`(?:^|\s)\(?(\d)[.)]\s`)
+	// numberedMark is an option's number. It matches without the space before it, so a mark right
+	// after another number ("for level 3. 1) yes", D578) is still found; validMarks checks what precedes it.
+	numberedMark = regexp.MustCompile(`\(?(\d)[.)]\s`)
 	yesNoStart   = regexp.MustCompile(`(?i)^(yes|no)\b`)
+	// recommendMarks also take "Recommended:" and "Recommendation:", which sessions write too.
+	recommendMarks = regexp.MustCompile(`(?i)\brecommend(?:ed|ation)?:`)
 )
+
+// validMarks are the numbered marks that start the text or follow a space.
+func validMarks(q string) [][]int {
+	var out [][]int
+	for _, m := range numberedMark.FindAllStringSubmatchIndex(q, -1) {
+		if m[0] == 0 || q[m[0]-1] == ' ' {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
 // ParseAsk reads an ask's text: the question before its last "Recommend:", the options it names
 // in the numbered form (1) a 2) b), and which option the recommendation picks, when it holds one
@@ -546,14 +561,21 @@ func ParseAsk(text string) ParsedAsk {
 	text = strings.Join(strings.Fields(text), " ")
 	text, refs := takeRefs(text)
 	p := ParsedAsk{Question: text}
-	if i := strings.LastIndex(text, recommendMark); i >= 0 {
-		p.Question, p.Recommendation = strings.TrimSpace(text[:i]), strings.TrimSpace(text[i+len(recommendMark):])
+	if all := recommendMarks.FindAllStringIndex(text, -1); len(all) > 0 {
+		i := all[len(all)-1]
+		p.Question, p.Recommendation = strings.TrimSpace(text[:i[0]]), strings.TrimSpace(text[i[1]:])
 	}
 	var spare []Attachment
 	p.Options, spare = numberedOptions(p.Question, refs)
 	if len(p.Options) > 0 {
-		if i := numberedMark.FindStringIndex(p.Question); i != nil && strings.TrimSpace(p.Question[:i[0]]) != "" {
-			p.Question = strings.TrimSpace(p.Question[:i[0]])
+		// The question ends where option 1 starts, not at an earlier stray number ("level 3.").
+		for _, m := range validMarks(p.Question) {
+			if p.Question[m[2]:m[3]] == "1" {
+				if strings.TrimSpace(p.Question[:m[0]]) != "" {
+					p.Question = strings.TrimSpace(p.Question[:m[0]])
+				}
+				break
+			}
 		}
 	}
 	var paren, bare []Attachment
@@ -570,6 +592,10 @@ func ParseAsk(text string) ParsedAsk {
 		p.Recommended = pickedByLabel(p.Options, p.Recommendation)
 		return p
 	}
+	if p.Options = orClauses(p.Question); len(p.Options) > 0 {
+		p.Recommended = pickedByLabel(p.Options, p.Recommendation)
+		return p
+	}
 	if m := yesNoStart.FindString(p.Recommendation); m != "" {
 		p.Options = []QOption{{Label: "Yes"}, {Label: "No"}}
 		p.Recommended = 1
@@ -581,7 +607,7 @@ func ParseAsk(text string) ParsedAsk {
 }
 
 func numberedOptions(q string, refs []Attachment) ([]QOption, []Attachment) {
-	marks := numberedMark.FindAllStringSubmatchIndex(q, -1)
+	marks := validMarks(q)
 	var starts, ends []int
 	for _, m := range marks {
 		if n, _ := strconv.Atoi(q[m[2]:m[3]]); n == len(starts)+1 {
@@ -614,11 +640,21 @@ func numberedOptions(q string, refs []Attachment) ([]QOption, []Attachment) {
 	return out, spare
 }
 
-var wholeNumber = regexp.MustCompile(`\d+`)
+var (
+	wholeNumber   = regexp.MustCompile(`\d+`)
+	leadingNumber = regexp.MustCompile(`(?i)^(?:option\s+)?\(?(\d)\b\)?[,.;:]?\s*(\S?)`)
+)
 
-// pickedOption is the option a recommendation names: only for numbered options, and only when
-// the recommendation holds exactly one number and it is one of them.
+// pickedOption is the option a recommendation names: only for numbered options. One that starts
+// with an option's number, not followed by another number, picks it ("1, it takes 10 seconds",
+// D577; but not "1, 2 and 5 first"); otherwise only one that holds exactly one number, and it is
+// one of them.
 func pickedOption(opts []QOption, rec string) int {
+	if m := leadingNumber.FindStringSubmatch(strings.TrimSpace(rec)); m != nil && (m[2] == "" || !unicode.IsDigit(rune(m[2][0]))) {
+		if i, _ := strconv.Atoi(m[1]); i >= 1 && i <= len(opts) {
+			return i
+		}
+	}
 	nums := map[string]bool{}
 	for _, n := range wholeNumber.FindAllString(rec, -1) {
 		nums[n] = true

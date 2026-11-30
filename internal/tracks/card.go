@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/emilthaudal/prism/internal/store"
 )
 
 const (
@@ -31,6 +33,9 @@ var (
 	portfolioFields = []string{"rank", "today", "blocked_by"}
 	tierInput       = regexp.MustCompile(`^[Tt]?([123])(?:\s*[:.,;–—-]\s*|\s+|$)(.*)$`)
 	askPrefix       = regexp.MustCompile(`^(?:[0-9]+[.)]|[-*])\s+`)
+	// joinedAsk is where a session joined two asks on one line ("… e2e. | 2. Production cutover …",
+	// D581): each part is an ask of its own.
+	joinedAsk = regexp.MustCompile(`\s+\|\s+[0-9]+[.)]\s+`)
 )
 
 // cardUpdate is what an agent sent to tracks card. A nil slice or a missing key is a field
@@ -42,6 +47,33 @@ type cardUpdate struct {
 	where   []string
 	asks    []string
 	later   []string
+	joined  int // asks lines that held several asks joined with " | N. ", split into one ask each
+}
+
+// askNotes tells the session what tracks card did with its asks, so it can write them better
+// next time (EMI-519): lines it split, and asks Prism shows with no options Emil can pick.
+// A confirm ask is the Elicitation hook's decision, so it is left alone.
+func askNotes(u *cardUpdate, asks []string, out io.Writer) {
+	if u == nil || u.asks == nil {
+		return
+	}
+	if u.joined > 0 {
+		fmt.Fprintf(out, "note: %d asks line(s) held several asks joined with \" | N.\"; each is now an ask of its own. Write one ask per line.\n", u.joined)
+	}
+	for i, a := range asks {
+		if a == "" || !slices.Contains(u.asks, a) || strings.HasPrefix(strings.TrimSpace(a), "Confirm in ") {
+			continue
+		}
+		p := store.ParseAsk(a)
+		switch {
+		case len(p.Options) == 0:
+			fmt.Fprintf(out, "note: ask %d has no options Emil can pick. Rewrite it as one question, then 1) … 2) … and Recommend: N, or end a yes/no question with Recommend: yes or no.\n", i+1)
+		case p.Recommendation == "":
+			fmt.Fprintf(out, "note: ask %d has no Recommend:. End it with Recommend: N, because ….\n", i+1)
+		case p.Recommended == 0:
+			fmt.Fprintf(out, "note: ask %d's Recommend: picks none of its options. Start it with the option's number: Recommend: N, because ….\n", i+1)
+		}
+	}
 }
 
 // splitNames reads a list of track names separated by commas or spaces.
@@ -68,7 +100,11 @@ func parseCardInput(s string) (*cardUpdate, error) {
 		case "where":
 			u.where = append(u.where, v)
 		case "asks":
-			u.asks = append(u.asks, askPrefix.ReplaceAllString(v, ""))
+			parts := joinedAsk.Split(askPrefix.ReplaceAllString(v, ""), -1)
+			if len(parts) > 1 {
+				u.joined++
+			}
+			u.asks = append(u.asks, parts...)
 		case "later":
 			u.later = append(u.later, v)
 		}
@@ -369,9 +405,12 @@ func cardCmd(args []string, in io.Reader, out io.Writer) error {
 	if len(asks) == 0 {
 		fmt.Fprintln(out, "no asks")
 	}
+	texts := make([]string, 0, len(asks))
 	for _, a := range asks {
 		fmt.Fprintf(out, "%d. %s\n", a.n, a.text)
+		texts = append(texts, a.text)
 	}
+	askNotes(u, texts, out)
 	return nil
 }
 
