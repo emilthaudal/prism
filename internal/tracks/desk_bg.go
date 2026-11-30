@@ -498,7 +498,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 				lines = append(lines, deskEvent{line: label + " is Emil's now: he typed into it, so leave it to him"})
 			}
 		case first || reported[s.ID]:
-		case s.Host == "stopped" && (noted[s.ID] || compactMarked(s.ID)):
+		case s.Host == "stopped" && (noted[s.ID] || compactMarked(s.ID) || superseded(list, s)):
 		case s.Host == "stopped" && old.host != "stopped":
 			lines = append(lines, deskEvent{line: label + " stopped", session: s.ID, outcome: "stopped"})
 		case s.Status == "blocked" && asking[s.ID]:

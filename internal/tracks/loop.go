@@ -490,7 +490,7 @@ func continueLoop(s store.Session, text string) error {
 	if !n.Deliver {
 		return nil
 	}
-	if holdForCompaction(s) || deliverNote(s, n.Text) != nil {
+	if holdForWatch(s) != "" || deliverNote(s, n.Text) != nil {
 		return withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 	}
 	return nil

@@ -173,6 +173,17 @@ func (s *Store) ReleaseNote(id int64) error {
 	})
 }
 
+// MoveNote holds a claimed note again for session to, so it goes in at that session's next stop.
+func (s *Store) MoveNote(id int64, to string) error {
+	if s.stale {
+		return ErrStale
+	}
+	return s.tx(func(tx *wtx) error {
+		_, err := tx.Exec(`UPDATE messages SET session_id = ?, held = 1, delivered_at = NULL WHERE id = ?`, to, id)
+		return err
+	})
+}
+
 // DropNote deletes the held note of a session the desk owns, by hand, and logs it; n is how many
 // notes it removed (0 when none was held). A claimed or delivered note stays.
 func (s *Store) DropNote(session string) (n int, err error) {

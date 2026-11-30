@@ -1,0 +1,181 @@
+package tracks
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// milestonesFor sets the track's milestones and ticks the first n.
+func milestonesFor(t *testing.T, track string, n int, titles ...string) {
+	t.Helper()
+	if out, code := do(append([]string{"milestones", track, "set"}, titles...)...); code != 0 {
+		t.Fatalf("set: %s", out)
+	}
+	for i := 1; i <= n; i++ {
+		if out, code := do("milestones", track, "tick", string(rune('0'+i))); code != 0 {
+			t.Fatalf("tick %d: %s", i, out)
+		}
+	}
+}
+
+func startCount(t *testing.T, bin string) string {
+	t.Helper()
+	return strings.TrimSpace(fileText(t, filepath.Join(bin, "claude.n")))
+}
+
+// A desk session that reached a milestone with more left is ended at its next quiet moment,
+// before the note it would get, and its track goes on in a fresh session from its card, which
+// gets the note at its first stop.
+func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
+	id, bin := deskStarted(t)
+	calls := filepath.Join(bin, "claude.calls")
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+
+	if out, code := do("send", "cleanup", "review found two things"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	if out := waitDesk(t); exists(calls) {
+		t.Fatalf("touched a working session:\n%s\n%s", out, fileText(t, calls))
+	}
+
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
+	if out := waitDesk(t); !strings.Contains(out, "cleanup"+freshStarted+"aaaaaaa2\n") || strings.Contains(out, "delivered") {
+		t.Fatalf("wait --desk at the stop:\n%s", out)
+	}
+	if c := fileText(t, calls); c != "stop aaaaaaa1\n" {
+		t.Errorf("claude calls: %q", c)
+	}
+	if args := fileText(t, filepath.Join(bin, "claude.bgargs")); !strings.HasPrefix(args, "--bg\n-n\ncleanup\n") || !strings.HasSuffix(args, "\n/track cleanup\n") {
+		t.Errorf("the fresh session started with:\n%s", args)
+	}
+	fresh := fullID("aaaaaaa2")
+	if s, ok := deskSessionRow(t, fresh); !ok || s.Owner != "desk" || s.Track != "cleanup" || s.ParentID != deskClaude {
+		t.Fatalf("the fresh session's row: %+v %v", s, ok)
+	}
+	if n := notes(t, id); len(n) != 0 {
+		t.Errorf("the note stayed on the ended session: %+v", n)
+	}
+	if n := notes(t, fresh); len(n) != 1 || !n[0].Held || n[0].Text != "review found two things" {
+		t.Fatalf("the fresh session's note: %+v", n)
+	}
+
+	// The ended session's stop is no news, and the fresh one is not ended again for the same milestone.
+	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": fresh, "last_assistant_message": "Bound to cleanup."})
+	if out := waitDesk(t); strings.Contains(out, "stopped") || strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup\n") {
+		t.Fatalf("after the fresh session's first stop:\n%s", out)
+	}
+	if c := fileText(t, calls); !strings.HasSuffix(c, "resume "+fresh+" -- 5\n") {
+		t.Errorf("claude calls:\n%s", c)
+	}
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.Contains(n, "review found two things") {
+		t.Errorf("delivered %q", n)
+	}
+	if got := heldLine("cleanup" + freshStarted + "aaaaaaa2"); got != "cleanup went on in a fresh session" {
+		t.Errorf("the sorter reads the line as %q", got)
+	}
+}
+
+// tracks send to an idle desk session past a milestone holds the note for the watch.
+func TestSendHoldsANoteForASessionPastAMilestone(t *testing.T) {
+	id, bin := deskStarted(t)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	if out, code := do("send", "cleanup", "next"); code != 0 || out != "held for cleanup: it goes on in a fresh session first, then the watch delivers it\n" {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	if exists(filepath.Join(bin, "claude.calls")) {
+		t.Errorf("send touched the session: %s", fileText(t, filepath.Join(bin, "claude.calls")))
+	}
+}
+
+// A session Emil took over is never ended, whatever its milestones say: his note goes in as it is.
+func TestTheWatchNeverEndsEmilsSessionAtAMilestone(t *testing.T) {
+	id, bin := deskStarted(t)
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+		t.Fatalf("Emil's send: %d %q", code, out)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+	if out := waitDesk(t); strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup") {
+		t.Fatalf("wait --desk:\n%s", out)
+	}
+	if n := startCount(t, bin); n != "1" {
+		t.Errorf("started %s sessions", n)
+	}
+	if c := fileText(t, filepath.Join(bin, "claude.calls")); !strings.Contains(c, "resume "+id) {
+		t.Errorf("Emil's note did not go to his session:\n%s", c)
+	}
+}
+
+// With TRACKS_FRESH_SESSION=off, or no milestone left, the note goes to the session as before.
+func TestNoFreshSessionWhenSwitchedOffOrTheLastMilestoneIsReached(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		ticked    int
+	}{{"switched off", "off", 1}, {"last milestone", "", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(freshEnv, tc.env)
+			id, bin := deskStarted(t)
+			milestonesFor(t, "cleanup", tc.ticked, "design agreed", "store done")
+			if out, code := do("send", "cleanup", "next"); code != 0 {
+				t.Fatalf("send: %q", out)
+			}
+			bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+			if out := waitDesk(t); strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup") {
+				t.Fatalf("wait --desk:\n%s", out)
+			}
+			if n := startCount(t, bin); n != "1" {
+				t.Errorf("started %s sessions", n)
+			}
+		})
+	}
+}
+
+func TestContextHint(t *testing.T) {
+	for _, tc := range []struct {
+		tokens int
+		owner  string
+		want   string
+	}{
+		{0, "emil", ""},
+		{120_000, "emil", "context 120k"},
+		{trackCompactAt + 30_000, "emil", "context 280k · /clear or /compact at the next break"},
+		{trackCompactAt + 30_000, "desk", "context 280k"},
+	} {
+		if got := contextHint(tc.tokens, tc.owner); got != tc.want {
+			t.Errorf("contextHint(%d, %s) = %q, want %q", tc.tokens, tc.owner, got, tc.want)
+		}
+	}
+}
+
+// The snapshot carries each session's context, and for Emil's own past trackCompactAt the hint.
+func TestSnapshotCarriesTheContextHint(t *testing.T) {
+	id, _ := deskStarted(t)
+	writeContext(t, id, trackCompactAt+30_000)
+	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
+	_, c := serveHub(t, newLiveSource(newDeskRunner(io.Discard)))
+	_, b := c.req(http.MethodGet, "/v1/snapshot", serveToken, "")
+	var raw struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(raw.Sessions, func(s map[string]any) bool { return s["id"] == id })
+	if i < 0 {
+		t.Fatalf("session missing: %s", b)
+	}
+	s := raw.Sessions[i]
+	if s["owner"] != "emil" || s["context_tokens"] != float64(trackCompactAt+30_000) || s["context_hint"] != "context 280k · /clear or /compact at the next break" {
+		t.Errorf("owner %v, context %v, hint %v", s["owner"], s["context_tokens"], s["context_hint"])
+	}
+}

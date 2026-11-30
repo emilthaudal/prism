@@ -145,5 +145,8 @@ func heldLine(line string) string {
 	if track, _, ok := strings.Cut(line, startedFromQueue); ok && track != "" && !strings.ContainsAny(track, " :") {
 		return track + " started from the queue"
 	}
+	if track, rest, ok := strings.Cut(line, freshStarted); ok && track != "" && !strings.ContainsAny(track, " :") && !strings.Contains(rest, " ") {
+		return track + " went on in a fresh session"
+	}
 	return ""
 }
