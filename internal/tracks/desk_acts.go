@@ -193,7 +193,7 @@ func startCmd(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	argv := append(append([]string{"claude"}, modelArgs(model)...), "--name", name, "/track "+name)
+	argv := append(append(append([]string{"claude"}, modelArgs(model)...), "--name", name), append(mcpArgs(dir), "/track "+name)...)
 	if argv, err = withOwnTracks(argv...); err != nil {
 		return err
 	}

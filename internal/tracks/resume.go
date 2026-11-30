@@ -176,7 +176,7 @@ func resumeCard(c *Card, evs []Event, dry bool) resumeResult {
 	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
 		return res("skipped", "the Claude session's directory is gone: "+cwd)
 	}
-	argv := withTracksHome(append([]string{"claude", "--resume", id, "--name", c.Name}, threadSettingsArgs(c, dry)...)...)
+	argv := withTracksHome(append([]string{"claude", "--resume", id, "--name", c.Name}, append(threadSettingsArgs(c, dry), mcpArgs(cwd)...)...)...)
 	line := "cd " + shellQuote(cwd) + " && " + shellJoin(argv)
 	if live == "" {
 		return recreate(c.Name, id, cwd, argv, dry)

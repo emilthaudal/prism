@@ -178,6 +178,7 @@ func startBackground(s bgStart) (id string, err error) {
 	}
 	args := []string{"--bg", "-n", s.track, "--settings", settings}
 	args = append(args, modelArgs(s.model)...)
+	args = append(args, mcpArgs(s.dir)...)
 	ctx, cancel := context.WithTimeout(context.Background(), bgTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "claude", append(args, s.prompt)...)
