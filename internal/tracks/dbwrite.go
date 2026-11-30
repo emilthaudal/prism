@@ -98,7 +98,21 @@ func cardStore(name string, u *cardUpdate, out io.Writer) error {
 		}
 	}
 	askNotes(u, texts, out)
+	repeatedNotes(res.Repeated, out)
 	return nil
+}
+
+// repeatedNotes tells the session which of its asks Emil already answered, with the answer, so
+// it acts on it instead of asking again (EMI-526).
+func repeatedNotes(qs []store.Question, out io.Writer) {
+	for _, q := range qs {
+		how := "you were sent the answer"
+		if q.DeliveredAt.IsZero() {
+			how = "the answer is on its way to you"
+		}
+		fmt.Fprintf(out, "note: Emil already answered %s (%s): %s. It is not asked again; %s.\n",
+			quoteAsk(q.Question), decisionLabel(q.ID), oneLine(q.Answer()), how)
+	}
 }
 
 func bindStore(name string, force bool, out io.Writer) error {

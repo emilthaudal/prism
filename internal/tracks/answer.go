@@ -132,7 +132,9 @@ func (r *replyState) addAsk(a ask) {
 type answerMsg struct {
 	name, status               string
 	sent, typed, busy, working bool
-	target                     []string
+	// held is a sent answer that waits in a background session's held note, delivered at its stop.
+	held   bool
+	target []string
 }
 
 // rexRunIn is rexRun with input on stdin and rex's complaint in the error.
@@ -326,7 +328,7 @@ func sendBgAnswer(name string, s store.Session, text, dir string, ids []int64) a
 	if err := answerSentStore(name, ids, ev); err != nil {
 		status += ", but could not record it: " + err.Error()
 	}
-	return answerMsg{name: name, status: status, sent: true}
+	return answerMsg{name: name, status: status, sent: true, held: held || failed != nil}
 }
 
 func (m *paneModel) sendCmd(name, text string, asks []int, ids []int64) tea.Cmd {

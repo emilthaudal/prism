@@ -60,7 +60,14 @@ func deliverToAsker(q store.Question, qs []store.Question, text string) error {
 		}
 		if ok && s.ID == q.SessionID && s.Owner == "desk" {
 			var out bytes.Buffer
-			return deskSendCmd(s, text, false, false, &out)
+			held, err := deskSend(s, text, false, false, &out)
+			switch {
+			case held && err != nil:
+				return noteHeldError{err.Error()}
+			case held:
+				return noteHeldError{strings.TrimSpace(out.String())}
+			}
+			return err
 		}
 	}
 	return typeAnswer(q.Track, qs, sanitizeAnswer(text), "")
@@ -110,6 +117,7 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 		labels[i] = decisionLabel(q.ID)
 	}
 	typed := qs[0].From == "agent" && qs[0].Track != ""
+	held := false
 	if typed {
 		text := batchText(lines, " ")
 		if len([]rune(text)) > maxAnswer {
@@ -117,17 +125,24 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 		}
 		if err := deliverToAsker(qs[0], qs, batchText(lines, "\n")); err != nil {
 			var wait busyError
-			if !errors.As(err, &wait) || by != "emil" {
+			switch {
+			case isHeld(err):
+				held = true
+			case !errors.As(err, &wait) || by != "emil":
 				return "", false, err
+			default:
+				queued = true
 			}
-			queued = true
 		}
 	}
-	if _, err := recordBatch(ds, by, typed && !queued); err != nil {
+	if _, err := recordBatch(ds, by, typed && !queued && !held); err != nil {
 		return "", false, fmt.Errorf("answered %s, but could not record it: %w", strings.Join(labels, ", "), err)
 	}
 	if queued {
 		return fmt.Sprintf("queued %s: typed into %s when its agent stops", strings.Join(labels, ", "), qs[0].Track), true, nil
+	}
+	if held {
+		return fmt.Sprintf("answered %s; held for %s, delivered when it stops", strings.Join(labels, ", "), qs[0].Track), false, nil
 	}
 	return "answered " + strings.Join(labels, ", "), false, nil
 }
@@ -174,7 +189,7 @@ func askQuestion(id int64, words string, showOptions bool, toDesk func(string) e
 		}
 		return fmt.Sprintf("asked the desk about %s", decisionLabel(id)), false, nil
 	}
-	if err := deliverToAsker(q, nil, text); err != nil {
+	if err := deliverToAsker(q, nil, text); err != nil && !isHeld(err) {
 		var wait busyError
 		if !errors.As(err, &wait) {
 			return "", false, err

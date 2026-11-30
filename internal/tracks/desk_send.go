@@ -69,39 +69,46 @@ func deskTarget(target string) (s store.Session, ok bool, err error) {
 // note, which is delivered now when the session is neither working, blocked nor waiting on its
 // subagents, or with now (--now) at once, for a session confirmed stuck.
 func deskSendCmd(s store.Session, text string, replace, now bool, out io.Writer) error {
+	_, err := deskSend(s, text, replace, now, out)
+	return err
+}
+
+// deskSend is deskSendCmd that also says whether the text was held for the session's stop or
+// the desk's watch rather than delivered now.
+func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (held bool, err error) {
 	label := sessionLabel(s.Track, s.Name, s.ID)
 	from := "emil"
 	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
 		from = "desk"
 	}
 	if s.Owner == "emil" && !emilsHand() {
-		return fmt.Errorf("refused: %s is Emil's", label)
+		return false, fmt.Errorf("refused: %s is Emil's", label)
 	}
 	var n store.NoteSend
-	err := withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, from, text, replace, now); return err })
+	err = withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, from, text, replace, now); return err })
 	if errors.Is(err, store.ErrEmils) {
-		return fmt.Errorf("refused: %s is Emil's", label)
+		return false, fmt.Errorf("refused: %s is Emil's", label)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !n.Deliver {
 		fmt.Fprintf(out, "held for %s: delivered when it stops\n", label)
-		return nil
+		return true, nil
 	}
 	if why := holdForWatch(s); !now && why != "" {
 		if err := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); err != nil {
-			return err
+			return false, err
 		}
 		fmt.Fprintf(out, "held for %s: %s, then the watch delivers it\n", label, why)
-		return nil
+		return true, nil
 	}
 	if err := deliverNote(s, n.Text); err != nil {
 		rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
-		return fmt.Errorf("could not deliver to %s, so the note is held for the desk's watch: %w", label, errors.Join(err, rerr))
+		return rerr == nil, fmt.Errorf("could not deliver to %s, so the note is held for the desk's watch: %w", label, errors.Join(err, rerr))
 	}
 	fmt.Fprintf(out, "delivered to %s\n", label)
-	return nil
+	return false, nil
 }
 
 // deskDropCmd is tracks send --drop: it deletes the session's held note, which a closed or

@@ -83,10 +83,58 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 			return nil
 		}
 		out.Deliver = true
-		_, err = tx.Exec(`UPDATE messages SET held = 0, delivered_at = ? WHERE id = ?`, at, out.ID)
-		return err
+		if _, err = tx.Exec(`UPDATE messages SET held = 0, delivered_at = ? WHERE id = ?`, at, out.ID); err != nil {
+			return err
+		}
+		return stampNoteAnswers(tx, session, at)
 	})
 	return out, err
+}
+
+// heldAnswers is the condition, on a questions row q, under which an answer waits in a held note
+// of a desk-owned session on q's track: an answer to a track agent's question that went to the
+// note while the session was busy is recorded with delivered_at empty, and the note carries it.
+const heldAnswers = `EXISTS (SELECT 1 FROM messages m JOIN sessions s ON s.id = m.session_id
+	WHERE s.track_id = q.track_id AND m.kind = 'note' AND m.held = 1 AND m.delivered_at IS NULL AND ` + noteFor + `)`
+
+// stampNoteAnswers stamps delivered_at at on the answers a note to session carried: the answered,
+// undelivered answers to its track agent's questions, recorded at or before at. A held note is the
+// only way such an answer waits for a desk-owned session (QueuedAnswers leaves them out), so
+// delivered_at means the session got the answer, not that it was recorded (EMI-526).
+func stampNoteAnswers(tx *wtx, session, at string) error {
+	_, err := tx.Exec(`UPDATE questions SET delivered_at = ? WHERE from_kind = 'agent' AND answered_at IS NOT NULL
+		AND delivered_at IS NULL AND answered_at <= ? AND track_id = (SELECT track_id FROM sessions WHERE id = ?)`, at, at, session)
+	return err
+}
+
+// ClaimNoteAtStop claims the held note of session at its Stop when the session's subagents still
+// run, which keeps the watch from delivering it (busyWhere): the Stop hook hands the text to the
+// session as the reason to go on, so the session takes it in its own process and its subagents
+// keep running. ok is false when there is no such note (EMI-526: an answer held behind a
+// subagent never reached a session that went on taking turns).
+func (s *Store) ClaimNoteAtStop(session string) (n HeldNote, ok bool, err error) {
+	if s.stale {
+		return n, false, ErrStale
+	}
+	err = s.tx(func(tx *wtx) error {
+		err := tx.QueryRow(`SELECT m.id, m.text FROM messages m JOIN sessions s ON s.id = m.session_id
+			WHERE m.session_id = ? AND m.kind = 'note' AND m.held = 1 AND m.delivered_at IS NULL AND `+noteFor+`
+			AND EXISTS (SELECT 1 FROM session_subagents a WHERE a.session_id = s.id AND a.status = 'working' AND a.agent_id NOT LIKE 'bg:%')
+			ORDER BY m.id LIMIT 1`, session).Scan(&n.ID, &n.Text)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		at := fmtTime(s.now())
+		if _, err := tx.Exec(`UPDATE messages SET held = 0, delivered_at = ? WHERE id = ?`, at, n.ID); err != nil {
+			return err
+		}
+		ok = true
+		return stampNoteAnswers(tx, session, at)
+	})
+	return n, ok, err
 }
 
 // HeldNote is a note held for a session that is neither working nor blocked now, and that the
@@ -133,13 +181,21 @@ func (s *Store) DeliverableNotes() ([]HeldNote, error) {
 func (s *Store) ClaimNote(id int64) (bool, error) {
 	var n int64
 	err := s.tx(func(tx *wtx) error {
+		at := fmtTime(s.now())
 		res, err := tx.Exec(`UPDATE messages SET held = 0, delivered_at = ? WHERE id = ? AND held = 1 AND delivered_at IS NULL
 			AND EXISTS (SELECT 1 FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.id = messages.id AND `+noteFor+`)`,
-			fmtTime(s.now()), id)
+			at, id)
 		if err == nil {
 			n, err = res.RowsAffected()
 		}
-		return err
+		if err != nil || n != 1 {
+			return err
+		}
+		var session string
+		if err := tx.QueryRow(`SELECT session_id FROM messages WHERE id = ?`, id).Scan(&session); err != nil {
+			return err
+		}
+		return stampNoteAnswers(tx, session, at)
 	})
 	return n == 1, err
 }
@@ -150,8 +206,16 @@ func (s *Store) ClaimNote(id int64) (bool, error) {
 func (s *Store) ReleaseNote(id int64) error {
 	return s.tx(func(tx *wtx) error {
 		var session, text string
-		if err := tx.QueryRow(`SELECT session_id, text FROM messages WHERE id = ?`, id).Scan(&session, &text); err != nil {
+		var claimed sql.NullString
+		if err := tx.QueryRow(`SELECT session_id, text, delivered_at FROM messages WHERE id = ?`, id).Scan(&session, &text, &claimed); err != nil {
 			return err
+		}
+		// The answers the claim stamped were not delivered after all: they wait in the note again.
+		if claimed.Valid {
+			if _, err := tx.Exec(`UPDATE questions SET delivered_at = NULL WHERE from_kind = 'agent' AND delivered_at = ?
+				AND track_id = (SELECT track_id FROM sessions WHERE id = ?)`, claimed.String, session); err != nil {
+				return err
+			}
 		}
 		var later int64
 		var more string

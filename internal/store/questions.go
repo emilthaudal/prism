@@ -342,12 +342,14 @@ func (s *Store) UndeliveredAnswers() ([]Question, error) {
 }
 
 // QueuedAnswers are the answers to a track agent's questions that are recorded and not typed
-// into the agent yet, oldest answer first. It includes a permission prompt's answer, which a
+// into the agent yet, oldest answer first. An answer that waits in a desk session's held note is
+// not queued here: the note carries it, and delivering the note stamps it. It includes a permission prompt's answer, which a
 // hook passes on and nothing types; the caller leaves those out.
 func (s *Store) QueuedAnswers() ([]Question, error) {
 	var out []Question
 	err := s.read(func(q querier) (err error) {
-		out, err = queryQuestions(q, `q.from_kind = 'agent' AND q.track_id IS NOT NULL AND q.answered_at IS NOT NULL AND q.delivered_at IS NULL`)
+		out, err = queryQuestions(q, `q.from_kind = 'agent' AND q.track_id IS NOT NULL AND q.answered_at IS NOT NULL AND q.delivered_at IS NULL
+			AND NOT `+heldAnswers)
 		return err
 	})
 	slices.SortStableFunc(out, func(a, b Question) int { return a.AnsweredAt.Compare(b.AnsweredAt) })

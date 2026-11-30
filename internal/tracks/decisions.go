@@ -338,6 +338,8 @@ func typeAnswer(track string, qs []store.Question, text, hint string) error {
 	}
 	msg := sendAnswer(track, text, hint, asks, ids)
 	switch {
+	case msg.sent && msg.held:
+		return noteHeldError{msg.status}
 	case msg.sent:
 		return nil
 	case msg.busy && !msg.typed:
@@ -351,6 +353,19 @@ func typeAnswer(track string, qs []store.Question, text, hint string) error {
 type busyError struct{ status string }
 
 func (e busyError) Error() string { return e.status }
+
+// noteHeldError is a delivery that put the text in a background session's held note: the session
+// gets it at its stop, and delivering the note stamps the answers delivered (EMI-526). For the
+// caller it is sent; an answer it carries is recorded with delivered_at empty.
+type noteHeldError struct{ status string }
+
+func (e noteHeldError) Error() string { return e.status }
+
+// isHeld is whether err is a delivery held in a note.
+func isHeld(err error) bool {
+	var h noteHeldError
+	return errors.As(err, &h)
+}
 
 // askNumber is the number of the card ask a question mirrors, 0 when it mirrors none.
 func askNumber(q store.Question) int {
@@ -409,16 +424,21 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 		text = answerText(q, askNumber(q), option, "")
 	}
 	typed := q.From == "agent" && q.Track != ""
+	held := false
 	if err := deliverAnswer(q, text, hint); err != nil {
 		var wait busyError
-		if !errors.As(err, &wait) || by != "emil" {
+		switch {
+		case isHeld(err):
+			held = true
+		case !errors.As(err, &wait) || by != "emil":
 			return "", false, err
+		default:
+			queued = true
 		}
-		queued = true
 	}
 	var got store.Question
 	err = withBareStore(func(st *store.Store) (err error) {
-		if typed && !queued {
+		if typed && !queued && !held {
 			got, err = st.DecideDelivered(id, option, words, by)
 		} else {
 			got, err = st.Decide(id, option, words, by)
@@ -430,6 +450,9 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	}
 	if queued {
 		return queuedStatus(q), true, nil
+	}
+	if held {
+		return fmt.Sprintf("answered %s: %s; held for %s, delivered when it stops", decisionLabel(id), got.Answer(), q.Track), false, nil
 	}
 	return fmt.Sprintf("answered %s: %s", decisionLabel(id), got.Answer()), false, nil
 }

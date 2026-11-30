@@ -138,10 +138,12 @@ type CardUpdate struct {
 	BlockedBy *[]string
 }
 
-// CardResult is the outcome of Card: the track, and its open asks in order.
+// CardResult is the outcome of Card: the track, and its open asks in order. Repeated are the
+// listed asks Emil had already answered, which the write left off the card.
 type CardResult struct {
 	Resolved
-	Asks []Ask
+	Asks     []Ask
+	Repeated []Question
 }
 
 func set(dst *string, v *string) {
@@ -198,7 +200,7 @@ func (s *Store) Card(name string, u CardUpdate) (CardResult, error) {
 			}
 		}
 		if u.Asks != nil {
-			if err := s.reconcileAsks(tx, t.ID, u.Asks); err != nil {
+			if out.Repeated, err = s.reconcileAsks(tx, t.ID, u.Asks); err != nil {
 				return err
 			}
 		}
@@ -217,16 +219,18 @@ func (s *Store) Card(name string, u CardUpdate) (CardResult, error) {
 // reconcileAsks makes the open asks the agent's list: a listed text that matches an open agent
 // ask keeps its id and created_at, open agent asks not listed are closed, and check asks Emil
 // has not seen stay, after the agent's. Seen check asks are dropped, as a rewrite drops them today.
-func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) error {
+// A listed text Emil already answered on this track opens no new ask: it is left off the card
+// and returned in repeated, with the answer.
+func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) (repeated []Question, err error) {
 	open, err := openAsks(tx, trackID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	now := fmtTime(s.now())
 	var answered map[int64]bool
 	if !s.stale { // another process is migrating: the questions table may not be there yet
 		if answered, err = answeredAsks(tx, trackID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	var order []int64
@@ -238,9 +242,8 @@ func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) error {
 		}
 		listed[text] = true
 		// A listed text that is an open check ask keeps that check row, as today's rewrite
-		// dedupes by text: an agent re-sending what it read must not show it twice. An agent ask
-		// whose answer the session already got is asked again: it is a new ask, with a new question,
-		// since the answered one stays answered and the queue would show nothing.
+		// dedupes by text: an agent re-sending what it read must not show it twice. An open ask
+		// whose answer waits to be delivered stays as it is, for the delivery to find.
 		i := slices.IndexFunc(open, func(a Ask) bool {
 			return (a.Kind == kindAgent || a.Kind == kindCheck) && a.Text == text && !keep[a.ID] && !answered[a.ID]
 		})
@@ -249,14 +252,27 @@ func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) error {
 			order = append(order, open[i].ID)
 			continue
 		}
+		// An ask Emil already answered on this track, open or closed, is not asked again: an agent
+		// that re-lists it copied its old list, or never got the answer, which then still waits
+		// to be delivered (EMI-526: lai-523's two asks reached Emil three times on 30 Nov).
+		if !s.stale {
+			q, ok, err := answeredAsk(tx, trackID, text)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				repeated = append(repeated, q)
+				continue
+			}
+		}
 		res, err := tx.Exec(`INSERT INTO asks (track_id, kind, text, position, created_at) VALUES (?, ?, ?, 0, ?)`,
 			trackID, kindAgent, text, now)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		keep[id] = true
 		order = append(order, id)
@@ -270,16 +286,32 @@ func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) error {
 	for _, a := range open {
 		if !keep[a.ID] {
 			if _, err := tx.Exec(`UPDATE asks SET closed_at = ?, closed_by = ? WHERE id = ?`, now, closedByAgent, a.ID); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	for i, id := range order {
 		if _, err := tx.Exec(`UPDATE asks SET position = ? WHERE id = ?`, i+1, id); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return repeated, nil
+}
+
+// answeredAsk is the latest answered question of an agent ask on the track whose text is text.
+func answeredAsk(tx *wtx, trackID int64, text string) (Question, bool, error) {
+	var id int64
+	err := tx.QueryRow(`SELECT q.id FROM asks a JOIN questions q ON q.ask_id = a.id
+		WHERE a.track_id = ? AND a.kind = ? AND a.text = ? AND q.answered_at IS NOT NULL
+		ORDER BY q.answered_at DESC, q.id DESC LIMIT 1`, trackID, kindAgent, text).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Question{}, false, nil
+	}
+	if err != nil {
+		return Question{}, false, err
+	}
+	q, err := questionByID(tx, id)
+	return q, err == nil, err
 }
 
 // answeredAsks are the track's open asks whose question was answered and the answer delivered to

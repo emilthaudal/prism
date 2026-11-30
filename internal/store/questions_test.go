@@ -133,17 +133,21 @@ func TestAsksMirrorWithAStableIDAndCloseOnRemoval(t *testing.T) {
 	}
 }
 
-// A session that got its answer and still lists the same ask is asking again: the ask gets a new
-// question in the queue, not the answered one it had (seen: a "yes, I'll sign in" answer, then the
-// same ask re-listed on the card, and the queue empty for hours).
-func TestAnAskListedAgainAfterItsAnswerWasDeliveredIsAskedAgain(t *testing.T) {
+// A session that got its answer and still lists the same ask copied its old list: the ask is not
+// asked again (EMI-526), and it leaves the card rather than sitting there with no question in the
+// queue (seen before: a "yes, I'll sign in" answer, then the ask re-listed and the queue empty for
+// hours). Asked in other words, it is a new ask.
+func TestAnAskListedAgainAfterItsAnswerWasDeliveredIsNotAskedAgain(t *testing.T) {
 	s := newStore(t)
 	mustTrack(t, s, "alpha")
 	ask := "Type the sign-in command here, then tell me. Recommend: yes"
-	card := func(asks ...string) {
-		if _, err := s.Card("alpha", CardUpdate{Asks: asks, Where: ptr("w")}); err != nil {
+	card := func(asks ...string) CardResult {
+		t.Helper()
+		r, err := s.Card("alpha", CardUpdate{Asks: asks, Where: ptr("w")})
+		if err != nil {
 			t.Fatal(err)
 		}
+		return r
 	}
 	card(ask)
 	qs, _ := s.OpenQuestions()
@@ -154,21 +158,22 @@ func TestAnAskListedAgainAfterItsAnswerWasDeliveredIsAskedAgain(t *testing.T) {
 	if _, err := s.DecideDelivered(first.ID, 1, "", "emil"); err != nil {
 		t.Fatal(err)
 	}
-	card(ask)
-	qs, _ = s.OpenQuestions()
-	if len(qs) != 1 || qs[0].ID == first.ID || qs[0].Question != first.Question {
-		t.Fatalf("after re-ask: %+v, want one new question (not %d)", qs, first.ID)
+	r := card(ask)
+	if len(r.Asks) != 0 || len(r.Repeated) != 1 || r.Repeated[0].ID != first.ID {
+		t.Fatalf("after re-list: asks %+v repeated %+v", r.Asks, r.Repeated)
+	}
+	if qs, _ = s.OpenQuestions(); len(qs) != 0 {
+		t.Fatalf("after re-list: %+v, want no new question", qs)
 	}
 	if got, _ := s.GetQuestion(first.ID); got.AnswerOption != 1 {
 		t.Errorf("the first answer changed: %+v", got)
 	}
-	// The new ask keeps its id while it waits, like any other.
-	card(ask)
-	if again, _ := s.OpenQuestions(); len(again) != 1 || again[0].ID != qs[0].ID {
-		t.Fatalf("a second write moved the open question: %+v", again)
+	reworded := "I still can't sign in: type the command again, then tell me. Recommend: yes"
+	if r = card(reworded); len(r.Asks) != 1 || len(r.Repeated) != 0 {
+		t.Fatalf("reworded: asks %+v repeated %+v", r.Asks, r.Repeated)
 	}
-	if n, _ := s.Card("alpha", CardUpdate{Where: ptr("w")}); len(n.Asks) != 1 {
-		t.Fatalf("%d open asks on the card, want 1", len(n.Asks))
+	if qs, _ = s.OpenQuestions(); len(qs) != 1 || qs[0].Question == first.Question {
+		t.Fatalf("reworded: %+v, want one new question", qs)
 	}
 }
 

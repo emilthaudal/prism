@@ -94,6 +94,10 @@ func (d *deliverer) once() {
 		}
 		var wait busyError
 		switch {
+		case isHeld(err):
+			// The answers wait in the session's held note now; delivering it stamps them.
+			d.sentAt[q.Track] = d.now()
+			delete(d.failedAt, q.ID)
 		case err == nil:
 			d.sentAt[q.Track] = d.now()
 			delete(d.failedAt, q.ID)
@@ -152,7 +156,7 @@ func (d *deliverer) heldAsks(seen map[string]bool) {
 		err := deliverToAsker(h.q, nil, h.text)
 		var wait busyError
 		switch {
-		case err == nil:
+		case err == nil || isHeld(err):
 			d.sentAt[h.q.Track] = d.now()
 			pendingAsks.drop(h)
 		case errors.As(err, &wait):
