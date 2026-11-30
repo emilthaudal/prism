@@ -3,6 +3,8 @@ package tracks
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +67,27 @@ func TestBashRules(t *testing.T) {
 		"git commit --no-verif -m x":                        false,
 		"git commit -m 'a/b: fix'":                          true,
 		"grep -rn foo internal/tracks":                      true,
-		"cat " + cwd + "/../" + "x":                         false,
+		// From review round two: bundled -R, flag lists, cargo --config, -n groups, bfs -rm.
+		"gh pr create -dR other/repo --fill":                      false,
+		"gh pr create -dR=other/repo --fill":                      false,
+		"gh pr create -wfdR other/repo":                           false,
+		"gh pr create --body-file notes.md":                       false,
+		"gh pr create -e":                                         false,
+		"gh pr create --draft --title 'Fix a/b' --body 'see #12'": true,
+		"go build -ldflags=-o=/tmp/zz":                            false,
+		"go test -ldflags=-o=/tmp/zz ./...":                       false,
+		"go build -gcflags=-o=/tmp/zz":                            false,
+		"go test -run=TestA/B ./internal/tracks":                  true,
+		`cargo build --config 'build.target-dir="/tmp/zzcargo"'`:  false,
+		`cargo build --config 'target.x.linker="/usr/bin/true"'`:  false,
+		"git commit -nm x":                                        false,
+		"git commit -anm x":                                       false,
+		"git commit -qn -m x":                                     false,
+		"git commit --am -m x":                                    false,
+		"git commit -am x":                                        true,
+		"find . -name f -rm":                                      false,
+		"git add :/":                                              false,
+		"cat " + cwd + "/../" + "x":                               false,
 	} {
 		if _, got := bashRule(cmd, cwd, cwd); got != want {
 			t.Errorf("%q: allowed %v, want %v", cmd, got, want)
@@ -73,13 +95,29 @@ func TestBashRules(t *testing.T) {
 	}
 }
 
+func TestALinkInTheFolderThatPointsOutCountsAsOutside(t *testing.T) {
+	dir := realPath(t.TempDir())
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"cat out/secret", "grep -R x out", "go test -coverprofile=out/cov ./...", "cargo build --target-dir out", "find out/ -name x"} {
+		if _, ok := bashRule(cmd, dir, dir); ok {
+			t.Errorf("%q through a link out of the folder was allowed", cmd)
+		}
+	}
+	if _, ok := bashRule("cat in/file", dir, dir); !ok {
+		t.Error("a plain relative path was refused")
+	}
+}
+
 func TestReadToolRules(t *testing.T) {
 	dir := realPath(t.TempDir())
 	for in, want := range map[string]bool{
-		`{"file_path":"` + dir + `/a.go"}`: true,
-		`{"path":"sub"}`:                   true,
-		`{"file_path":"/etc/hosts"}`:       false,
-		`{"path":"../x"}`:                  false,
+		`{"file_path":"` + dir + `/a.go"}`:           true,
+		`{"path":"sub"}`:                             true,
+		`{"file_path":"/etc/hosts"}`:                 false,
+		`{"path":"../x"}`:                            false,
+		`{"file_path":"/etc/hosts","File_path":"x"}`: false,
 	} {
 		if _, got := permissionRule("Read", json.RawMessage(in), dir, dir); got != want {
 			t.Errorf("Read %s: allowed %v, want %v", in, got, want)
@@ -91,6 +129,8 @@ func TestReadToolRules(t *testing.T) {
 		`{"pattern":"/Users/x/.ssh/*"}`:     false,
 		`{"pattern":"../**/*"}`:             false,
 		`{"pattern":"*.go","path":"/etc"}`:  false,
+		`{"pattern":"{/etc,x}/*"}`:          false,
+		`{"pattern":"*/../../x"}`:           false,
 	} {
 		if _, got := permissionRule("Glob", json.RawMessage(in), dir, dir); got != want {
 			t.Errorf("Glob %s: allowed %v, want %v", in, got, want)

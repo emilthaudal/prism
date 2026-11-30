@@ -16,7 +16,8 @@ import (
 // allows the prompt once and logs it in the desk's handled log; anything no rule names still
 // goes to the desk as a question. No rule ever allows on tier 3, on a track with no tier, on a
 // session Emil took over, or anything the desk skill's Never allow list names: a merge, a
-// deploy, an install, a push, or anything that writes or reads outside the track's folder.
+// deploy, an install, a push, or a path outside the track's folder. Each program's flags that
+// run other programs, write elsewhere or reach another repo match no rule.
 
 // ruleAllowed is the rule that allows the prompt of session h on its own, and the track it
 // allows it for; ok is false when the desk or Emil must answer it.
@@ -51,15 +52,17 @@ func ruleAllowed(h hookInput) (track, rule string, ok bool) {
 
 // permissionRule is the rule that allows tool with input in folder dir, run from cwd.
 func permissionRule(tool string, input json.RawMessage, cwd, dir string) (string, bool) {
-	var in struct {
-		Command  string `json:"command"`
-		FilePath string `json:"file_path"`
-		Path     string `json:"path"`
-		Pattern  string `json:"pattern"`
-	}
-	if json.Unmarshal(input, &in) != nil {
+	// Keys are read exactly as spelt: decoding into a struct would also take File_path.
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(input, &raw) != nil {
 		return "", false
 	}
+	field := func(k string) string {
+		var v string
+		_ = json.Unmarshal(raw[k], &v)
+		return v
+	}
+	in := struct{ Command, FilePath, Path, Pattern string }{field("command"), field("file_path"), field("path"), field("pattern")}
 	switch tool {
 	case "Read", "Glob", "Grep", "LS":
 		p := in.FilePath
@@ -71,6 +74,9 @@ func permissionRule(tool string, input json.RawMessage, cwd, dir string) (string
 		}
 		// A Glob pattern names a folder too: the part before its first wildcard.
 		if tool == "Glob" {
+			if strings.Contains(in.Pattern, "..") || strings.Contains(in.Pattern, "{") {
+				return "", false
+			}
 			base := in.Pattern
 			if i := strings.IndexAny(base, "*?[{"); i >= 0 {
 				base = base[:i]
@@ -115,13 +121,14 @@ func bashRule(command, cwd, dir string) (string, bool) {
 		}
 		return "a read in the track's folder", true
 	case "find":
-		if anyArg(args[1:], "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls") {
+		if anyArg(args[1:], "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls", "-rm") {
 			return "", false
 		}
 		return "a read in the track's folder", true
 	case "git":
-		if anyArg(args[1:], "--output", "--ext-diff", "--exec", "-c", "-C", "--git-dir", "--work-tree") {
-			return "", false
+		if anyArg(args[1:], "--output", "--ext-diff", "--exec", "-c", "-C", "--git-dir", "--work-tree") ||
+			slices.ContainsFunc(args[1:], func(a string) bool { return strings.HasPrefix(a, ":") }) {
+			return "", false // a :/ pathspec reaches past the folder to the repo's root
 		}
 		switch sub {
 		case "status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "merge-base":
@@ -129,7 +136,7 @@ func bashRule(command, cwd, dir string) (string, bool) {
 		case "add":
 			return "a commit in the track's folder", true
 		case "commit":
-			if anyArg(rest, "--amend", "--no-verify", "-n") {
+			if anyArg(rest, "--amend", "--no-verify", "-n") || shortGroupHas(rest, "n") {
 				return "", false
 			}
 			return "a commit in the track's folder", true
@@ -137,7 +144,8 @@ func bashRule(command, cwd, dir string) (string, bool) {
 	case "go":
 		switch sub {
 		case "build", "test", "vet":
-			if anyArg(rest, "-o", "-exec", "-toolexec", "-overlay") {
+			// Flag lists such as -ldflags=-o=/x pass flags on to the compiler and linker.
+			if anyArg(rest, "-o", "-exec", "-toolexec", "-overlay", "-ldflags", "-gcflags", "-asmflags", "-gccgoflags", "-modfile", "-vettool", "-pkgdir") {
 				return "", false
 			}
 			return "a build or test in the track's folder", true
@@ -145,6 +153,9 @@ func bashRule(command, cwd, dir string) (string, bool) {
 	case "cargo":
 		switch sub {
 		case "build", "test", "check", "clippy":
+			if anyArg(rest, "--config", "-Z") {
+				return "", false // --config can set a linker or a target folder anywhere
+			}
 			return "a build or test in the track's folder", true
 		}
 	case "swift":
@@ -173,7 +184,7 @@ func bashRule(command, cwd, dir string) (string, bool) {
 		}
 		return "a build or test in the track's folder", true
 	case "gh":
-		if sub == "pr" && len(rest) > 0 && rest[0] == "create" && !anyArg(rest, "-R", "--repo") {
+		if sub == "pr" && len(rest) > 0 && rest[0] == "create" && ghCreateFlagsOK(rest[1:]) {
 			return "opening a PR", true
 		}
 	}
@@ -188,11 +199,44 @@ func anyArg(args []string, flags ...string) bool {
 			return false
 		}
 		name, _, _ := strings.Cut(a, "=")
+		long := strings.HasPrefix(name, "--")
 		name = strings.TrimLeft(name, "-")
 		return slices.ContainsFunc(flags, func(f string) bool {
 			f = strings.TrimLeft(f, "-")
-			return name == f || len(name) >= 3 && strings.HasPrefix(f, name)
+			return name == f || long && len(name) >= 2 && strings.HasPrefix(f, name)
 		})
+	})
+}
+
+// shortGroupHas says whether args hold a group of short flags, such as -anm, with one of letters.
+func shortGroupHas(args []string, letters string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		if len(a) < 2 || a[0] != '-' || a[1] == '-' {
+			return false
+		}
+		for _, r := range a[1:] {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+				return false
+			}
+		}
+		return strings.ContainsAny(a[1:], letters)
+	})
+}
+
+// ghFlags are the gh pr create flags a rule allows: none that reads a file (--body-file,
+// --template), targets another repo (-R), opens an editor or a browser, or pushes elsewhere.
+var ghFlags = []string{"--fill", "--fill-first", "--fill-verbose", "-f", "--draft", "-d", "--title", "-t",
+	"--body", "-b", "--base", "-B", "--head", "-H", "--label", "-l", "--reviewer", "-r", "--assignee", "-a", "--milestone", "-m"}
+
+// ghCreateFlagsOK says whether every flag of a gh pr create is one of ghFlags, spelt out whole:
+// no group of short flags, and a value attached only to a long flag.
+func ghCreateFlagsOK(args []string) bool {
+	return !slices.ContainsFunc(args, func(a string) bool {
+		if !strings.HasPrefix(a, "-") {
+			return false
+		}
+		name, _, _ := strings.Cut(a, "=")
+		return !slices.Contains(ghFlags, name) || !strings.HasPrefix(a, "--") && name != a
 	})
 }
 
@@ -253,18 +297,17 @@ func plainWords(command string) ([]string, bool) {
 func argInside(a, cwd, dir string) bool {
 	if strings.HasPrefix(a, "-") {
 		f, v, ok := strings.Cut(a, "=")
-		if strings.ContainsAny(f, "/") || strings.Contains(f, "..") {
-			return false
+		if strings.ContainsAny(f, "/") || strings.Contains(f, "..") || strings.HasPrefix(v, "-") {
+			return false // a value that is itself a flag passes flags on, as -ldflags=-o=/x does
 		}
 		if !ok {
 			return true
 		}
 		a = v
 	}
-	if !strings.HasPrefix(a, "/") && !slices.Contains(strings.Split(a, "/"), "..") {
-		return true
-	}
-	return pathInside(a, cwd, dir)
+	// Every word goes through pathInside, so a link inside the folder that points out of it
+	// counts as outside.
+	return !slices.Contains(strings.Split(a, "/"), "..") && pathInside(a, cwd, dir)
 }
 
 // pathInside says whether p, relative to cwd, resolves inside dir.
