@@ -439,7 +439,7 @@ func (s *Store) MarkStalled(stalls []Stall, before time.Time) error {
 			// off: only a usage limit, which ends them too, stalls it.
 			res, err := tx.Exec(`UPDATE sessions SET status = ?, waiting_for = ?, activity = '', updated_at = ?
 				WHERE id = ? AND host != 'stopped' AND status IN ('working', 'blocked') AND updated_at < ?
-				AND (? OR NOT EXISTS (SELECT 1 FROM session_subagents WHERE session_id = sessions.id AND status = 'working'))`,
+				AND (? OR NOT EXISTS (SELECT 1 FROM session_subagents WHERE session_id = sessions.id AND status = 'working' AND agent_id NOT LIKE 'bg:%'))`,
 				status, x.Why, at, x.ID, fmtTime(before), UsageLimited(x.Why) || x.Hold)
 			if err != nil {
 				return err
