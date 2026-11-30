@@ -61,9 +61,24 @@ func sessionEventOf(h hookInput) (store.SessionEvent, bool) {
 		e.Event, e.Prompt = store.SessionPrompt, h.Prompt
 	case "Stop":
 		e.Event, e.LastAnswer = store.SessionStop, h.LastAnswer
-		var tasks []json.RawMessage
+		var tasks []struct{ ID, Type, Description string }
 		_ = json.Unmarshal(h.BackgroundTasks, &tasks)
 		e.BackgroundTasks = len(tasks)
+		// A background shell, Monitor or workflow, or a scheduled wakeup, ends the wait with a
+		// new turn: the watch counts it as in flight, like a subagent (EMI-516). Subagents have
+		// rows of their own from SubagentStart.
+		for _, t := range tasks {
+			if t.ID != "" && t.Type != "subagent" {
+				e.Watchers = append(e.Watchers, store.BgTask{ID: t.ID, Name: t.Type + ": " + t.Description})
+			}
+		}
+		var crons []struct{ ID, Prompt string }
+		_ = json.Unmarshal(h.SessionCrons, &crons)
+		for _, c := range crons {
+			if c.ID != "" {
+				e.Watchers = append(e.Watchers, store.BgTask{ID: "cron:" + c.ID, Name: "wakeup: " + c.Prompt})
+			}
+		}
 	case "Notification":
 		// Claude says it waits for input after a minute idle: that is not a block.
 		if h.NotificationType == "idle_prompt" {

@@ -66,6 +66,9 @@ type SessionEvent struct {
 	AgentID, AgentName string
 	// BackgroundTasks is how many background tasks a Stop payload lists as still running.
 	BackgroundTasks int
+	// Watchers are the background tasks other than subagents, and the scheduled wakeups, a
+	// Stop payload lists: each ends the session's wait with a new turn.
+	Watchers []BgTask
 	// DeskParent and StartPrompt come from the settings of a session the desk started: its row
 	// is the desk's from the first hook, and its start prompt is not Emil's.
 	DeskParent  string
@@ -80,9 +83,20 @@ type Session struct {
 }
 
 // Subagent is a subagent a session started: working, or done until the session's next prompt.
+// A background watcher (a shell, Monitor, workflow or scheduled wakeup) is one too, with an ID
+// that starts with watcherPrefix, from the Stop that lists it to the Stop that no longer does.
 type Subagent struct {
 	Session, ID, Name, Status string
 }
+
+// BgTask is a background task or scheduled wakeup a Stop payload lists.
+type BgTask struct{ ID, Name string }
+
+// watcherPrefix marks the agent_id of a background watcher's row in session_subagents.
+const watcherPrefix = "bg:"
+
+// watcherNameMax keeps a watcher's name to one short line.
+const watcherNameMax = 80
 
 // SessionHook keeps a session's row current from one hook event, creating the row when the
 // session is new to the store. It never renders a view: no card shows a session. While another
@@ -206,21 +220,50 @@ func turnEnded(tx *wtx, e SessionEvent, at string) error {
 	if _, err := tx.Exec(`DELETE FROM session_subagents WHERE session_id = ? AND status = 'queued'`, e.ID); err != nil {
 		return err
 	}
-	if e.BackgroundTasks > 0 {
-		return nil
+	if e.BackgroundTasks == 0 {
+		if _, err := tx.Exec(`UPDATE session_subagents SET status = 'done', updated_at = ? WHERE session_id = ? AND status = 'working'`, at, e.ID); err != nil {
+			return err
+		}
 	}
-	_, err := tx.Exec(`UPDATE session_subagents SET status = 'done', updated_at = ? WHERE session_id = ? AND status = 'working'`, at, e.ID)
-	return err
+	return syncWatchers(tx, e, at)
 }
 
-// Subagents lists the subagents of every session, oldest first.
+// syncWatchers makes the session's watcher rows the ones this Stop lists: a listed one is
+// working, and one no longer listed is done, since it ended and woke the session for this turn.
+func syncWatchers(tx *wtx, e SessionEvent, at string) error {
+	if _, err := tx.Exec(`UPDATE session_subagents SET status = 'done', updated_at = ? WHERE session_id = ? AND status = 'working' AND substr(agent_id, 1, ?) = ?`,
+		at, e.ID, len(watcherPrefix), watcherPrefix); err != nil {
+		return err
+	}
+	for _, w := range e.Watchers {
+		if _, err := tx.Exec(`INSERT INTO session_subagents (session_id, agent_id, name, status, updated_at) VALUES (?, ?, ?, 'working', ?)
+			ON CONFLICT(session_id, agent_id) DO UPDATE SET name = excluded.name, status = 'working', updated_at = excluded.updated_at`,
+			e.ID, watcherPrefix+w.ID, clip(w.Name, watcherNameMax), at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Subagents lists the subagents of every session, oldest first. Background watchers are not
+// among them: a session that waits on a dev server or a CI watch is not working (see Watching).
 func (s *Store) Subagents() ([]Subagent, error) {
+	return s.subagentsWhere(`status != 'queued' AND substr(agent_id, 1, ?) != ?`, len(watcherPrefix), watcherPrefix)
+}
+
+// Watching lists the background watchers still in flight, for the checks that ask whether
+// something will wake a session that sits done (EMI-516).
+func (s *Store) Watching() ([]Subagent, error) {
+	return s.subagentsWhere(`status = 'working' AND substr(agent_id, 1, ?) = ?`, len(watcherPrefix), watcherPrefix)
+}
+
+func (s *Store) subagentsWhere(where string, args ...any) ([]Subagent, error) {
 	if s.stale {
 		return nil, ErrStale
 	}
 	var out []Subagent
 	err := s.read(func(q querier) error {
-		rows, err := q.Query(`SELECT session_id, agent_id, name, status FROM session_subagents WHERE status != 'queued' ORDER BY rowid`)
+		rows, err := q.Query(`SELECT session_id, agent_id, name, status FROM session_subagents WHERE `+where+` ORDER BY rowid`, args...)
 		if err != nil {
 			return err
 		}

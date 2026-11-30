@@ -739,6 +739,17 @@ func (s *Store) AddAsk(name, text string) error {
 	})
 }
 
+// AskedSince says whether the track had an ask, open or closed, that starts with prefix and was
+// added at or after since.
+func (s *Store) AskedSince(trackID int64, prefix string, since time.Time) (bool, error) {
+	var n int
+	err := s.read(func(q querier) error {
+		return q.QueryRow(`SELECT COUNT(*) FROM asks WHERE track_id = ? AND substr(text, 1, ?) = ? AND created_at >= ?`,
+			trackID, len(prefix), prefix, fmtTime(since)).Scan(&n)
+	})
+	return n > 0, err
+}
+
 // Names maps every name a track gave up by a rename, in lowercase, to the name it has now.
 func (s *Store) Names() (map[string]string, error) {
 	out := map[string]string{}

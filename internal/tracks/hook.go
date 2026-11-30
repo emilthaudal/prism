@@ -76,6 +76,7 @@ type hookInput struct {
 	AgentID          string          `json:"agent_id"`
 	AgentType        string          `json:"agent_type"`
 	BackgroundTasks  json.RawMessage `json:"background_tasks"`
+	SessionCrons     json.RawMessage `json:"session_crons"`
 	// An MCP server's elicitation: an approval page to open, or a form.
 	MCPServer string `json:"mcp_server_name"`
 	Mode      string `json:"mode"`

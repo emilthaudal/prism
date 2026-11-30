@@ -63,11 +63,15 @@ func idleSignals(list []store.Session, agents []store.Subagent, asking, reported
 		return nil, nil
 	}
 	var (
-		views []store.View
-		ms    map[int64][]store.Milestone
+		views    []store.View
+		ms       map[int64][]store.Milestone
+		watchers []store.Subagent
 	)
 	if err := withBareStore(func(st *store.Store) (err error) {
 		if views, err = st.LiveTracks(); err != nil {
+			return err
+		}
+		if watchers, err = st.Watching(); err != nil {
 			return err
 		}
 		ms, err = st.AllMilestones()
@@ -77,6 +81,10 @@ func idleSignals(list []store.Session, agents []store.Subagent, asking, reported
 	}
 	var out []deskEvent
 	for _, s := range due {
+		// A background shell, Monitor or wakeup still in flight wakes the session when it ends.
+		if slices.ContainsFunc(watchers, func(a store.Subagent) bool { return a.Session == s.ID }) {
+			continue
+		}
 		i := slices.IndexFunc(views, func(v store.View) bool { return v.Track.ID == s.TrackID })
 		if i < 0 {
 			continue
