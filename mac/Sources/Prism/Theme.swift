@@ -558,6 +558,8 @@ struct RowButtonStyle: ButtonStyle {
                 .opacity(enabled ? 1 : 0.4)
                 .onHover { pointerOver = $0 && (model?.pointerLive ?? true) }
                 .animation(pressed ? nil : .easeOut(duration: 0.12), value: shade)
+                .onAppear { BodyProbe.hit("appear \(targetID ?? "row")") }
+                .onDisappear { BodyProbe.hit("disappear \(targetID ?? "row")") }
         }
     }
 }

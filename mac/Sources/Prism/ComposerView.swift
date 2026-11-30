@@ -11,6 +11,7 @@ struct ComposerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
+        let _ = BodyProbe.hit("composer")
         let s = store.snapshot
         let open = Board(s).needsYou
         let active = model.activeQuestion(in: s)
@@ -255,6 +256,7 @@ struct QuestionComposer: View {
     var keyed = true
 
     var body: some View {
+        let _ = BodyProbe.hit("question-composer")
         @Bindable var model = model
         let staging = store.stagesAnswer(to: question)
         let stagedChoice = store.stagedChoice(for: question.id)
@@ -303,6 +305,7 @@ struct QuestionComposer: View {
                             VisualOptionCard(question: question, index: i, option: option, recommended: i == question.recommendedIndex, staged: stagedChoice == .option(i), otherStaged: stagedChoice != nil && stagedChoice != .option(i)) {
                                 store.answer(question.id, choice: .option(i))
                             }
+                            .equatable()
                         }
                     }
                 } else if !question.options.isEmpty {
@@ -311,6 +314,7 @@ struct QuestionComposer: View {
                             OptionRow(question: question, index: i, option: option, recommended: i == question.recommendedIndex, staged: stagedChoice == .option(i), otherStaged: stagedChoice != nil && stagedChoice != .option(i), showsKey: keyed) {
                                 store.answer(question.id, choice: .option(i))
                             }
+                            .equatable()
                         }
                     }
                 }
@@ -641,6 +645,7 @@ struct OptionRow: View {
     var action: () -> Void
 
     var body: some View {
+        let _ = BodyProbe.hit("option-row")
         HStack(spacing: Space.s) {
             if let a = option.attachment, a.attachmentKind == .image {
                 AttachmentThumbnail(attachment: a, height: Theme.rowThumbnail) { Attachments.open(a, among: question) }
@@ -683,6 +688,23 @@ struct OptionRow: View {
 
     /// The row's name for a demo script's hover and press, and for the echo of a digit key.
     static func target(_ question: String, _ index: Int) -> String { "option:\(question):\(index)" }
+}
+
+// An option row redraws only when what it shows changes, not on each session update the server streams about once a
+// second: rebuilding the row under the pointer made its hover shade blink (EMI-518). The action answers `question.id`
+// with option `index`, both compared, so leaving the closure out is safe. A new property must be added here too.
+extension OptionRow: @MainActor Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.question == b.question && a.index == b.index && a.option == b.option && a.recommended == b.recommended
+            && a.staged == b.staged && a.otherStaged == b.otherStaged && a.showsKey == b.showsKey
+    }
+}
+
+extension VisualOptionCard: @MainActor Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.question == b.question && a.index == b.index && a.option == b.option && a.recommended == b.recommended
+            && a.staged == b.staged && a.otherStaged == b.otherStaged
+    }
 }
 
 /// The ring that drains and the seconds left in an undo window: the ring runs down in one linear animation, the digit
