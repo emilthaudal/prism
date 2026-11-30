@@ -130,6 +130,8 @@ type claudeAgent struct {
 	// Kind is background or interactive; Name is the session's name in the agents list.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// State is the agents list's word for the turn: done, failed, stopped, blocked or working.
+	State string `json:"state"`
 }
 
 func claudeAgents() ([]claudeAgent, error) {

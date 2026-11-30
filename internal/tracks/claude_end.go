@@ -3,11 +3,13 @@ package tracks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -104,6 +106,8 @@ func claudeKeep(a claudeAgent, row store.Session, ok, closed bool, working int, 
 		return ""
 	}
 	switch {
+	case a.State == "working" || a.State == "blocked":
+		return "the agents list says it is " + a.State
 	case a.Status != "idle":
 		if a.Status == "" {
 			return "its process reports no status"
@@ -192,6 +196,20 @@ var runClaude = func(args ...string) error {
 
 // endClaude ends one background session: claude stop while its process runs, then claude rm.
 func endClaude(t claudeTarget) error {
+	// Judge it again right before acting: a sweep of many sessions takes minutes, and Emil
+	// may have attached to one meanwhile.
+	again, err := claudeTargets(nil)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(again, func(x claudeTarget) bool { return x.Agent.SessionID == t.Agent.SessionID })
+	switch {
+	case i < 0:
+		return errors.New("it is no longer listed as Prism's")
+	case again[i].Why != "":
+		return errors.New(again[i].Why)
+	}
+	t = again[i]
 	if t.Agent.PID != 0 {
 		if err := runClaude("stop", t.short()); err != nil {
 			return err

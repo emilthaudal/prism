@@ -32,6 +32,8 @@ func TestClaudeKeep(t *testing.T) {
 		{"turn running", bg(7, "idle"), store.Session{Owner: "desk", Track: "x", Status: "working"}, true, true, 0, "its turn is still running"},
 		{"blocked turn", bg(7, "idle"), store.Session{Owner: "desk", Track: "x", Status: "blocked"}, true, true, 0, "it waits on a prompt"},
 		{"subagents", bg(7, "idle"), deskRow, true, true, 2, "it waits on 2 subagents"},
+		{"agents list says blocked", claudeAgent{SessionID: id, Kind: "background", PID: 7, Status: "idle", State: "blocked"}, deskRow, true, true, 0, "the agents list says it is blocked"},
+		{"agents list says done", claudeAgent{SessionID: id, Kind: "background", PID: 7, Status: "idle", State: "done"}, deskRow, true, true, 0, ""},
 		{"taken over", bg(0, ""), store.Session{Owner: "emil", Track: "x"}, true, true, 0, "it is Emil's"},
 		{"not Prism's", bg(0, ""), store.Session{}, false, false, 0, "Prism did not start it"},
 		{"compact copy", claudeAgent{SessionID: id, Kind: "background", Name: "/compact"}, store.Session{Owner: "emil"}, true, false, 0, ""},
