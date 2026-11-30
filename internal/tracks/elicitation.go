@@ -128,6 +128,43 @@ func elicitationDecision(q store.Question) (specific, top map[string]any) {
 	return map[string]any{"hookEventName": "Elicitation", "action": "decline"}, map[string]any{"reason": reason}
 }
 
+// conveyorOutcomes are the statuses Conveyor's get_approval_request reports for a request that is
+// over, with the reason a decline carries.
+var conveyorOutcomes = map[string]string{
+	"confirmed": "",
+	"denied":    "Conveyor: the request was denied",
+	"expired":   "Conveyor: the request expired unconfirmed",
+}
+
+// settleConveyor closes a Conveyor confirm question once Conveyor itself says the request is over
+// (EMI-509): confirmed lets the session go on, denied and expired decline with that outcome. The
+// caller read the status with get_approval_request. This approves nothing: a confirmed request is
+// Emil's approval in Conveyor's own window, and the yes in Prism only acknowledged it.
+func settleConveyor(id int64, status string) (string, error) {
+	reason, known := conveyorOutcomes[status]
+	if !known {
+		return "", fmt.Errorf("status %q: want confirmed, denied or expired", status)
+	}
+	var q store.Question
+	if err := withBareStore(func(st *store.Store) (err error) { q, err = st.GetQuestion(id); return err }); err != nil {
+		return "", err
+	}
+	if !q.Open() {
+		return "", store.ErrQuestionClosed
+	}
+	if !isElicitation(q) || !strings.HasPrefix(q.Question, "conveyor:") {
+		return "", errors.New("not a Conveyor confirm question")
+	}
+	option := 1
+	if reason != "" {
+		option = 0
+	}
+	if err := withBareStore(func(st *store.Store) error { _, err := st.Decide(id, option, reason, "conveyor"); return err }); err != nil {
+		return "", err
+	}
+	return "settled " + decisionLabel(id) + " as " + status + " in Conveyor", nil
+}
+
 // answerElicitation records Emil's answer to an MCP approval, which the waiting hook passes on.
 // The desk never answers one: approving means Emil opened the page and approved it himself.
 func answerElicitation(q store.Question, option int, words, by string) (string, error) {

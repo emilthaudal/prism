@@ -17,7 +17,8 @@ import (
 
 const (
 	decisionUsage = `usage: tracks decision add (TRACK | --desk) --question Q --option "label|description" (1-9 times) --recommend N [--evidence "text|source"]... [--link URL]... [--session ID] [--from desk|agent|check]
-       tracks decision close ID [--note TEXT]`
+       tracks decision close ID [--note TEXT]
+       tracks decision settle ID confirmed|denied|expired`
 	decideUsage    = "usage: tracks decide ID (N | --text '…') [--by emil|desk]"
 	decisionsUsage = "usage: tracks decisions [--json]"
 	decisionsDoc   = 1
@@ -121,6 +122,21 @@ func decisionCmd(args []string, out io.Writer) error {
 			return fmt.Errorf("refused: %w", err)
 		}
 		fmt.Fprintf(out, "closed %s\n", decisionLabel(id))
+		return nil
+	case "settle":
+		pos, err := parseMixed(fl, args[1:])
+		if err != nil || len(pos) != 2 {
+			return errors.New(decisionUsage)
+		}
+		id, err := questionID(pos[0])
+		if err != nil {
+			return err
+		}
+		status, err := settleConveyor(id, pos[1])
+		if err != nil {
+			return fmt.Errorf("refused: %w", err)
+		}
+		fmt.Fprintln(out, status)
 		return nil
 	}
 	return errors.New(decisionUsage)
