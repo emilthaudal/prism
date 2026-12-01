@@ -9,13 +9,14 @@ import Testing
         #expect(Question(id: "D4", question: "Merge?").openableLinks.isEmpty)
     }
 
-    @Test func onlyASessionsApprovalPromptAcceptsOnOpen() {
+    @Test func onlyConveyorsApprovalPromptAcceptsOnOpen() {
         let options = [Option(label: "Done, continue"), Option(label: "Decline")]
         let link = ["https://deployment-service.example/confirm/abc"]
-        #expect(Question(id: "D1", session: "s1", from: "agent", question: "conveyor: Confirm", options: options, links: link).isMCPApproval)
-        #expect(!Question(id: "D2", session: "s1", from: "agent", question: "conveyor: Confirm", options: options).isMCPApproval)
-        #expect(!Question(id: "D3", from: "desk", question: "Merge?", options: options, links: link).isMCPApproval)
-        #expect(!Question(id: "D4", session: "s1", from: "agent", question: "Merge?", options: [Option(label: "Yes")], links: link).isMCPApproval)
+        #expect(Question(id: "D1", session: "s1", from: "agent", question: "conveyor: Confirm", options: options, links: link).isConveyorApproval)
+        #expect(!Question(id: "D2", session: "s1", from: "agent", question: "conveyor: Confirm", options: options).isConveyorApproval)
+        #expect(!Question(id: "D3", from: "desk", question: "Merge?", options: options, links: link).isConveyorApproval)
+        #expect(!Question(id: "D5", session: "s1", from: "agent", question: "gatekeeper: Approve", options: options, links: link).isConveyorApproval)
+        #expect(!Question(id: "D4", session: "s1", from: "agent", question: "Merge?", options: [Option(label: "Yes")], links: link).isConveyorApproval)
     }
 
     @Test func anMCPApprovalIsAPromptTheSessionWaitsOn() {

@@ -293,9 +293,9 @@ struct QuestionComposer: View {
                 // The source line: where the question points, and the plain-text ways to ask for more.
                 HStack(spacing: Space.m) {
                     LinkRow(links: question.openableLinks) {
-                        // Opening an MCP approval's page is its accept, as Claude Code's pop-up has it: the session
+                        // Opening Conveyor's confirm page is its accept, as Claude Code's pop-up has it: the session
                         // goes on and waits on the server's task, so Emil approves only on the page.
-                        if question.isMCPApproval { store.answer(question.id, choice: .option(0)) }
+                        if question.isConveyorApproval { store.answer(question.id, choice: .option(0)) }
                     }
                     if !embedded, keyed, store.canAsk(question) { askRow }
                 }

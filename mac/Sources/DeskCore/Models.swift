@@ -440,10 +440,12 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
-    /// An MCP server's approval prompt that a session waits on (tracks elicitation): Done, continue or Decline, with the
-    /// page to open. Opening the page is its accept, as in Claude Code's own pop-up; the server's task carries the wait.
-    public var isMCPApproval: Bool {
-        from == "agent" && session != nil && options.first?.label == "Done, continue" && !openableLinks.isEmpty
+    /// Conveyor's approval prompt that a session waits on (tracks elicitation): Done, continue or Decline, with the
+    /// confirm page to open. Opening the page is its accept, as in Claude Code's own pop-up: Conveyor approves only on
+    /// that page, and its MCP task carries the wait (IM-193). Other servers' prompts keep the explicit answer.
+    public var isConveyorApproval: Bool {
+        from == "agent" && session != nil && question.hasPrefix("conveyor:")
+            && options.first?.label == "Done, continue" && !openableLinks.isEmpty
     }
 
     /// Answered, and the answer is waiting for the agent to stop.
