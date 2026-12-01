@@ -440,6 +440,12 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
+    /// An MCP server's approval prompt that a session waits on (tracks elicitation): Done, continue or Decline, with the
+    /// page to open. Opening the page is its accept, as in Claude Code's own pop-up; the server's task carries the wait.
+    public var isMCPApproval: Bool {
+        from == "agent" && session != nil && options.first?.label == "Done, continue" && !openableLinks.isEmpty
+    }
+
     /// Answered, and the answer is waiting for the agent to stop.
     public var isQueued: Bool { answer != nil && delivery == "queued" }
 

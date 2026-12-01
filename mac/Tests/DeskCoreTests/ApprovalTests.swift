@@ -9,6 +9,15 @@ import Testing
         #expect(Question(id: "D4", question: "Merge?").openableLinks.isEmpty)
     }
 
+    @Test func onlyASessionsApprovalPromptAcceptsOnOpen() {
+        let options = [Option(label: "Done, continue"), Option(label: "Decline")]
+        let link = ["https://deployment-service.example/confirm/abc"]
+        #expect(Question(id: "D1", session: "s1", from: "agent", question: "conveyor: Confirm", options: options, links: link).isMCPApproval)
+        #expect(!Question(id: "D2", session: "s1", from: "agent", question: "conveyor: Confirm", options: options).isMCPApproval)
+        #expect(!Question(id: "D3", from: "desk", question: "Merge?", options: options, links: link).isMCPApproval)
+        #expect(!Question(id: "D4", session: "s1", from: "agent", question: "Merge?", options: [Option(label: "Yes")], links: link).isMCPApproval)
+    }
+
     @Test func anMCPApprovalIsAPromptTheSessionWaitsOn() {
         #expect(Session(id: "s1", status: "blocked", waitingFor: "approval in gatekeeper: Approve merging #42").waitsOnPermission)
         #expect(Session(id: "s2", status: "blocked", waitingFor: "permission: Bash gh pr create").waitsOnPermission)

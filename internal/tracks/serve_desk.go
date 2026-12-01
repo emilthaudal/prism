@@ -388,9 +388,12 @@ func headlessEnv(token string) ([]string, error) {
 	}
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(headlessEnvDrop, k) || k == "PATH" || k == "TRACKS_HOME"
+		return slices.Contains(headlessEnvDrop, k) || k == "PATH" || k == "TRACKS_HOME" || k == "CLAUDE_AUTO_BACKGROUND_TASKS"
 	})
-	return append(env, deskTokenEnv+"="+token, "TRACKS_HOME="+home(),
+	// CLAUDE_AUTO_BACKGROUND_TASKS lets print mode follow an MCP task, as interactive Claude Code does: Conveyor's
+	// request_* then come back as a task that Claude Code polls itself, so the desk spends no turn polling
+	// get_approval_request (IM-193).
+	return append(env, deskTokenEnv+"="+token, "TRACKS_HOME="+home(), "CLAUDE_AUTO_BACKGROUND_TASKS=1",
 		"PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH")), nil
 }
 

@@ -292,7 +292,11 @@ struct QuestionComposer: View {
                     .padding(.horizontal, Space.s)
                 // The source line: where the question points, and the plain-text ways to ask for more.
                 HStack(spacing: Space.m) {
-                    LinkRow(links: question.openableLinks)
+                    LinkRow(links: question.openableLinks) {
+                        // Opening an MCP approval's page is its accept, as Claude Code's pop-up has it: the session
+                        // goes on and waits on the server's task, so Emil approves only on the page.
+                        if question.isMCPApproval { store.answer(question.id, choice: .option(0)) }
+                    }
                     if !embedded, keyed, store.canAsk(question) { askRow }
                 }
                 .padding(.horizontal, Space.s)
@@ -407,15 +411,16 @@ struct QuestionComposer: View {
     }
 }
 
-/// The question's links, each a button that opens it in the browser: an MCP approval's page, opened before Done, continue.
+/// The question's links, each a button that opens it in the browser, then runs `opened`.
 struct LinkRow: View {
     var links: [URL]
+    var opened: () -> Void = {}
 
     var body: some View {
         if !links.isEmpty {
             HStack(spacing: Space.s) {
                 ForEach(links, id: \.self) { url in
-                    Button { NSWorkspace.shared.open(url) } label: {
+                    Button { NSWorkspace.shared.open(url); opened() } label: {
                         Label("Open \(url.host() ?? url.absoluteString)", systemImage: "arrow.up.right.square")
                     }
                     .controlSize(.small)
