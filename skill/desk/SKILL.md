@@ -40,7 +40,7 @@ A full one looks like this:
 tracks decision add TRACK --question 'Merge #212 now?' --option 'merge|CI green, 2 approvals' --option 'wait|for the freeze to lift' --recommend 1 --evidence 'CI green|circleci' --link https://github.com/org/repo/pull/212
 ```
 
-or `--desk` in place of TRACK for a question no one track owns. It prints `D14`, and Prism's queue shows it under that id (the Rex pane's band shows only the ones with a track). It refuses a question with no options or no recommendation: give it both, since a question you can't put that way is one to think through further, not one to ask in chat. Say the id in chat too. Log it as `noted` so a restarted desk knows it was raised (see Log what you do).
+or `--desk` in place of TRACK for a question no one track owns. It prints `D14`, and Prism's queue shows it under that id (the Rex pane's band shows only the ones with a track). It refuses a question with no options or no recommendation: give it both, since a question you can't put that way is one to think through further, not one to ask in chat. In a question and its options, never write I or you: name who acts, Emil or the track ("Emil deploys #348 through Conveyor; lai-523 sends the test request"). Say the id in chat too. Log it as `noted` so a restarted desk knows it was raised (see Log what you do).
 
 Gather the evidence before you raise it, because a recommendation without evidence just moves the reading onto Emil. Use the GitHub account Emil's CLAUDE.md names for the repo:
 
