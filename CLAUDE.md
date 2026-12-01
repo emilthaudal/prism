@@ -11,3 +11,10 @@ Emil decided on 2026-11-24 to build tracks and the desk with more risk and faste
 **Who merges.** Desk sessions stop at a commit on their branch. The desk merges a finished branch into `main` itself, when the rules above let that work merge, and pushes `main` to `origin` (Emil, 25 Nov). It then installs `main` (`make install install-skills`, which restarts `prism server`) once Emil has said sessions persist through a restart (until then installs stay asks), when none of its sessions is working or blocked, no standing order holds installs back, and nothing since the installed build changes the schema of `tracks.db`; it closes its own finished tracks, which Emil reopens with `u` in the handled log (EMI-415). Installs that migrate `tracks.db`, Prism.app, and anything Emil starts himself stay his.
 
 The structural guards stay and do the safety work instead of review: desk tracks stop at a commit or a PR, confirm pages, GitHub branch protection, and auto mode.
+
+## Design
+
+- For design choices, build two to five options in the real app behind a launch flag with a picker. Emil picks by using them; the other options, the flag and the picker are removed in the same slice. Record each pick on the design page and on its Linear issue.
+- The wall gradient shows through the conversation under a thin veil (`Theme.paper`), and that is decided. Fix hard-to-read text in the text or the card, not the veil.
+- Status marks come from the app's own shapes (dot, ring, short bar, diamond): one set across sidebar, conversation and board, and no SF Symbol glyphs.
+- "Feels physical" means quality of feel inside the gradient and Liquid Glass identity: no bevels, shadows or skeuomorphic controls. When Emil names a reference, ask what quality he means.
