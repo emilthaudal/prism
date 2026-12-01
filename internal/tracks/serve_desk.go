@@ -392,7 +392,7 @@ func headlessEnv(token string) ([]string, error) {
 	})
 	// CLAUDE_AUTO_BACKGROUND_TASKS lets print mode follow an MCP task, as interactive Claude Code does: Conveyor's
 	// request_* then come back as a task that Claude Code polls itself, so the desk spends no turn polling
-	// get_approval_request (IM-193).
+	// get_approval_request.
 	return append(env, deskTokenEnv+"="+token, "TRACKS_HOME="+home(), "CLAUDE_AUTO_BACKGROUND_TASKS=1",
 		"PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH")), nil
 }
