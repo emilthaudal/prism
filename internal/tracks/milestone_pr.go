@@ -52,12 +52,24 @@ func refreshMilestones(st *store.Store, dry bool, eval evaluator, out, errw io.W
 			fmt.Fprintf(out, "%s: milestone %d %s is %s, would record it\n", w.Track, w.Position, w.PR, state)
 			continue
 		}
+		var note string
+		unqueued := state == store.PRGreen && w.PRState != store.PRGreen && notQueued(eval, dir, w.PR)
 		res, err := st.RecordMilestonePR(w.TrackID, w.Position, w.PR, state)
+		if unqueued {
+			note = "[check] pr " + w.PR + " ready, not queued"
+		} else {
+			note = milestoneNote(w, res.Old, state)
+		}
 		switch {
 		case err != nil:
 			fmt.Fprintf(errw, "%s: milestone %d: %v\n", w.Track, w.Position, err)
 		case res.Wake != "":
-			fmt.Fprintf(out, "%s: milestone %d %s is %s, %s\n", w.Track, w.Position, w.PR, state, wakeCheck(w.Track, res.Wake, milestoneNote(w, res.Old, state), errw))
+			fmt.Fprintf(out, "%s: milestone %d %s is %s, %s\n", w.Track, w.Position, w.PR, state, wakeCheck(w.Track, res.Wake, note, errw))
+		case unqueued:
+			if aerr := st.AddAsk(w.Track, "PR "+w.PR+" is green and not in the review queue: queue it?"); aerr != nil {
+				fmt.Fprintf(errw, "%s: asking about the unqueued PR: %v\n", w.Track, aerr)
+			}
+			fmt.Fprintf(out, "%s: milestone %d %s is green, not queued, asked\n", w.Track, w.Position, w.PR)
 		case res.Ticked:
 			fmt.Fprintf(out, "%s: milestone %d %s is merged, reached\n", w.Track, w.Position, w.PR)
 		default:
