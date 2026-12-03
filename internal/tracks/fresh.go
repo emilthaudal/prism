@@ -84,6 +84,21 @@ func freshStart(s store.Session, id int64, text string) string {
 	return line
 }
 
+// replacement is the newest desk session that replaced s on its track, as after freshStart.
+func replacement(s store.Session) (string, bool) {
+	var desk []store.Session
+	if withBareStore(func(st *store.Store) (err error) { desk, err = st.DeskSessions(); return err }) != nil || !superseded(desk, s) {
+		return "", false
+	}
+	next := s
+	for _, x := range desk {
+		if x.Track == s.Track && x.ParentID != "" && x.CreatedAt.After(next.CreatedAt) {
+			next = x
+		}
+	}
+	return next.ID, true
+}
+
 // superseded is whether a newer session the desk started runs on s's track, as after freshStart.
 func superseded(list []store.Session, s store.Session) bool {
 	return s.Track != "" && slices.ContainsFunc(list, func(x store.Session) bool {
