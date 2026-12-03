@@ -44,6 +44,7 @@ func insertTrack(s *Store, q *wtx, spec NewTrackSpec) (Track, error) {
 	if !validName.MatchString(spec.Name) {
 		return Track{}, fmt.Errorf("%w: %q", ErrBadName, spec.Name)
 	}
+	spec.Mode = CanonMode(spec.Mode)
 	if spec.Mode == "" {
 		spec.Mode = "background"
 	}
@@ -412,6 +413,7 @@ func (s *Store) CloseTrack(name string) error {
 // SetMode is the pane's mode keys: it moves changed_at but not updated_at, so the track does not
 // read as unread, and logs a mode event.
 func (s *Store) SetMode(name, mode string) error {
+	mode = CanonMode(mode)
 	if !slices.Contains(modes, mode) {
 		return ErrBadMode
 	}
@@ -1007,4 +1009,13 @@ func (s *Store) Render(name string) (string, error) {
 		return "", err
 	}
 	return RenderView(v.Track, v.Asks), nil
+}
+
+// CanonMode maps the label Emil reads, factory, to the stored value, background. Anything else
+// passes through for the caller to validate.
+func CanonMode(m string) string {
+	if m == "factory" {
+		return "background"
+	}
+	return m
 }

@@ -23,7 +23,7 @@ Two weeks of steering agents by hand (2-16 Nov 2026, 480 interventions) showed t
                     └────────────── tracks.db ◀──────────┘
 ```
 
-**Tracks.** A track is one working sphere: an epic, an investigation, or something waiting on another person. It has a goal, a mode (focus, background, waiting, parked), a risk tier (1-3), and a card that says where it stands and what it needs from you. The agent working on it keeps the card current with `tracks card`, and a Stop hook copies the first line of each reply into it. The state lives in SQLite (`$TRACKS_HOME/tracks.db`); the Markdown cards are rendered from it.
+**Tracks.** A track is one working sphere: an epic, an investigation, or something waiting on another person. It has a goal, a mode (focus, factory, waiting, parked), a risk tier (1-3), and a card that says where it stands and what it needs from you. The agent working on it keeps the card current with `tracks card`, and a Stop hook copies the first line of each reply into it. The state lives in SQLite (`$TRACKS_HOME/tracks.db`); the Markdown cards are rendered from it.
 
 **Sessions.** A session is one Claude Code conversation working on a track. Sessions the desk starts run in the background with no terminal (`claude --bg`), report to the desk when they stop, and stop at a commit or a PR. Status (idle, working, blocked, done, error) comes from Claude Code hooks, never from reading a screen.
 

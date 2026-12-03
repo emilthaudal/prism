@@ -5,19 +5,19 @@ import (
 	"testing"
 )
 
-// focusCards makes two focus tracks, a, then b, and a background track c.
+// focusCards makes one focus track, a, and two factory tracks, b and c.
 func focusCards(t *testing.T) {
 	t.Helper()
 	th, _ := setup(t)
 	card(t, th, "a", "focus", "", "w", "")
-	card(t, th, "b", "focus", "", "w", "")
+	card(t, th, "b", "background", "", "w", "")
 	card(t, th, "c", "background", "", "w", "")
 }
 
 func TestAThirdFocusTrackIsRefusedOnTheCLIAndNamesTheTwo(t *testing.T) {
 	focusCards(t)
 	out, code := do("mode", "c", "focus")
-	if code == 0 || !strings.Contains(out, "a and b") || loadCardMust(t, "c").mode() != "background" {
+	if code == 0 || !strings.Contains(out, "focus is full with a") || loadCardMust(t, "c").mode() != "background" {
 		t.Fatalf("third focus: %d %q, mode %q", code, out, loadCardMust(t, "c").mode())
 	}
 	if out, code := do("mode", "a", "focus"); code != 0 {
@@ -29,7 +29,7 @@ func TestAThirdFocusTrackIsRefusedOnTheCLIAndNamesTheTwo(t *testing.T) {
 	if out, code := do("mode", "c", "focus", "--swap", "a"); code != 0 {
 		t.Fatalf("swap: %d %q", code, out)
 	}
-	if got := [3]string{loadCardMust(t, "a").mode(), loadCardMust(t, "b").mode(), loadCardMust(t, "c").mode()}; got != [3]string{"background", "focus", "focus"} {
+	if got := [3]string{loadCardMust(t, "a").mode(), loadCardMust(t, "b").mode(), loadCardMust(t, "c").mode()}; got != [3]string{"background", "background", "focus"} {
 		t.Errorf("after the swap a, b, c are %v", got)
 	}
 }
@@ -47,7 +47,7 @@ func TestStartInFocusIsRefusedWhenFocusIsFullAndMakesNothing(t *testing.T) {
 	}
 }
 
-func TestThePaneAsksWhichFocusTrackMovesToBackground(t *testing.T) {
+func TestThePaneAsksWhichFocusTrackMovesToFactory(t *testing.T) {
 	focusCards(t)
 	m := newPane()
 	selectTrack(t, m, "c")
@@ -55,7 +55,7 @@ func TestThePaneAsksWhichFocusTrackMovesToBackground(t *testing.T) {
 	if m.swap == nil || loadCardMust(t, "c").mode() != "background" {
 		t.Fatalf("no swap question: %+v", m.swap)
 	}
-	if f := m.footer(); !strings.Contains(f, "Focus is full") || !strings.Contains(f, "a (older)") || !strings.Contains(f, "b") {
+	if f := m.footer(); !strings.Contains(f, "Focus is full") || !strings.Contains(f, "a") {
 		t.Errorf("footer %q", f)
 	}
 	press(m, "esc")
@@ -63,9 +63,9 @@ func TestThePaneAsksWhichFocusTrackMovesToBackground(t *testing.T) {
 		t.Fatal("esc changed something")
 	}
 	press(m, "f")
-	press(m, "2")
-	if got := [3]string{loadCardMust(t, "a").mode(), loadCardMust(t, "b").mode(), loadCardMust(t, "c").mode()}; got != [3]string{"focus", "background", "focus"} {
-		t.Errorf("after picking b, a, b, c are %v", got)
+	press(m, "1")
+	if got := [3]string{loadCardMust(t, "a").mode(), loadCardMust(t, "b").mode(), loadCardMust(t, "c").mode()}; got != [3]string{"background", "background", "focus"} {
+		t.Errorf("after picking a, a, b, c are %v", got)
 	}
 }
 

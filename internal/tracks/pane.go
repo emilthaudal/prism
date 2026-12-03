@@ -35,7 +35,7 @@ const (
 	gutterW      = 2 // the bar beside Needs me and its space
 	goalRows     = 2
 	minSplitCols = 80
-	maxFocus     = 2
+	maxFocus     = 1
 	wheelLines   = 3
 	keysShort    = "↑↓ enter tab x ? q"
 	moreHint     = "↓ more"
@@ -155,7 +155,7 @@ var (
 	// selUnknownBg is the tint before the terminal has said whether it is light or dark: #767676
 	// holds 4.5:1 against both black and white text.
 	selUnknownBg = lipgloss.Color("243")
-	groups       = []struct{ mode, label string }{{"focus", "FOCUS"}, {"background", "BACKGROUND"}, {"waiting", "WAITING"}, {"parked", "PARKED"}}
+	groups       = []struct{ mode, label string }{{"focus", "FOCUS"}, {"background", "FACTORY"}, {"waiting", "WAITING"}, {"parked", "PARKED"}}
 	keyMode      = map[string]string{"f": "focus", "b": "background", "p": "parked"} // waiting is computed, not set (EMI-423)
 	helpKeys     = [][2]string{
 		{"↑ ↓  j k", "move"},
@@ -221,7 +221,7 @@ type paneModel struct {
 	lastErrAt     time.Time
 	errSeen       string          // the status lastErr was taken from, so one failure is recorded once
 	offer         offerMsg        // track without an agent, awaiting y/n to start one
-	swap          *focusFullError // a third focus track: awaiting which of the two moves to background
+	swap          *focusFullError // a third focus track: awaiting which one moves to factory
 	starting      string          // track whose agent is being started
 	help          bool
 	scroll        int // detail lines scrolled past
@@ -332,7 +332,7 @@ func setMetaText(name, text, key, value string) (string, error) {
 	return "", fmt.Errorf("card %s has no %s line", name, key)
 }
 
-// orderedCards groups the cards FOCUS, BACKGROUND, WAITING, PARKED, each by rank with unranked
+// orderedCards groups the cards FOCUS, FACTORY, WAITING, PARKED, each by rank with unranked
 // cards last, and cards with asks first among the same rank.
 func orderedCards(cards []*Card) []*Card {
 	var out []*Card
@@ -710,7 +710,7 @@ func (m *paneModel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.reload()
-			m.flashMsg("Moved " + sw.focus[i-1] + " to BACKGROUND, " + sw.track + " to FOCUS")
+			m.flashMsg("Moved " + sw.focus[i-1] + " to FACTORY, " + sw.track + " to FOCUS")
 			return m, m.sinceCmd()
 		}
 		return m, nil
@@ -813,7 +813,7 @@ func (m *paneModel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if err := setModeChecked(name, mode, ""); err != nil {
 				var full *focusFullError
 				if errors.As(err, &full) {
-					m.swap = full // asks which focus track moves to background
+					m.swap = full // asks which focus track moves to factory
 					break
 				}
 				m.status = "could not set mode: " + err.Error()
@@ -1516,7 +1516,7 @@ func (m *paneModel) footer() string {
 	case m.confirm != "":
 		return " " + m.prompt(m.confirmQ, confirmHints)
 	case m.swap != nil:
-		q := "Focus is full. Move which to background for " + m.swap.track + "?"
+		q := "Focus is full. Move which to factory for " + m.swap.track + "?"
 		hs := []hint{}
 		for i, n := range m.swap.focus {
 			label := n

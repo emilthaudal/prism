@@ -21,7 +21,7 @@ The desk's chat in the middle with the reports as messages, the composer at the 
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
 │  scanner-skips-sh…  ▲ Perm  6m ││                                                                                                                ││    3 Hold until tomorrow                         │
 │                                ││                                                                                                                ││    ✓ CI green · Approved · No code freeze        │
-│  BACKGROUND                    ││                                                                                                                ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
+│  FACTORY                       ││                                                                                                                ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
 │  weekly-brief      emil ● done ││                                                                                                                ││    Run gh pr create --draft --base main?         │
 │                                ││                                                                                                                ││    ★1 Allow once  2 Allow for this session       │
 │  WAITING                       ││                                                                                                                ││    3 Deny                                        │
@@ -78,7 +78,7 @@ tab to the board: the cursor is on D14, its evidence and link unfold, and the co
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
 │  scanner-skips-sh…  ▲ Perm  6m ││                                                                                                                ││    3 Hold until tomorrow                         │
 │                                ││  You  12:57                                                                                                    ││    ✓ CI green                    CircleCI #48211 │
-│  BACKGROUND                    ││    take bun-rollout, one session per repo, stop at PRs                                                         ││    ✓ Approved                      Jordan, 12:51 │
+│  FACTORY                       ││    take bun-rollout, one session per repo, stop at PRs                                                         ││    ✓ Approved                      Jordan, 12:51 │
 │  weekly-brief      emil ● done ││                                                                                                                ││    ✓ No code freeze                   Gatekeeper │
 │                                ││  Prism  12:58                                                                                                  ││    o https://github.com/acme/pantry-api/pull/418 │
 │  WAITING                       ││    Started 3 sessions under bun-rollout. app-template-node waits in the queue until a slot frees.              ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
@@ -135,7 +135,7 @@ enter takes the recommendation; it is sent when the 5 s run out, z takes it back
 │   └ app-template-node ○ queued ││                                                                                                                ││    → Merge now, squash      sending in 3 s · z   │
 │  scanner-skips-sh…  ▲ Perm  6m ││                                                                                                                ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
 │                                ││  You  12:57                                                                                                    ││    Run gh pr create --draft --base main?         │
-│  BACKGROUND                    ││    take bun-rollout, one session per repo, stop at PRs                                                         ││    ★1 Allow once  2 Allow for this session       │
+│  FACTORY                       ││    take bun-rollout, one session per repo, stop at PRs                                                         ││    ★1 Allow once  2 Allow for this session       │
 │  weekly-brief      emil ● done ││                                                                                                                ││    3 Deny                                        │
 │                                ││  Prism  12:58                                                                                                  ││    ✓ A draft PR is where desk sessions stop · T… │
 │  WAITING                       ││    Started 3 sessions under bun-rollout. app-template-node waits in the queue until a slot frees.              ││                                                  │
@@ -192,7 +192,7 @@ Emil types; two desk entries arrive. The composer and its text stay put, and the
 │   └ app-template-node ○ queued ││                                                                                                                ││    ★1 Merge now  2 Wait for Alex                 │
 │  scanner-skips-sh…  ▲ Perm  6m ││                                                                                                                ││    3 Hold until tomorrow                         │
 │                                ││                                                                                                                ││    ✓ CI green · Approved · No code freeze        │
-│  BACKGROUND                    ││                                                                                                                ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
+│  FACTORY                       ││                                                                                                                ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
 │  weekly-brief      emil ● done ││                                                                                                                ││    Run gh pr create --draft --base main?         │
 │                                ││                                                                                                                ││    ★1 Allow once  2 Allow for this session       │
 │  WAITING                       ││                                                                                                                ││    3 Deny                                        │
@@ -249,7 +249,7 @@ In the sessions column, pantry-api: its transcript with tool calls folded into s
 │   └ app-template-node ○ queued ││  pantry-api  13:20                                                                                             ││    ★1 Merge now  2 Wait for Alex                 │
 │  scanner-skips-sh…  ▲ Perm  6m ││    Swapped the base image to oven/bun:1.3 and moved the scripts to bun run. Running the test suite in three    ││    3 Hold until tomorrow                         │
 │                                ││    shards.                                                                                                     ││    ✓ CI green                    CircleCI #48211 │
-│  BACKGROUND                    ││    ▸ 12 steps                                                                                                  ││    ✓ Approved                      Jordan, 12:51 │
+│  FACTORY                       ││    ▸ 12 steps                                                                                                  ││    ✓ Approved                      Jordan, 12:51 │
 │  weekly-brief      emil ● done ││                                                                                                                ││    ✓ No code freeze                   Gatekeeper │
 │                                ││  pantry-api  13:31                                                                                             ││    o https://github.com/acme/pantry-api/pull/418 │
 │  WAITING                       ││    Shard 1/3 passed. Shard 2/3 is running.                                                                     ││  ▲ D15 scanner-skips-shop-api         agent · 6m │

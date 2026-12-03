@@ -248,8 +248,10 @@ func TestTheDeskWritesATracksCard(t *testing.T) {
 	t.Run("parks and focuses it", func(t *testing.T) {
 		actsHome(t, "2: product code")
 		asDesk(t)
-		if out, code := do("mode", "boss", "background"); code != 0 { // focus holds two: make room
-			t.Fatalf("making room: %d %q", code, out)
+		for _, n := range []string{"boss", "plain"} { // focus holds one: make room
+			if out, code := do("mode", n, "background"); code != 0 {
+				t.Fatalf("making room: %d %q", code, out)
+			}
 		}
 		for _, mode := range []string{"parked", "focus"} {
 			if out, code := do("mode", "solo", mode); code != 0 || out != "solo is "+mode+"\n" {

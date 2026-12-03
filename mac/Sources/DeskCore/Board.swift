@@ -151,7 +151,7 @@ public struct SidebarSection: Equatable, Sendable, Identifiable {
 
 /// The sidebar: the desk first, then tracks by mode with the desk's sessions nested under their track.
 public struct Sidebar: Equatable, Sendable {
-    public static let modes: [(mode: String, title: String)] = [("focus", "Focus"), ("background", "Background"), ("waiting", "Waiting"), ("parked", "Parked")]
+    public static let modes: [(mode: String, title: String)] = [("focus", "Focus"), ("background", "Factory"), ("waiting", "Waiting"), ("parked", "Parked")]
 
     public var sections: [SidebarSection]
     /// The desk's sessions that belong to no track.

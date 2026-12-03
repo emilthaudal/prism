@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	startUsage = `usage: tracks start "request" [--dir D] [--model sonnet|opus|haiku] [--name NAME] [--mode focus|background|parked] [--loop [--until HH:MM | --for 8h] [--turns N] [--budget PCT]]`
+	startUsage = `usage: tracks start "request" [--dir D] [--model sonnet|opus|haiku] [--name NAME] [--mode focus|factory|parked] [--loop [--until HH:MM | --for 8h] [--turns N] [--budget PCT]]`
 
 	// defaultStartMode is the mode of a track nobody chose one for: focus is Emil's, so it is
 	// never the default (EMI-423).
@@ -141,9 +141,10 @@ func startCmd(args []string, out io.Writer) error {
 	if !hasMode {
 		mode = defaultStartMode
 	}
+	mode = store.CanonMode(mode)
 	switch {
 	case !slices.Contains(startModes, mode):
-		return fmt.Errorf("--mode must be focus, background or parked\n%s", startUsage)
+		return fmt.Errorf("--mode must be focus, factory or parked\n%s", startUsage)
 	case goal == "":
 		return errors.New("the request is empty\n" + startUsage)
 	case model != "" && !slices.Contains(startModels, model):
