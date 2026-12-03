@@ -70,6 +70,11 @@ func TestClassifier(t *testing.T) {
 		"<system-reminder>\nstatus":   "system",
 		"line one\nstatus please":     "status",
 		" yes":                        "go-ahead",
+		"Events: 3 new":               "system",
+		"[check] pr 188 approved":     "system",
+		"[timer] 10m is up":           "system",
+		"Emil answered D12: go":       "system",
+		"Emil answered the question":  "direction",
 		"\nmerge":                     "go-ahead",
 
 		`Check "pr 1 merged" is now yes. Continue per the card.`: "system",
