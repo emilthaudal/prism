@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -177,5 +178,40 @@ func TestSnapshotCarriesTheContextHint(t *testing.T) {
 	s := raw.Sessions[i]
 	if s["owner"] != "emil" || s["context_tokens"] != float64(trackCompactAt+30_000) || s["context_hint"] != "context 280k · /clear or /compact at the next break" {
 		t.Errorf("owner %v, context %v, hint %v", s["owner"], s["context_tokens"], s["context_hint"])
+	}
+}
+
+// A note held for a session after its track went on in a fresh one moves to the fresh session:
+// the watch never resumes the ended one beside it (EMI-527).
+func TestAHeldNoteOfAReplacedSessionGoesToItsReplacement(t *testing.T) {
+	id, bin := deskStarted(t)
+	calls := filepath.Join(bin, "claude.calls")
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	if out, code := do("send", "cleanup", "first"); code != 0 {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
+	waitDesk(t)
+	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
+	fresh := fullID("aaaaaaa2")
+	before := fileText(t, calls)
+
+	db, err := sql.Open("sqlite", "file:"+dbPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO messages (session_id, from_kind, kind, text, created_at, held) VALUES (?, 'system', 'note', 'milestone 4', '2026-12-01T10:23:30', 1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	waitDesk(t)
+	if c := fileText(t, calls); c != before {
+		t.Errorf("the watch touched the ended session:\n%s", c)
+	}
+	if n := notes(t, id); len(n) != 0 {
+		t.Errorf("the note stayed on the ended session: %+v", n)
+	}
+	if n := notes(t, fresh); !slices.ContainsFunc(n, func(x noteRow) bool { return x.Text == "milestone 4" && x.Held }) {
+		t.Errorf("the fresh session's notes: %+v", n)
 	}
 }

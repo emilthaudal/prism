@@ -289,6 +289,14 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 		if running {
 			continue
 		}
+		if next, ok := replacement(n.Session); ok {
+			// The track went on in a fresh session: resuming this one would put a second
+			// session on the track (EMI-527), so its note goes to the new one.
+			if err := withBareStore(func(st *store.Store) error { return st.MoveNote(n.ID, next) }); err == nil {
+				lines = append(lines, "moved a note of "+label+" to its fresh session "+shortID(next))
+			}
+			continue
+		}
 		if freshDue(n.Session) {
 			var took bool
 			if err := withBareStore(func(st *store.Store) (err error) { took, err = st.ClaimNote(n.ID); return err }); err != nil || !took {
