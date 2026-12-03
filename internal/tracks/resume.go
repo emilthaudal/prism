@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/emilthaudal/prism/internal/store"
 )
 
 const (
@@ -226,6 +228,9 @@ func resumeTarget(c *Card, rexSession string) (id, cwd, why string) {
 	if id == "" {
 		var ok bool
 		if id, cwd, ok = findTranscript(rexSession); !ok {
+			if id, cwd, ok = newestSession(c.Name); ok {
+				return id, cwd, ""
+			}
 			if rexSession == "" {
 				return "", "", "no claude_session or rex_session on the card"
 			}
@@ -242,6 +247,22 @@ func resumeTarget(c *Card, rexSession string) (id, cwd, why string) {
 		return "", "", "no usable directory for Claude session " + id
 	}
 	return id, cwd, ""
+}
+
+// newestSession is the most recently updated Claude session the sessions table holds for the
+// track, for a card that names none (EMI-544).
+func newestSession(track string) (id, cwd string, ok bool) {
+	var list []store.Session
+	if !storeOn() || withBareStore(func(st *store.Store) (err error) { list, err = st.AllSessions(); return err }) != nil {
+		return "", "", false
+	}
+	var best store.Session
+	for _, s := range list {
+		if s.Track == track && claudeSessionID.MatchString(s.ID) && s.UpdatedAt.After(best.UpdatedAt) {
+			best = s
+		}
+	}
+	return best.ID, best.Cwd, best.ID != ""
 }
 
 func recreate(name, id, cwd string, argv []string, dry bool) resumeResult {

@@ -91,6 +91,8 @@ type deskRunner struct {
 	held     []string
 	heldAt   time.Time
 	settling bool
+	// tries counts the resumes of each death of a desk session (resumeDead).
+	tries map[string]int
 }
 
 // heldWake is how long held events gather in the handled log before one line wakes the desk.
@@ -770,6 +772,7 @@ func (r *deskRunner) watchOnce() ([]string, []store.Entry) {
 		}
 		lines = append(lines, e.line)
 	}
+	lines = append(lines, r.resumeDead()...)
 	answered, err := answeredLines()
 	if err != nil {
 		r.logf("reading answers: %v", err)
