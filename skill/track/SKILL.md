@@ -65,7 +65,7 @@ Emil answers from the pane or Prism as one line, "Emil's answer to your ask N, "
 
 You are the track's owner, not a step in someone else's pipeline (Emil, 26 Nov). Getting the goal shipped is yours: nobody else will notice a PR that sits unqueued, unreviewed or unmerged. For each PR the track opens, carry it through every step without being told:
 
-1. **Ready for review:** CI green, your review rounds done, review level and Look at list set in the PR body.
+1. **Ready for review:** first run `/simplify-diff` on the branch and commit what it changes on its own, so the commit can be dropped. Then CI green, your review rounds done, review level and Look at list set in the PR body.
 2. **Asked for review:** reviewers requested the way the repo does it (see Tiers below). A PR nobody was asked to review doesn't count as waiting.
 3. **Watched:** set `check:` to `pr N approved` so the track wakes when it changes, and handle review comments, red CI and conflicts with main as they come, without being asked.
 4. **Merged:** once approved and green, merge it yourself as your tier allows, the repo's normal way. Then set `check:` to the next thing you wait on.
