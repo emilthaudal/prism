@@ -72,10 +72,14 @@ func detachServe() error {
 // appended to serve.log, and its children left running when it exits.
 func servePlist(exe string) []byte {
 	logPath := filepath.Join(home(), "serve.log")
-	env := ""
+	// launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin, which has no claude (~/.local/bin).
+	userHome, _ := os.UserHomeDir()
+	path := strings.Join([]string{filepath.Join(userHome, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"}, ":")
+	env := "\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>PATH</key><string>" + html.EscapeString(path) + "</string>\n"
 	if h := os.Getenv("TRACKS_HOME"); h != "" {
-		env = "\t<key>EnvironmentVariables</key>\n\t<dict><key>TRACKS_HOME</key><string>" + html.EscapeString(h) + "</string></dict>\n"
+		env += "\t\t<key>TRACKS_HOME</key><string>" + html.EscapeString(h) + "</string>\n"
 	}
+	env += "\t</dict>\n"
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
