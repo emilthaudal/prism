@@ -231,12 +231,14 @@ func closeForEmil(tx *wtx, id string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	// The decisions raised from the track's card asks close too; the asks stay on the card.
 	var track sql.NullInt64
 	if tx.QueryRow(`SELECT track_id FROM sessions WHERE id = ?`, id).Scan(&track) != nil || !track.Valid {
 		return nil
 	}
-	return mirrorAsks(tx, track.Int64, now)
+	// The decisions raised from the track's card asks close too; a closed question is never remade.
+	_, err = tx.Exec(`UPDATE questions SET closed_at = ?, answer_text = ? WHERE track_id = ? AND ask_id IS NOT NULL
+		AND answered_at IS NULL AND closed_at IS NULL`, fmtTime(now), EmilsNowNote, track.Int64)
+	return err
 }
 
 // MarkSeen stamps seen_at on a session, now.

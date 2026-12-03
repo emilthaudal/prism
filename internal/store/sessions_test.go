@@ -275,14 +275,14 @@ func TestEmilTakingADeskSessionOverClosesItsPromptsAndTheDecisionsOfItsAsks(t *t
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "I'll sign in myself"})
 	// EMI-521: Emil answers the session's prompt and its card asks in it, so both leave the queue.
 	eq(t, "after Emil typed into it", open(), []string{"beta:Ship it?"})
-	// A new ask on a track Emil holds raises no decision; one on a desk track still does.
+	// EMI-528: a new ask raises a decision whoever owns the session.
 	if err := s.AddAsk("alpha", "Which region? 1) eu 2) us. Recommend: 1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AddAsk("beta", "Which flag? 1) a 2) b. Recommend: 1"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, "new asks", open(), []string{"beta:Ship it?", "beta:Which flag?"})
+	eq(t, "new asks", open(), []string{"beta:Ship it?", "alpha:Which region?", "beta:Which flag?"})
 	// The card keeps the asks.
 	if v, err := s.Get("alpha"); err != nil || len(v.Asks) != 2 {
 		t.Fatalf("alpha's card asks: %+v, %v", v.Asks, err)
@@ -307,9 +307,15 @@ func TestHarnessPromptKeepsADeskSessionTheDesks(t *testing.T) {
 		// messaged it: at a turn's start with the preamble, and mid-turn as a queued prompt without.
 		"Another Claude session sent a message:\n<cross-session-message from=\"uds:/tmp/cc-socks/65874.sock\" from-name=\"as-1702-publish-beta-packages\" from-mode=\"prompting\">\nYes, that was mine; I've told it to stop.\n</cross-session-message>",
 		"<cross-session-message from=\"uds:/tmp/cc-socks/65874.sock\" from-name=\"as-1702-publish-beta-packages\" from-mode=\"prompting\">\nUnderstood. I won't start OPS-1704.\n</cross-session-message>",
+		// EMI-528: the session's own timer, and the desk's and pane's relays.
+		"[timer] Track aftersales-bun-runtime: check CI",
+		"[check] pr-merged is now yes",
+		"Events:\n- a1 stopped",
+		"Emil answered D12: 1",
+		"[desk] carry on",
 	} {
 		hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: p})
-		eq(t, "after "+p[:20], session(t, s, "d1").Owner, "desk")
+		eq(t, "after "+p, session(t, s, "d1").Owner, "desk")
 	}
 }
 

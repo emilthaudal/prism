@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -333,6 +334,10 @@ func handBack(tx *wtx, e SessionEvent, now time.Time) error {
 	return closeForEmil(tx, e.ID, now)
 }
 
+// selfTyped is the text the session's own timers and the desk or pane type into it (the shapes of
+// tracks' relayShape and deskMessage): never Emil typing (EMI-528).
+var selfTyped = regexp.MustCompile(`^(Events:|\[(check|timer|desk)\] |Emil answered D\d)`)
+
 // harnessPrompt is whether a prompt is one Claude Code wrote itself: a background task's
 // notification, a system reminder, or a subagent's or another session's message (a finished
 // review's report arrives as one, and another Claude session's message as a cross-session
@@ -340,6 +345,9 @@ func handBack(tx *wtx, e SessionEvent, now time.Time) error {
 func harnessPrompt(p string) bool {
 	t := strings.TrimPrefix(strings.TrimSpace(p), "Another Claude session sent a message:")
 	t = strings.TrimSpace(t)
+	if selfTyped.MatchString(t) {
+		return true
+	}
 	for _, tag := range []string{"<task-notification>", "<system-reminder>", "<agent-message ", "<cross-session-message "} {
 		if strings.HasPrefix(t, tag) {
 			return true
