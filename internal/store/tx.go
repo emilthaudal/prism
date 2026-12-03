@@ -796,11 +796,16 @@ type HookEvent struct {
 }
 
 // hookTrack is the open track holding the hook's Rex session, nil when there is none.
-func hookTrack(q querier, rexSession string) (*Track, error) {
-	if rexSession == "" {
+func hookTrack(q querier, rexSession, claudeSession string) (*Track, error) {
+	// Hooks no longer always see REX_SESSION, so a session the sessions table binds to a track
+	// finds it by its Claude session id.
+	if rexSession == "" && claudeSession == "" {
 		return nil, nil
 	}
-	row := q.QueryRow(`SELECT `+trackCols+` FROM tracks WHERE rex_session = ? AND closed_at IS NULL ORDER BY id LIMIT 1`, rexSession)
+	row := q.QueryRow(`SELECT `+trackCols+` FROM tracks WHERE rex_session = ? AND ? != '' AND closed_at IS NULL ORDER BY id LIMIT 1`, rexSession, rexSession)
+	if rexSession == "" {
+		row = q.QueryRow(`SELECT `+trackCols+` FROM tracks WHERE id = (SELECT track_id FROM sessions WHERE id = ?) AND closed_at IS NULL`, claudeSession)
+	}
 	t, err := scanTrack(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -833,7 +838,7 @@ func (s *Store) HookLog(h HookEvent) error {
 		return nil
 	}
 	return s.tx(func(tx *wtx) error {
-		t, err := hookTrack(tx, h.RexSession)
+		t, err := hookTrack(tx, h.RexSession, h.ClaudeSession)
 		if err != nil {
 			return err
 		}
@@ -846,7 +851,7 @@ func (s *Store) HookLog(h HookEvent) error {
 // session_start logs no event. The track is the open one holding RexSession; none is fine.
 func (s *Store) Hook(h HookEvent) error {
 	return s.tx(func(tx *wtx) error {
-		t, err := hookTrack(tx, h.RexSession)
+		t, err := hookTrack(tx, h.RexSession, h.ClaudeSession)
 		if err != nil {
 			return err
 		}

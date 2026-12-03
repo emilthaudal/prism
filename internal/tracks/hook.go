@@ -22,9 +22,13 @@ var classifier = []struct {
 	{"new-work", regexp.MustCompile(`^(implement|verify|add |fix |create |investigate|urgent|open the)`)},
 }
 
+// relayShape is the other text the desk and the pane type into a session: event digests, check and
+// timer notes, and the line that hands Emil's answer to a decision on.
+var relayShape = regexp.MustCompile(`^(Events:|\[(check|timer)\] |Emil answered D\d)`)
+
 func classify(prompt string) string {
 	t := strings.TrimSpace(prompt)
-	if strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>") || continueShape.MatchString(t) || deskMessage.MatchString(t) {
+	if strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>") || continueShape.MatchString(t) || deskMessage.MatchString(t) || relayShape.MatchString(t) {
 		return "system"
 	}
 	s := strings.ReplaceAll(strings.ToLower(t), "\n", " ")
