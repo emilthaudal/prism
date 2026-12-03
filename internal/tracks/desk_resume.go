@@ -13,8 +13,8 @@ const resumeTries = 2
 
 // resumeDead resumes every desk session that ended in error or exited while its track is open
 // and not parked, and returns a line for the desk per session. Sessions a held note will wake
-// are left to that delivery. A death is keyed by its last update, so a session that dies again
-// gets its own tries.
+// are left to that delivery. Tries are counted per session, not per death: a resumed session that
+// dies again in its turn gets a new update time, and must not restart claude in a loop.
 func (r *deskRunner) resumeDead() []string {
 	var list []store.Session
 	var closed []store.Session
@@ -43,17 +43,18 @@ func (r *deskRunner) resumeDead() []string {
 		if c, err := loadCard(s.Track); err != nil || c.mode() == "parked" {
 			continue
 		}
-		key := "resume:" + s.ID + ":" + s.UpdatedAt.String()
+		key, done := "resume:"+s.ID, "resumed:"+s.ID+":"+s.UpdatedAt.String()
 		r.mu.Lock()
 		if r.tries == nil {
 			r.tries = map[string]int{}
 		}
+		if r.tries[done] > 0 || r.tries[key] >= resumeTries {
+			r.mu.Unlock()
+			continue
+		}
 		r.tries[key]++
 		n := r.tries[key]
 		r.mu.Unlock()
-		if n > resumeTries {
-			continue
-		}
 		label := sessionLabel(s.Track, s.Name, s.ID)
 		why := oneLine(s.WaitingFor)
 		if why == "" {
@@ -64,7 +65,7 @@ func (r *deskRunner) resumeDead() []string {
 			continue
 		}
 		r.mu.Lock()
-		r.tries[key] = resumeTries
+		r.tries[done] = 1
 		r.mu.Unlock()
 		lines = append(lines, fmt.Sprintf("%s ended in error (%s): resumed it", label, why))
 	}
