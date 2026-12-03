@@ -1,6 +1,8 @@
 package tracks
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +196,47 @@ func TestEmilsOwnFinishedTrackGetsACloseAskOnce(t *testing.T) {
 	}
 	if out := run(); strings.Contains(out, "asked to close") || len(asks()) != 0 {
 		t.Errorf("asked again: %q", out)
+	}
+}
+
+// EMI-543: a check that errors every run wakes nothing, so the track reads as stuck.
+func TestAnErroringCheckDoesNotCountAsSomethingToWakeIt(t *testing.T) {
+	_, seen := stuckSession(t)
+	if out, code := cardIn("waiting_on: review\ncheck: pr 7 approved\n", "card", "cleanup"); code != 0 {
+		t.Fatal(out)
+	}
+	// Past the limit the failing run has asked, and that ask is already someone's to act on;
+	// stuck speaks when the count stands without one.
+	if err := saveCheckErrors(map[string]checkFailure{"cleanup: pr 7 approved": {Count: checkErrorLimit, Last: errors.New("boom").Error()}}); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := pollDesk(seen, false)
+	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "stuck: waits on \"review\" with a check that keeps erroring") {
+		t.Fatalf("%v %q", err, lines)
+	}
+}
+
+func TestAStoppedSessionWaitingWithNothingToWakeItIsStuck(t *testing.T) {
+	id, seen := stuckSession(t)
+	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id, "reason": "other"})
+	if out, code := cardIn("waiting_on: review\n", "card", "cleanup"); code != 0 {
+		t.Fatal(out)
+	}
+	if lines, _ := pollDesk(seen, false); !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "cleanup stuck:") }) {
+		t.Fatalf("%q", lines)
+	}
+}
+
+func TestCardRefusesACheckThatErrors(t *testing.T) {
+	deskStarted(t)
+	old := cardCheckEval
+	t.Cleanup(func() { cardCheckEval = old })
+	cardCheckEval = func(string, check) (string, error) { return "", errors.New("dir is not a git repo") }
+	out, code := cardIn("check: pr 7 approved\n", "card", "cleanup")
+	if code == 0 || !strings.Contains(out, "errors when run") || !strings.Contains(out, "pr owner/repo#N") {
+		t.Fatalf("%d %q", code, out)
+	}
+	if v, _ := getView("cleanup"); v.Track.Check != "" {
+		t.Errorf("check kept: %q", v.Track.Check)
 	}
 }

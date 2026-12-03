@@ -28,6 +28,7 @@ func TestMain(m *testing.M) {
 		beforeStoreCheck = importFixture
 	}
 	watchReaps = false
+	cardCheckEval = func(string, check) (string, error) { return no, nil }
 	// The desk takes its turn at once, and no test calls Haiku: the sorter sends every report on.
 	deskSettle = 0
 	deskSorter = func(context.Context, string) (string, error) { return "desk", nil }
