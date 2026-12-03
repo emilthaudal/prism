@@ -159,7 +159,7 @@ prism server tells you when your context is long ("your context is long: hand of
 What Emil types in this chat is his decision, and you carry it out, here, without sending him to the pane:
 
 - Start a session: see Start a track.
-- Park, focus, or move a track between modes: `tracks mode TRACK parked` (or `focus`, `background`, `waiting`). Rename it with `tracks rename TRACK NEW`.
+- Park, focus, or move a track between modes: `tracks mode TRACK parked` (or `focus`, `factory`, `waiting`; `background` still works). Rename it with `tracks rename TRACK NEW`.
 - Reorder tracks, change what today means, or say one track waits on another: `rank:`, `today:` and `blocked_by:` with `tracks card` (see The portfolio).
 - Close a track: `tracks close TRACK`.
 
@@ -180,10 +180,10 @@ Everything else about one of Emil's own tracks, he does in that track. When he a
 When he asks you to start a track, pick its name first, by `~/.claude/skills/track/naming.md`, from what he said and the rest of this conversation, then pass it with `--name`:
 
 ```sh
-tracks start 'investigate why the scanner routine skips shop-api' --name scanner-skips-shop-api --dir ~/Developer/scanner-routines --model sonnet --mode background
+tracks start 'investigate why the scanner routine skips shop-api' --name scanner-skips-shop-api --dir ~/Developer/scanner-routines --model sonnet --mode factory
 ```
 
-**Always pass `--mode` (EMI-423; Emil, 26 Nov).** `focus`, `background` or `parked`. Pick `focus` when he asks for the work now or it is one of today's priorities, `background` otherwise, `parked` when he says to put it away. Without `--mode` a track starts in background, never focus. Focus holds two tracks: when two are already in focus, don't pick a third; put the swap to Emil as a question ("Focus is A and B. Which moves to background?") and start the track in background meanwhile. Name the mode you picked in your one line to Emil.
+**Always pass `--mode` (EMI-423; Emil, 26 Nov).** `focus`, `factory` or `parked`. Pick `focus` when he asks for the work now or it is one of today's priorities, `factory` otherwise, `parked` when he says to put it away. Without `--mode` a track starts in factory, never focus. Focus holds one track: when one is already in focus, don't pick a second; put the swap to Emil as a question ("Focus is A. Does A move to factory for B?") and start the track in factory meanwhile. Name the mode you picked in your one line to Emil.
 
 It makes the card and starts a Claude session on it in the background (`claude --bg`, `/track NAME`), owned by you, with this session as its parent and `tracks verify` as its Stop hook. It prints `started NAME in the background as ID`. With 4 of your sessions working or blocked (`TRACKS_MAX_DESK`), or other starts already waiting, it prints `queued NAME (N ahead)` instead, and the watch starts it when a slot frees. A folder Claude does not trust is refused with Claude's words and leaves nothing behind: tell Emil to open claude there once.
 
@@ -254,7 +254,7 @@ EOF
 
 An empty value clears a field (`today:` alone). `tracks ready [--json]` lists the open, unparked tracks whose `blocked_by` tracks are all closed, focus first and then by rank, each with what it waits on: `emil` (it has asks), `check` (a `check:` line tracks runs), `waiting` (a `waiting_on:` with no check) or `nothing` (it can move now).
 
-**The morning chat.** The first time Emil talks to you on a new day, before anything else he asked is done, propose the day from `tracks ready`: at most 2 focus tracks (the pane warns past 2), each with a `today:` line, and the order of the rest. `today:` is optional: propose it once, and if he doesn't answer that part, leave it empty and don't ask again. Prefer tracks that wait on nothing or on Emil's quick answer, and say in one line per track why. Change nothing until he answers; then set exactly what he agreed, moving tracks out of focus that he did not keep, and log it: `tracks desk log desk noted 'morning: focus bun-rollout, recipe-search' --asked 'morning chat'`. That entry is how a restarted desk knows today's plan is set: when the handled log has a `morning:` entry from today, skip the chat. If he says "not now", ask again on his next message after an hour, once.
+**The morning chat.** The first time Emil talks to you on a new day, before anything else he asked is done, propose the day from `tracks ready`: at most 1 focus track (the pane warns past 1), each with a `today:` line, and the order of the rest. `today:` is optional: propose it once, and if he doesn't answer that part, leave it empty and don't ask again. Prefer tracks that wait on nothing or on Emil's quick answer, and say in one line per track why. Change nothing until he answers; then set exactly what he agreed, moving tracks out of focus that he did not keep, and log it: `tracks desk log desk noted 'morning: focus bun-rollout, recipe-search' --asked 'morning chat'`. That entry is how a restarted desk knows today's plan is set: when the handled log has a `morning:` entry from today, skip the chat. If he says "not now", ask again on his next message after an hour, once.
 
 Before proposing the day, sweep every open track: for each of yours that waits on nothing, or whose waiting_on is now true (PR approved, date reached), send it on; name the ones you sent in the morning message.
 

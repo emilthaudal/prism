@@ -40,7 +40,7 @@ import Testing
         #expect(board.landed.count == 3)
 
         let sidebar = Sidebar(s)
-        #expect(sidebar.sections.map(\.title) == ["Focus", "Background", "Waiting", "Parked"])
+        #expect(sidebar.sections.map(\.title) == ["Focus", "Factory", "Waiting", "Parked"])
         let focus = sidebar.sections[0].tracks
         #expect(focus.map(\.track.name) == ["recipe-search", "bun-rollout", "scanner-skips-shop-api"])
         #expect(focus[0].chip == .question)

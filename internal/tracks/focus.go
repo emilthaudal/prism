@@ -9,7 +9,7 @@ import (
 )
 
 // focusFullError is a refusal to put a third track in focus (EMI-423, Emil's D148). Focus is
-// Emil's and holds maxFocus tracks: the one asking must say which of them moves to background.
+// Emil's and holds maxFocus tracks: the one asking must say which of them moves to factory.
 type focusFullError struct {
 	track string
 	focus []string // the tracks in focus, older first
@@ -17,10 +17,10 @@ type focusFullError struct {
 
 func (e *focusFullError) Error() string {
 	if e.track == "" { // a start: there is no track yet
-		return fmt.Sprintf("refused: focus is full with %s: start the track in background and ask Emil which of them moves, then run: tracks mode NAME focus --swap FOCUS_TRACK",
+		return fmt.Sprintf("refused: focus is full with %s: start the track in factory and ask Emil which of them moves, then run: tracks mode NAME focus --swap FOCUS_TRACK",
 			strings.Join(e.focus, " and "))
 	}
-	return fmt.Sprintf("refused: focus is full with %s: moving %s to focus needs one of them in background. Ask Emil which, then run: tracks mode %s focus --swap NAME",
+	return fmt.Sprintf("refused: focus is full with %s: moving %s to focus needs one of them in factory. Ask Emil which, then run: tracks mode %s focus --swap NAME",
 		strings.Join(e.focus, " and "), e.track, e.track)
 }
 
@@ -63,7 +63,7 @@ func checkFocusRoom(name string) error {
 }
 
 // setModeChecked is setMode with focus capped at maxFocus. A third focus track is refused with
-// a focusFullError, unless swap names one of the focus tracks, which then moves to background.
+// a focusFullError, unless swap names one of the focus tracks, which then moves to factory.
 func setModeChecked(name, mode, swap string) error {
 	if mode != "focus" {
 		return setMode(name, mode)
@@ -85,7 +85,7 @@ func setModeChecked(name, mode, swap string) error {
 		return err
 	}
 	if err := setMode(name, mode); err != nil {
-		return fmt.Errorf("moved %s to background, but could not put %s in focus: %w", swap, name, err)
+		return fmt.Errorf("moved %s to factory, but could not put %s in focus: %w", swap, name, err)
 	}
 	return nil
 }

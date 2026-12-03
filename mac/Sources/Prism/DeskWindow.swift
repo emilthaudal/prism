@@ -126,7 +126,7 @@ struct MiddleColumn: View {
         }
         .confirmationDialog("Focus is full", isPresented: Binding(get: { store.focusSwap != nil }, set: { if !$0 { store.cancelFocusSwap() } }), presenting: store.focusSwap) { swap in
             ForEach(swap.focus) { t in
-                Button("Move \(t.name) to Background") { Task { await store.confirmFocusSwap(leaving: t.name) } }
+                Button("Move \(t.name) to Factory") { Task { await store.confirmFocusSwap(leaving: t.name) } }
             }
         } message: { swap in
             Text("Which track makes room for \(swap.trackName)?")

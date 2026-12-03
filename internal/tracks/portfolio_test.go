@@ -234,7 +234,7 @@ func TestPaneSortsEachModeByRankAndShowsAFocusTracksToday(t *testing.T) {
 	if !strings.Contains(out, "TODAY") || !strings.Contains(out, "ship the refund fix") {
 		t.Errorf("the selected focus track's today line is not in the detail:\n%s", out)
 	}
-	if !strings.Contains(out, "FOCUS  3, plan says 2") {
+	if !strings.Contains(out, "FOCUS  3, plan says 1") {
 		t.Errorf("the focus warning does not read maxFocus:\n%s", out)
 	}
 	if rows := todayRows(loadCardMust(t, "b-one"), 60); rows != nil {

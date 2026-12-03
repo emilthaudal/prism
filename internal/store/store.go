@@ -32,7 +32,7 @@ var (
 	ErrNameTaken   = errors.New("a track with this name exists")
 	ErrClosed      = errors.New("track is closed")
 	ErrNotClosed   = errors.New("track is open")
-	ErrBadMode     = errors.New("mode must be focus, background, waiting or parked")
+	ErrBadMode     = errors.New("mode must be focus, factory, waiting or parked")
 	ErrCardChanged = errors.New("card changed during the check, next run retries")
 	ErrBadName     = errors.New("not a track name")
 	ErrStaleWrite  = errors.New("track changed since it was read: a write must read it in its own transaction")

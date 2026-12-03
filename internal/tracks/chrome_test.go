@@ -361,7 +361,7 @@ func TestModeKeysKeepTheSelectionAndSayWhereItWent(t *testing.T) {
 	m := modeCards(t)
 	selectTrack(t, m, "b")
 	for _, tc := range []struct{ key, mode, label string }{
-		{"f", "focus", "FOCUS"}, {"p", "parked", "PARKED"}, {"b", "background", "BACKGROUND"},
+		{"p", "parked", "PARKED"}, {"b", "background", "FACTORY"},
 	} {
 		press(m, tc.key)
 		if m.cur != "b" || m.selected().Name != "b" {
@@ -384,7 +384,7 @@ func TestModeKeyForTheModeItHasChangesNothing(t *testing.T) {
 	selectTrack(t, m, "c")
 	before, _ := os.ReadFile(cardPath("c"))
 	press(m, "b")
-	if want := "c is already in BACKGROUND"; m.flash != want || !strings.Contains(plain(m, 100, 20), want) {
+	if want := "c is already in FACTORY"; m.flash != want || !strings.Contains(plain(m, 100, 20), want) {
 		t.Errorf("flash %q, want %q", m.flash, want)
 	}
 	if after, _ := os.ReadFile(cardPath("c")); string(after) != string(before) {
@@ -439,7 +439,7 @@ func TestNewTrackFormBesideTheList(t *testing.T) {
 			}
 		}
 		list := strings.Join(left, "\n")
-		for _, want := range []string{" FOCUS", " BACKGROUND", " WAITING", "▌a", " b ", " c "} {
+		for _, want := range []string{" FOCUS", " FACTORY", " WAITING", "▌a", " b ", " c "} {
 			if !strings.Contains(list, want) {
 				t.Errorf("%v: the list is not beside the form (%q):\n%s", size, want, out)
 			}
@@ -540,7 +540,7 @@ func TestModeKeyOnACardWithAnUnknownOrEmptyModeWritesIt(t *testing.T) {
 		if got := loadCardMust(t, "odd").mode(); got != "background" {
 			t.Errorf("mode %q: wrote %q", mode, got)
 		}
-		if m.flash != "Moved odd to BACKGROUND" {
+		if m.flash != "Moved odd to FACTORY" {
 			t.Errorf("mode %q: flash %q", mode, m.flash)
 		}
 	}

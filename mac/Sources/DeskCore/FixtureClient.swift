@@ -128,7 +128,7 @@ public actor FixtureClient: DeskClient {
             guard var t = state.track(id) else { throw ClientError.http(status: 404, message: "no track \(id)") }
             if mode == "focus", t.mode != "focus" {
                 let others = state.tracks.filter { $0.mode == "focus" && $0.id != id }.sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
-                if others.count >= 2 {
+                if others.count >= 1 {
                     guard let swap, var out = others.first(where: { $0.name == swap }) else {
                         throw ClientError.focusFull(message: "refused: focus is full", focus: others.map(\.name))
                     }

@@ -145,7 +145,7 @@ func TestFocusWarning(t *testing.T) {
 	for _, n := range []string{"a", "b", "c"} {
 		card(t, th, n, "focus", "", "w", "")
 	}
-	if out := plain(newPane(), 100, 14); !strings.Contains(out, "3, plan says 2") {
+	if out := plain(newPane(), 100, 14); !strings.Contains(out, "3, plan says 1") {
 		t.Errorf("no warning:\n%s", out)
 	}
 }
@@ -160,6 +160,7 @@ func TestKeysMoveRegroupAndEnter(t *testing.T) {
 		t.Fatalf("cursor %s", m.cur)
 	}
 	key(m, "f")
+	key(m, "1") // focus holds a: pick it to leave
 	b, _ := os.ReadFile(cardPath("b"))
 	setInPlace := strings.Contains(string(b), "mode: focus   # c") || dbExists() && loadCardMust(t, "b").mode() == "focus"
 	if !setInPlace || m.cur != "b" {
@@ -196,7 +197,7 @@ func TestKeysMoveRegroupAndEnter(t *testing.T) {
 	if len(opens) != 2 || opens[1].Track != "a" {
 		t.Errorf("open events %+v", opens)
 	}
-	if len(modes) != 2 || modes[0].Track != "b" || modes[0].Kind != "focus" || modes[1].Kind != "parked" {
+	if len(modes) != 3 || modes[1].Track != "b" || modes[1].Kind != "focus" || modes[2].Kind != "parked" { // modes[0] is a leaving focus
 		t.Errorf("mode events %+v", modes)
 	}
 }

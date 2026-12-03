@@ -32,7 +32,7 @@ public enum DeskAction: Equatable, Sendable {
     case stop(session: String)
     /// Ends the track's overnight loop after its current turn.
     case stopLoop(track: String)
-    /// `swap` names the focus track that moves to background when focus is full.
+    /// `swap` names the focus track that moves to factory when focus is full.
     case mode(track: String, mode: String, swap: String? = nil)
     case open(track: String)
     /// As `tracks close --yes NAME`; the server logs it in the handled log, where Reopen takes it back.

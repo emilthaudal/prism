@@ -50,7 +50,7 @@ func (r leftRow) view() string {
 	return ""
 }
 
-var modes = []struct{ mode, label string }{{"focus", "FOCUS"}, {"background", "BACKGROUND"}, {"waiting", "WAITING"}}
+var modes = []struct{ mode, label string }{{"focus", "FOCUS"}, {"background", "FACTORY"}, {"waiting", "WAITING"}}
 
 func landed(s Session) bool { return s.Changes != nil && s.Changes.Merged }
 

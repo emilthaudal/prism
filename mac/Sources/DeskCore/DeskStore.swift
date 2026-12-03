@@ -448,7 +448,7 @@ public final class DeskStore {
     public func giveBack(_ sessionID: String) async { await send(.giveback(session: sessionID)) }
     public func stop(_ sessionID: String) async { await send(.stop(session: sessionID)) }
     /// Sets a track's mode. A third focus track is refused by the server, and `focusSwap` then holds
-    /// the question of which focus track moves to background; `confirmFocusSwap` answers it.
+    /// the question of which focus track moves to factory; `confirmFocusSwap` answers it.
     public func setMode(_ trackID: String, _ mode: String, swap: String? = nil) async {
         do {
             _ = try await client.perform(.mode(track: trackID, mode: mode, swap: swap))
@@ -460,7 +460,7 @@ public final class DeskStore {
         }
     }
 
-    /// Moves `leaving` (a focus track's name) to background and the waiting track to focus.
+    /// Moves `leaving` (a focus track's name) to factory and the waiting track to focus.
     public func confirmFocusSwap(leaving name: String) async {
         guard let swap = focusSwap else { return }
         focusSwap = nil

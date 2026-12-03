@@ -158,8 +158,10 @@ func TestTheDesksStartRunsClaudeInTheBackground(t *testing.T) {
 func TestTheDesksStartTakesItsModeFromTheFlagAndDefaultsToBackground(t *testing.T) {
 	th, bin := startHome(t)
 	asDeskInClaude(t, bin)
-	if out, code := do("mode", "boss", "background"); code != 0 { // focus holds two: make room
-		t.Fatalf("making room: %d %q", code, out)
+	for _, n := range []string{"boss", "plain"} { // focus holds one: make room
+		if out, code := do("mode", n, "background"); code != 0 {
+			t.Fatalf("making room: %d %q", code, out)
+		}
 	}
 	for _, c := range []struct{ name, flag, want string }{
 		{"no-mode", "", "background"},
