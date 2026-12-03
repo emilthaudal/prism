@@ -178,6 +178,32 @@ func parseCardInput(s string) (*cardUpdate, error) {
 	return u, u.check()
 }
 
+// cardCheckEval runs a new check once as the card is written. A var so tests need no gh.
+var cardCheckEval evaluator = ghEval
+
+// vetNewCheck refuses a check: that errors when run, so a track is never left waiting on a check
+// that cannot wake it (EMI-543). A check the card already holds, or one outside the vocabulary, passes.
+func vetNewCheck(name string, u *cardUpdate) error {
+	text := u.meta["check"]
+	chk, ok := parseCheck(text)
+	if !ok {
+		return nil
+	}
+	if v, err := getView(name); err == nil && strings.TrimSpace(v.Track.Check) == text {
+		return nil
+	}
+	dir := u.meta["dir"]
+	if dir == "" {
+		if v, err := getView(name); err == nil {
+			dir = v.Track.Dir
+		}
+	}
+	if _, err := cardCheckEval(dir, chk); err != nil {
+		return fmt.Errorf("check: %q errors when run: %v. Set dir: to the repo, or write pr owner/repo#N, so it can wake the track", text, err)
+	}
+	return nil
+}
+
 func (u *cardUpdate) check() error {
 	if u.where != nil && (len(u.where) == 0 || len(u.where) > maxWhereLines) {
 		return fmt.Errorf("where: takes one line of where it stands and at most %d lines of detail, got %d lines", maxWhereLines-1, len(u.where))
@@ -343,6 +369,9 @@ func cardCmd(args []string, in io.Reader, out io.Writer) error {
 	}
 	u, err := parseCardInput(string(b))
 	if err != nil {
+		return err
+	}
+	if err := vetNewCheck(name, u); err != nil {
 		return err
 	}
 	if storeOn() {

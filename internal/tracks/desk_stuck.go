@@ -23,20 +23,35 @@ var waitWords = regexp.MustCompile(`(?i)\b(wait(s|ing)?|retry|retrying|check(ing
 // on, so neither says anything then.
 func idleSignal(v store.View, ms []store.Milestone) (reason, detail string) {
 	t := v.Track
-	if len(v.Asks) > 0 || strings.TrimSpace(t.Check) != "" {
+	if len(v.Asks) > 0 {
 		return "", ""
+	}
+	// A check that errors every run wakes nothing, so it reads as no check (EMI-543).
+	failing := false
+	if c := strings.TrimSpace(t.Check); c != "" {
+		if loadCheckErrors()[t.Name+": "+c].Count < checkErrorLimit {
+			return "", ""
+		}
+		failing = true
 	}
 	if len(ms) > 0 && !slices.ContainsFunc(ms, func(m store.Milestone) bool { return !m.Done() }) {
 		return "finished", "every milestone is met and its session is idle: finish it, or tell it what is left"
 	}
 	if w := oneLine(t.WaitingOn); w != "" {
-		return "stuck", fmt.Sprintf("waits on %q with no check and no live agent to wake it", w)
+		return "stuck", fmt.Sprintf("waits on %q with %s and no live agent to wake it", w, noWake(failing))
 	}
 	first, _, _ := strings.Cut(strings.TrimSpace(t.Where), "\n")
 	if waitWords.MatchString(first) {
-		return "stuck", fmt.Sprintf("says %q with no check and no live agent to wake it", oneLine(first))
+		return "stuck", fmt.Sprintf("says %q with %s and no live agent to wake it", oneLine(first), noWake(failing))
 	}
 	return "", ""
+}
+
+func noWake(failing bool) string {
+	if failing {
+		return "a check that keeps erroring"
+	}
+	return "no check"
 }
 
 // idleSignals is the stuck and finished lines for the desk's sessions that have sat done for
@@ -52,7 +67,7 @@ func idleSignals(list []store.Session, agents []store.Subagent, asking, reported
 		if l, ok := loops[s.Track]; ok && l.owns(s.ID) {
 			continue
 		}
-		if s.ID == self || s.Owner != "desk" || s.Host == "stopped" || s.Status != "done" || s.TrackID == 0 ||
+		if s.ID == self || s.Owner != "desk" || s.Status != "done" || s.TrackID == 0 ||
 			asking[s.ID] || reported[s.ID] || now.Sub(s.UpdatedAt) < stuckAfter ||
 			slices.ContainsFunc(agents, func(a store.Subagent) bool { return a.Session == s.ID && a.Status == "working" }) {
 			continue
