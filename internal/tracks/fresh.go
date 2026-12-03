@@ -87,12 +87,12 @@ func freshStart(s store.Session, id int64, text string) string {
 // replacement is the newest desk session that replaced s on its track, as after freshStart.
 func replacement(s store.Session) (string, bool) {
 	var desk []store.Session
-	if withBareStore(func(st *store.Store) (err error) { desk, err = st.DeskSessions(); return err }) != nil || !superseded(desk, s) {
+	if s.Owner != "desk" || withBareStore(func(st *store.Store) (err error) { desk, err = st.DeskSessions(); return err }) != nil || !superseded(desk, s) {
 		return "", false
 	}
 	next := s
 	for _, x := range desk {
-		if x.Track == s.Track && x.ParentID != "" && x.CreatedAt.After(next.CreatedAt) {
+		if x.Track == s.Track && x.ParentID != "" && x.Owner == "desk" && x.CreatedAt.After(next.CreatedAt) {
 			next = x
 		}
 	}
