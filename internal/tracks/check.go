@@ -72,10 +72,14 @@ func parseCheck(s string) (check, bool) {
 
 func (c check) ghArgs() []string {
 	if c.kind == "pr" {
-		if repo, n, ok := strings.Cut(c.arg, "#"); ok {
-			return []string{"pr", "view", n, "--repo", repo, "--json", "state,reviewDecision,statusCheckRollup"}
+		fields := "state,reviewDecision,statusCheckRollup"
+		if c.want == "unreviewed" {
+			fields += ",reviewRequests"
 		}
-		return []string{"pr", "view", c.arg, "--json", "state,reviewDecision,statusCheckRollup"}
+		if repo, n, ok := strings.Cut(c.arg, "#"); ok {
+			return []string{"pr", "view", n, "--repo", repo, "--json", fields}
+		}
+		return []string{"pr", "view", c.arg, "--json", fields}
 	}
 	// GraphQL variables carry the branch, so it never lands in a URL or a query string.
 	return []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", "ref=refs/heads/" + c.arg, "-f", "query=" + ciQuery}
@@ -165,6 +169,7 @@ func (c check) answer(b []byte) (string, error) {
 	var pr struct {
 		State, ReviewDecision string
 		StatusCheckRollup     []rollupItem
+		ReviewRequests        []struct{ Login string }
 	}
 	if err := json.Unmarshal(b, &pr); err != nil {
 		return "", err
@@ -172,6 +177,8 @@ func (c check) answer(b []byte) (string, error) {
 	switch c.want {
 	case "state":
 		return prState(pr.State, pr.ReviewDecision, pr.StatusCheckRollup), nil
+	case "unreviewed": // open, green, nobody asked to review it
+		return yesNo(pr.State == "OPEN" && pr.ReviewDecision != "APPROVED" && len(pr.ReviewRequests) == 0 && judgeGreen(pr.StatusCheckRollup) == yes), nil
 	case "approved":
 		return yesNo(pr.ReviewDecision == "APPROVED"), nil
 	case "merged":
