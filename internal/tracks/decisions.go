@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	decisionUsage = `usage: tracks decision add (TRACK | --desk) --question Q --option "label|description" (1-9 times) --recommend N [--evidence "text|source"]... [--link URL]... [--session ID] [--from desk|agent|check]
+	decisionUsage = `usage: tracks decision add (TRACK | --desk) --question Q --option "label|description" (1-9 times) --recommend N [--evidence "text|source"]... [--link URL]... [--session ID] [--from desk|agent|check] [--force]
        tracks decision close ID [--note TEXT]
        tracks decision settle ID confirmed|denied|expired`
 	decideUsage    = "usage: tracks decide ID (N | --text '…') [--by emil|desk]"
@@ -80,6 +80,7 @@ func decisionCmd(args []string, out io.Writer) error {
 		fl.Var(&evidence, "evidence", "")
 		fl.Var(&links, "link", "")
 		desk := fl.Bool("desk", false, "")
+		force := fl.Bool("force", false, "")
 		pos, err := parseMixed(fl, args[1:])
 		// --desk takes no TRACK: an install or a repo-wide question belongs to no one track.
 		if err != nil || len(pos) != 1 && !*desk || len(pos) != 0 && *desk || *desk && *from != "desk" {
@@ -89,7 +90,7 @@ func decisionCmd(args []string, out io.Writer) error {
 		if !*desk {
 			track = pos[0]
 		}
-		sp := store.QuestionSpec{Track: track, SessionID: *session, From: *from, Question: *question, Recommended: *recommend, Links: links}
+		sp := store.QuestionSpec{Track: track, SessionID: *session, From: *from, Question: *question, Recommended: *recommend, Links: links, Force: *force}
 		for _, o := range opts {
 			label, desc := splitBar(o)
 			sp.Options = append(sp.Options, store.QOption{Label: label, Description: desc})
