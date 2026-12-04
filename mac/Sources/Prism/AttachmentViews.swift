@@ -55,7 +55,8 @@ struct AttachmentThumbnail: View {
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: Space.s, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Space.s, style: .continuous).strokeBorder(Theme.hairline))
+                    // A picture with its own transparent edge (an icon) would show the hairline as a second frame.
+                    .overlay { if !image.representations.contains(where: \.hasAlpha) { RoundedRectangle(cornerRadius: Space.s, style: .continuous).strokeBorder(Theme.hairline) } }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onOpen)
                     .help("Quick Look \(attachment.label)")

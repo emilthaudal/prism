@@ -44,7 +44,7 @@ struct QuestionTextView: View {
                         withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { whole.toggle() }
                     }
                     .buttonStyle(.plain)
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                 }
             }

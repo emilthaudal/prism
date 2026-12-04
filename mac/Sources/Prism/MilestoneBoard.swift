@@ -58,14 +58,14 @@ struct MilestoneCard: View {
         return VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 LaneChip(color: lane)
-                Text(brief.track.name).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(brief.track.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
                 if !steps.isEmpty {
                     Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
             }
             if let goal = brief.goal {
-                Text(goal).font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                Text(goal).font(.body).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if steps.isEmpty {
                 // No milestones written: today's plan is the nearest thing to "how far".
@@ -79,7 +79,7 @@ struct MilestoneCard: View {
                 MilestoneRail(steps: steps, lane: lane, marks: marks).padding(.vertical, Space.xxs)
                 if let next = brief.track.nextMilestone {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text("Next").font(.callout).foregroundStyle(.secondary)
+                        Text("Next").font(.body).foregroundStyle(.secondary)
                         nextTitle(next.title)
                         Spacer(minLength: 0)
                     }
@@ -111,14 +111,14 @@ struct MilestoneCard: View {
 
     /// The next milestone's name, the same text closed ("Next Merged") and in the checklist: it moves, it is not redrawn.
     private func nextTitle(_ title: String) -> some View {
-        Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+        Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
             .matchedGeometryEffect(id: "next", in: marks, properties: .position, anchor: .leading)
     }
 
     private func labelled(_ label: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text(label).font(.callout).foregroundStyle(.secondary)
-            Text(text).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.tail)
+            Text(label).font(.body).foregroundStyle(.secondary)
+            Text(text).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
         }
     }
@@ -130,7 +130,7 @@ struct MilestoneCard: View {
             if next {
                 nextTitle(step.title)
             } else {
-                Text(step.title).font(.callout).foregroundStyle(step.done ? .secondary : .primary).lineLimit(1).truncationMode(.tail)
+                Text(step.title).font(.body).foregroundStyle(step.done ? .secondary : .primary).lineLimit(1).truncationMode(.tail)
             }
             if next { Text("next").font(.prismMeta).foregroundStyle(.secondary) }
             Spacer(minLength: 0)

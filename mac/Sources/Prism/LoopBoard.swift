@@ -41,7 +41,7 @@ struct LoopCard: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 LaneChip(color: Theme.lane(Lane.of(brief.session.track ?? brief.session.id)))
-                Text(brief.name).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(brief.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
                 Text(brief.loop.iteration).font(.prismMeta).foregroundStyle(.secondary).fixedSize()
             }
@@ -76,8 +76,8 @@ struct LoopCard: View {
     private func line(_ label: String, _ text: String?) -> some View {
         if let text {
             GridRow(alignment: .firstTextBaseline) {
-                Text(label).font(.callout).foregroundStyle(.secondary)
-                Text(text).font(.callout).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                Text(label).font(.body).foregroundStyle(.secondary)
+                Text(text).font(.body).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

@@ -62,7 +62,7 @@ struct ComposerView: View {
         .animation(Motion.moves(Motion.pour, reduce: reduce), value: key)
         .padding(.horizontal, Space.m)
         .padding(.bottom, Space.l)
-        // The messages' text sits Space.xxl in, so the composer's, Space.l inside its box at Space.m, starts where theirs does.
+        // The messages' text sits Space.m + Space.l in, so the composer's, Space.l inside its box at Space.m, starts where theirs does.
         .frame(maxWidth: Theme.chatMaxWidth)
         .frame(maxWidth: .infinity)
         .onChange(of: model.focus) { _, request in
@@ -147,7 +147,7 @@ struct MessageComposer: View {
                     model.questionDismissed = false
                 }
                 .buttonStyle(.link)
-                .font(.callout)
+                .font(.body)
             }
             if !model.attachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -195,6 +195,8 @@ struct DecisionDialog: View {
     /// The question the keys and the answer field act on.
     var keyed: String
     var focus: FocusState<ComposerField?>.Binding
+    /// More of the list below the fold: its bottom edge fades rather than cut a row in half.
+    @State private var moreBelow = false
 
     var body: some View {
         let s = store.snapshot
@@ -203,7 +205,7 @@ struct DecisionDialog: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 Image(systemName: "square.stack.3d.up").foregroundStyle(.tint)
-                Text(track ?? "Decisions").font(.callout.weight(.semibold)).lineLimit(1)
+                Text(track ?? "Decisions").font(.body.weight(.semibold)).lineLimit(1)
                 Text("\(questions.count) decisions, answered together").font(.prismMeta).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
@@ -220,8 +222,16 @@ struct DecisionDialog: View {
                     ScrollViewReader { proxy in
                         ScrollView { list }
                             .scrollBounceBehavior(.basedOnSize)
+                            .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 1 } action: { _, more in moreBelow = more }
+                            .mask {
+                                VStack(spacing: Space.none) {
+                                    Color.black
+                                    LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                                        .frame(height: Theme.capsuleHeight)
+                                }
+                            }
                             .onAppear { proxy.scrollTo(keyed, anchor: .top) }
-                            .onChange(of: keyed) { _, id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                            .onChange(of: keyed) { _, id in withAnimation(Motion.arrive) { proxy.scrollTo(id, anchor: .top) } }
                     }
                 }
                 .frame(maxHeight: Theme.dialogMaxHeight)
@@ -363,13 +373,13 @@ struct QuestionComposer: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .font(.callout)
+            .font(.body)
             if question.canShowOptions {
                 let asked = store.optionsRequested.contains(question.id)
                 Button(asked ? "Asked for pictures\u{2026}" : "Show me the options") { Task { await store.showOptions(question.id) } }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .font(.callout)
+                    .font(.body)
                     .disabled(asked)
                     .help(asked ? "Waiting for the agent to ask again with a picture per option, if its options are visual" : "Asks the agent to render each visual option to an image and ask again")
             }
@@ -439,7 +449,14 @@ struct StagedRow: View {
     var body: some View {
         HStack(spacing: Space.s) {
             Image(systemName: "tray.and.arrow.up").foregroundStyle(.tint)
-            Text("Staged: \(label)").fontWeight(.medium).lineLimit(2)
+            // On one line where it fits; in a narrow card the label gets a line of its own instead of breaking mid-name.
+            ViewThatFits(in: .horizontal) {
+                Text("Staged: \(label)").fontWeight(.semibold).lineLimit(1)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text("Staged").font(.subheadline).foregroundStyle(.secondary)
+                    Text(label).fontWeight(.semibold).lineLimit(2)
+                }
+            }
             Spacer(minLength: Space.s)
             Button("Change", action: change).controlSize(.small)
         }
@@ -467,7 +484,7 @@ struct AnswerRow: View {
             Button { model.dismissQuestion() } label: {
                 HStack(spacing: Space.xs) {
                     Text("Answering \(question.id)").font(.prismMeta.weight(.semibold))
-                    Image(systemName: "xmark").font(.prismMeta.weight(.bold))
+                    Image(systemName: "xmark").font(.prismMeta.weight(.semibold))
                 }
                 .foregroundStyle(Theme.question)
                 .padding(.horizontal, Space.s)
@@ -496,7 +513,7 @@ struct AnswerRow: View {
                         Text(staging && !empty ? "Stage" : sendLabel(stagedChoice: stagedChoice)).lineLimit(1).truncationMode(.tail)
                         Text("\u{21A9}").fixedSize()
                     }
-                    .font(.callout.weight(.semibold))
+                    .font(.body.weight(.semibold))
                 }
                 .buttonStyle(InkButtonStyle())
                 .disabled(!canSend)
@@ -541,7 +558,7 @@ struct CountdownPill: View {
             CountdownLine(deadline: pending.deadline, now: store.now) { "Sending \u{201C}\(pending.label)\u{201D} in \($0) s" }
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if pending.againstRecommendation { Pill(text: "Not your recommendation", color: .orange).fixedSize() }
+            if pending.againstRecommendation { Pill(text: "Not your recommendation", color: Theme.warn).fixedSize() }
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.s)
@@ -558,9 +575,14 @@ struct StagedBar: View {
         if count > 0 {
             HStack(spacing: Space.s) {
                 Image(systemName: "tray.and.arrow.up").foregroundStyle(.secondary)
-                Text("\(count) staged, \(store.snapshot.openQuestions.filter { $0.dialog == dialog }.count - count) not answered yet")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                // The board's column is narrow: the short form rather than a wrap beside the button.
+                ViewThatFits(in: .horizontal) {
+                    Text("\(count) staged, \(store.snapshot.openQuestions.filter { $0.dialog == dialog }.count - count) not answered yet")
+                    Text("\(count) staged")
+                }
+                .lineLimit(1)
+                .font(.body)
+                .foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 Button { store.sendStaged(dialog: dialog) } label: {
                     HStack(spacing: Space.s) { Text("Send \(count) answer\(count == 1 ? "" : "s")"); KeyHint(text: "\u{2318}\u{21A9}") }
@@ -581,7 +603,7 @@ struct RecommendationRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Image(systemName: "largecircle.fill.circle").foregroundStyle(.tint)
-                Text(Theme.markdown("Recommended: \(text)")).fontWeight(.medium).multilineTextAlignment(.leading)
+                Text(Theme.markdown("Recommended: \(text)")).fontWeight(.semibold).multilineTextAlignment(.leading)
                 Spacer(minLength: Space.s)
                 KeyHint(text: "\u{21A9}")
             }
@@ -618,7 +640,7 @@ struct VisualOptionCard: View {
                     // Two lines of room for every card, so a one-line name doesn't make its card shorter than its neighbours.
                     ZStack(alignment: .leading) {
                         Text(" ").lineLimit(2, reservesSpace: true).hidden()
-                        Text(option.label).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(option.label).lineLimit(3).multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
                     KeyHint(text: "\(index + 1)")
@@ -677,7 +699,7 @@ struct OptionRow: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(option.label)
                     if let d = option.description, !d.isEmpty {
-                        Text(Theme.markdown(d)).font(.callout).foregroundStyle(.secondary)
+                        Text(Theme.markdown(d)).font(.body).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: Space.s)
@@ -816,7 +838,7 @@ struct CountdownRow: View {
             CountdownLine(deadline: pending.deadline, now: store.now) { left in
                 named ? "Sending \u{201C}\(pending.label)\u{201D} in \(left) s" : "Sending in \(left) s"
             }
-            if pending.againstRecommendation { Pill(text: "Not your recommendation", color: .orange) }
+            if pending.againstRecommendation { Pill(text: "Not your recommendation", color: Theme.warn) }
             Spacer(minLength: Space.s)
             Button { store.undo(pending.question) } label: {
                 HStack(spacing: Space.s) { Text("Undo"); KeyHint(text: "z") }
@@ -837,7 +859,7 @@ struct BatchCountdownRow: View {
             CountdownLine(deadline: batch.deadline, now: store.now) { left in
                 "Sending \(batch.count) answer\(batch.count == 1 ? "" : "s") in \(left) s"
             }
-            if batch.againstCount > 0 { Pill(text: "\(batch.againstCount) not your recommendation", color: .orange) }
+            if batch.againstCount > 0 { Pill(text: "\(batch.againstCount) not your recommendation", color: Theme.warn) }
             Spacer(minLength: Space.s)
             Button { store.undo(batch.items.first?.question) } label: {
                 HStack(spacing: Space.s) { Text("Undo"); KeyHint(text: "z") }

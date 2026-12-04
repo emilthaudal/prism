@@ -169,12 +169,12 @@ struct ConnectionBanner: View {
 
     var body: some View {
         Label("\(text) Retrying\u{2026}", systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
+            .font(.body)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l)
             .padding(.vertical, Space.s)
-            .background(Color.orange.opacity(0.10))
+            .background(Theme.warn.opacity(0.10))
     }
 }
 
@@ -186,11 +186,11 @@ struct NoticeView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : (notice.symbol ?? "terminal"))
-                .foregroundStyle(notice.isError ? Color.orange : Color.secondary)
+                .foregroundStyle(notice.isError ? Theme.warn : Color.secondary)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(notice.text)
                 if let command = notice.command {
-                    Text(command).font(.callout.monospaced()).textSelection(.enabled)
+                    Text(command).font(.body.monospaced()).textSelection(.enabled)
                 }
             }
             Spacer(minLength: Space.s)
@@ -206,7 +206,7 @@ struct NoticeView: View {
                 .controlSize(.small)
                 .help("Dismiss")
         }
-        .font(.callout)
+        .font(.body)
         .padding(Space.m)
         .frame(maxWidth: Theme.chatMaxWidth)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -231,9 +231,9 @@ struct TrackSummaryView: View {
                     if let t = track.today, !t.isEmpty { row("Today", t) }
                     if let tier = track.tier { row("Tier", tier) }
                 }
-                .font(.callout)
+                .font(.body)
                 Text("No session yet. Ask Prism to start one.")
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.tertiary)
             }
             .padding(Space.xxl)

@@ -64,6 +64,17 @@ struct ChatView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollsBelowTitle()
+        .overlay {
+            if s.conversation.isEmpty {
+                VStack(spacing: Space.xs) {
+                    Text("Nothing here yet").font(.prismTitle)
+                    Text("Tell Prism what to work on, and it starts a track.").foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding(Space.xl)
+                .transition(Motion.fadeTransition)
+            }
+        }
         .overlay { AskedRail(entries: s.conversation, model: model) }
         .overlay(alignment: .bottomTrailing) {
             ToBottomButton(model: model).padding(.trailing, Space.xxl + Space.s).padding(.bottom, Space.m)
@@ -111,7 +122,7 @@ struct AgentMessage: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             if showsName {
                 HStack(spacing: Space.s) {
-                    Text(who).font(.callout.weight(.semibold))
+                    Text(who).font(.body.weight(.semibold))
                     if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
                 }
             }
@@ -187,7 +198,7 @@ struct ReaskedMessage: View {
                 .fixedSize(horizontal: false, vertical: true)
         } label: {
             HStack(spacing: Space.s) {
-                Text("Prism re-asked these as decisions").font(.callout).foregroundStyle(.secondary)
+                Text("Prism re-asked these as decisions").font(.body).foregroundStyle(.secondary)
                 if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
             }
         }
@@ -210,7 +221,7 @@ struct DecisionChip: View {
                     .font(.prismID)
                     .foregroundStyle(question.isOpen ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.secondary))
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(Theme.questionMarkdown(Theme.questionText(question.question).headline)).font(.callout.weight(.medium)).lineLimit(2)
+                    Text(Theme.questionMarkdown(Theme.questionText(question.question).headline)).font(.body.weight(.semibold)).lineLimit(2)
                     Text(question.chipSummary).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.s)
@@ -266,8 +277,8 @@ struct ReportCard: View {
         if isEmpty {
             HStack(spacing: Space.s) {
                 Dot(color: .secondary)
-                Text(name).font(.callout.weight(.semibold))
-                Text("stopped without a report").font(.callout).foregroundStyle(.secondary)
+                Text(name).font(.body.weight(.semibold))
+                Text("stopped without a report").font(.body).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
             }
@@ -282,8 +293,8 @@ struct ReportCard: View {
             HStack(spacing: Space.s) {
                 // The sidebar's marks: a dot for finished, the diamond for a session that is stuck on Emil.
                 if ["blocked", "error"].contains(entry.outcome) { StatusDiamond(color: color) } else { Dot(color: color) }
-                Text(name).font(.callout.weight(.semibold))
-                Text(outcome).font(.callout).foregroundStyle(.secondary)
+                Text(name).font(.body.weight(.semibold))
+                Text(outcome).font(.body).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
             }
@@ -299,7 +310,7 @@ struct ReportCard: View {
             if isLong {
                 Button(expanded ? "Show less" : "Show more") { withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { expanded.toggle() } }
                     .buttonStyle(.plain)
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.tint)
             }
             if let changes = session?.changes {
@@ -386,7 +397,7 @@ struct TranscriptView: View {
                     }
                     if let activity = session.activity, !activity.isEmpty, session.state == .working || session.state == .blocked {
                         Label(activity, systemImage: session.state == .working ? "ellipsis" : "hand.raised")
-                            .font(.callout)
+                            .font(.body)
                             .foregroundStyle(.secondary)
                             .conversationText()
                             .padding(.top, Space.m)
@@ -443,13 +454,13 @@ struct OwnerBar: View {
                         .buttonStyle(.bordered)
                     } else {
                         Button { Task { await store.takeOver(session.id) } } label: {
-                            HStack(spacing: Space.xs) { Text("Take Over"); Text("t").font(.callout.monospaced()).opacity(0.6) }
-                                .font(.callout.weight(.semibold))
+                            HStack(spacing: Space.xs) { Text("Take Over"); Text("t").font(.body.monospaced()).opacity(0.6) }
+                                .font(.body.weight(.semibold))
                         }
                         .buttonStyle(InkButtonStyle())
                     }
                 }
-                .font(.callout)
+                .font(.body)
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.m)
                 .glassEffect(.regular, in: shape)

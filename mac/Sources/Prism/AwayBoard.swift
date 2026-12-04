@@ -54,7 +54,7 @@ struct AwaySection: View {
                         withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { all.toggle() }
                     }
                     .buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, Space.m)
                     .padding(.top, Space.xs)
@@ -67,7 +67,7 @@ struct AwaySection: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(digest.rows, id: \.title) { row in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                    Text(row.title).font(.callout)
+                    Text(row.title).font(.body)
                     Spacer(minLength: Space.s)
                     if let trailing = row.trailing { Text(trailing).font(.prismMeta).foregroundStyle(.secondary) }
                 }
@@ -102,7 +102,7 @@ struct AwayTimelineRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(Away.clock(entry.at)).font(.prismMeta).foregroundStyle(.secondary).frame(width: Space.xxl + Space.l, alignment: .leading)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(entry.title).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail)
+                Text(entry.title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                 if let detail = entry.detail {
                     Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
                 }

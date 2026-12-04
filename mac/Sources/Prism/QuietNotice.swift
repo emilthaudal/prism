@@ -24,7 +24,7 @@ struct NoticeToast: View {
                 NoticeDot(notice: notice)
                 Text(notice.text).lineLimit(1)
             }
-            .font(.callout)
+            .font(.body)
             .foregroundStyle(.secondary)
             .padding(.horizontal, Space.l)
             .padding(.vertical, Space.s)
@@ -46,7 +46,7 @@ struct AskedLine: View {
             Dot(color: Theme.question, hollow: true)
             Text("Asked \(track) about this. Its reply comes into the conversation.")
         }
-        .font(.callout)
+        .font(.body)
         .foregroundStyle(.secondary)
         .transition(Motion.fadeTransition)
     }

@@ -12,6 +12,8 @@ struct AskedRail: View {
     var model: WindowModel
 
     var body: some View {
+        // Nowhere to jump while every asked message is on screen, and a lone mark then reads as a stray dash.
+        let offscreen = entries.contains { $0.role == "emil" && !model.askedVisible.contains($0.id) }
         GeometryReader { geo in
             // Clear of the title above and the last line's rise below.
             let top = Space.xxl * 2
@@ -29,6 +31,9 @@ struct AskedRail: View {
         }
         // In the column's margin, beside the bubbles' edge.
         .padding(.trailing, Space.xxs)
+        .opacity(offscreen ? 1 : 0)
+        .allowsHitTesting(offscreen)
+        .animation(Motion.fade, value: offscreen)
     }
 
     private static let markHeight = Theme.iconTarget + Space.xs
@@ -55,7 +60,7 @@ private struct RailMark: View {
                 if on {
                     HStack(spacing: Space.s) {
                         if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
-                        Text(Theme.markdown(entry.text)).font(.callout).lineLimit(1)
+                        Text(Theme.markdown(entry.text)).font(.body).lineLimit(1)
                     }
                     .padding(.horizontal, Space.m)
                     .frame(height: Theme.iconTarget + Space.xs)
@@ -91,7 +96,7 @@ struct ToBottomButton: View {
             if model.scrolledUp {
                 Button { model.scroll("latest") } label: {
                     Image(systemName: "arrow.down")
-                        .font(.callout.weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .frame(width: Space.xxl, height: Space.xxl)
                         .contentShape(Circle())
                 }
@@ -194,12 +199,12 @@ struct DirectAnswerRow: View {
                 HStack(spacing: Space.s) {
                     // Ink where a track's row has its lane colour: this came from Emil and went to no track.
                     LaneChip(color: Theme.ink)
-                    Text(Theme.markdown(row.question?.text ?? "Prism")).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(Theme.markdown(row.question?.text ?? "Prism")).font(.body.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: Space.s)
                     if let at = row.answer.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary).fixedSize() }
                 }
                 Text(Theme.markdown(row.gist))
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)

@@ -12,8 +12,8 @@ enum Space {
     static let s: CGFloat = 8
     static let m: CGFloat = 12
     static let l: CGFloat = 16
-    static let xl: CGFloat = 20
-    static let xxl: CGFloat = 28
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
 }
 
 /// How things move: four tokens, none of them bounces. Under Reduce Motion a layout move jumps and a transition is a fade.
@@ -69,7 +69,7 @@ enum Theme {
     /// Emil's own messages: ink, the colour the icon's beam is before it splits.
     static let ink = dynamic(light: 0x141418, dark: 0xF1F1F4)
     static let onInk = dynamic(light: 0xFFFFFF, dark: 0x18181C)
-    static let queued = Color.orange
+    static let queued = warn
     /// A usage limit from 75 %: amber, short of the magenta that asks for Emil.
     static let warn = dynamic(light: 0xB26A00, dark: 0xF5A524)
     static let added = Color(nsColor: .systemGreen)
@@ -94,6 +94,8 @@ enum Theme {
     /// A question's body shown whole scrolls past this.
     static let questionBodyMaxHeight: CGFloat = 240
     static let chipHeight: CGFloat = 16
+    /// A glass capsule's height: a board option, its countdown pill, Undo.
+    static let capsuleHeight: CGFloat = 28
     /// The hit area of an icon-only button.
     static let iconTarget: CGFloat = 20
 
@@ -230,7 +232,8 @@ enum Rhythm {
     }
 }
 
-/// The type ramp: five steps. Title and Question are the only rounded ones. 10 pt (`.caption2`) is left to KeyHint and Pill.
+/// The type ramp: three sizes (15, 13 and 11 pt) and two weights (regular, semibold). Title and Question are the only
+/// rounded ones. Anything new picks one of these: `.body` for text, `.subheadline` for what sits beside it.
 extension Font {
     /// 15 pt: Board, a track's title.
     static let prismTitle = Font.system(.title3, design: .rounded, weight: .semibold)
@@ -242,7 +245,7 @@ extension Font {
     static let prismID = Font.subheadline.monospaced().weight(.semibold)
     static let prismMono = Font.subheadline.monospaced()
     /// A code span inside a decision's title.
-    static let prismCode = Font.callout.monospaced()
+    static let prismCode = Font.body.monospaced()
 }
 
 extension View {
@@ -256,7 +259,7 @@ extension View {
         })
     }
 
-    /// Plain text in the conversation column: shapes sit Space.m in, text Space.xxl, so text is Space.l inside the shapes' edge.
+    /// Plain text in the conversation column: shapes sit Space.m in, text Space.m + Space.l, so text is Space.l inside the shapes' edge.
     func conversationText() -> some View { padding(.horizontal, Space.l) }
 
     /// Board text, headings and row marks: Space.m inside the cards' edge.
@@ -462,7 +465,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
             .padding(.horizontal, Space.s)
             .frame(height: Theme.chipHeight)
@@ -615,7 +618,7 @@ struct KeyHint: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.monospaced())
+            .font(.subheadline.monospaced())
             .foregroundStyle(live ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, Space.xs)
             .padding(.vertical, Space.xxs)

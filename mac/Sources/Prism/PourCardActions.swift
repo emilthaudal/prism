@@ -36,17 +36,17 @@ struct PourCardActions: View {
                 if let pending {
                     HStack(spacing: Space.s) {
                         CountdownLine(deadline: pending.deadline, now: store.now) { "Sending in \($0) s" }
-                            .font(.callout)
+                            .font(.body)
                             .padding(.horizontal, Self.capsuleInset)
-                            .frame(height: Space.xxl)
+                            .frame(height: Theme.capsuleHeight)
                             .glassEffect(.regular, in: Capsule())
                             .glassEffectID("option\(picked ?? 0)", in: ns)
                         Spacer(minLength: Space.s)
                         Button { store.undo(question.id) } label: {
                             HStack(spacing: Space.s) { Text("Undo"); KeyHint(text: "z") }
-                                .font(.callout)
+                                .font(.body)
                                 .padding(.horizontal, Self.capsuleInset)
-                                .frame(height: Space.xxl)
+                                .frame(height: Theme.capsuleHeight)
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -74,11 +74,15 @@ struct PourCardActions: View {
     /// Ink-tinted glass read as grey with pale text in light, so the recommended one is marked by its star and weight
     /// and the glass stays clear.
     private func label(_ i: Int, _ option: Option) -> some View {
-        let recommended = i == question.recommendedIndex
-        return Text(recommended ? "\u{2605} \(option.label)" : option.label)
-            .font(.callout.weight(recommended ? .semibold : .regular))
+        Self.capsuleLabel(option, recommended: i == question.recommendedIndex)
+    }
+
+    /// An option's text in its capsule, as the board draws every option it offers.
+    static func capsuleLabel(_ option: Option, recommended: Bool) -> some View {
+        Text(recommended ? "\u{2605} \(option.label)" : option.label)
+            .font(.body.weight(recommended ? .semibold : .regular))
             .lineLimit(1)
             .padding(.horizontal, Self.capsuleInset)
-            .frame(height: Space.xxl)
+            .frame(height: Theme.capsuleHeight)
     }
 }

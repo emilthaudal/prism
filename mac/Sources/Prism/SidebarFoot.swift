@@ -58,7 +58,7 @@ struct UsageMeter: View {
         let pct = limit.shownPercentage(now: now)
         let reset = limit.resetsAt.flatMap { $0 > now ? Self.when($0, now: now) : nil }
         HStack(spacing: Space.s) {
-            Text(label).foregroundStyle(.primary.opacity(0.75)).fontWeight(.medium)
+            Text(label).foregroundStyle(.primary.opacity(0.75)).fontWeight(.semibold)
                 .frame(width: Theme.usageLabelWidth, alignment: .leading)
             if level == .reached {
                 Text(reset.map { "Limit reached, back \($0)" } ?? "Limit reached").fontWeight(.semibold).foregroundStyle(color(level))

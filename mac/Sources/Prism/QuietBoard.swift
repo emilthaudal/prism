@@ -7,7 +7,12 @@ struct QuietBoard: View {
 
     var body: some View {
         if let line = plan.digestLine {
-            Text(line).font(.callout).foregroundStyle(.secondary).boardText()
+            // One line with dots; wrapped, commas, so no line ends on a dot.
+            ViewThatFits(in: .horizontal) {
+                Text(line).lineLimit(1)
+                Text("Today: " + plan.digest.joined(separator: ", "))
+            }
+            .font(.body).foregroundStyle(.secondary).boardText()
         }
     }
 }

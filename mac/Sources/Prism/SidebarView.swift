@@ -19,20 +19,28 @@ struct SidebarView: View {
                 .modifier(ScriptedShade(id: "row:desk", model: model, item: .desk))
                 .tag(SidebarItem.desk)
             ForEach(sidebar.deskSessions) { item in sessionRows(item, now: now) }
+            if sidebar.sections.isEmpty && sidebar.deskSessions.isEmpty {
+                Text("No tracks yet. Ask Prism to start one.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, Space.s)
+                    .selectionDisabled()
+            }
             ForEach(sidebar.sections) { section in
                 if section.mode == "parked" {
                     Section(isExpanded: $parkedOpen) {
                         rows(section, s, now: now)
                     } header: {
                         HStack {
-                            Text(section.title)
+                            Text(section.title).padding(.leading, Space.xxs)
                             Spacer()
                             Text("\(section.tracks.count)").foregroundStyle(.tertiary)
                         }
                         .padding(.trailing, Space.m)
                     }
                 } else {
-                    Section(section.title) { rows(section, s, now: now) }
+                    // The list puts its headers Space.xxs left of the rows' marks; this lines them up.
+                    Section { rows(section, s, now: now) } header: { Text(section.title).padding(.leading, Space.xxs) }
                 }
             }
         }
@@ -110,7 +118,7 @@ struct DeskRow: View {
             Image(systemName: "bubble.left")
                 .foregroundStyle(.tint)
                 .frame(width: Space.l)
-            Text("Prism").fontWeight(.medium)
+            Text("Prism").fontWeight(.semibold)
             Spacer(minLength: Space.xs)
             if let queued = desk.queuedEvents, queued > 0 {
                 Text("\(queued) queued").font(.prismMeta).foregroundStyle(.secondary)
@@ -233,7 +241,7 @@ struct SubagentRow: View {
             }
             .frame(width: Space.l)
             Text(agent.name)
-                .font(.callout)
+                .font(.body)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: Space.xs)
@@ -404,10 +412,10 @@ struct WaitingHeader: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Text("Waiting on you").font(.callout.weight(.medium))
+            Text("Waiting on you").font(.body.weight(.semibold))
             Spacer(minLength: Space.s)
             Text("\(count)")
-                .font(.callout.monospacedDigit().weight(.semibold))
+                .font(.body.monospacedDigit().weight(.semibold))
                 .foregroundStyle(count > 0 ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.tertiary))
         }
         .padding(.horizontal, Space.l)
