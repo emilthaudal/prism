@@ -684,6 +684,11 @@ func serveOnce(args []string, out, errw io.Writer, restart *bool) error {
 		wg.Add(1)
 		go func() { defer wg.Done(); newDeliverer(errw).run(ctx) }()
 	}
+	if mock == "" && os.Getenv("TRACKS_GH_EVENTS") != "0" {
+		// Events only wake a track's check sooner; a dead listener never touches serve (EMI-472).
+		w := newGhWatcher(ghEvents{}, func(name string) { wakeTrack(name, errw) }, func(f string, a ...any) { fmt.Fprintf(errw, "prism server: "+f+"\n", a...) })
+		go w.run(ctx, loadCards)
+	}
 	if desk != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); desk.run(ctx) }()

@@ -424,6 +424,13 @@ var wakeCheck = func(name, id, note string, errw io.Writer) string {
 // transaction, then each is recorded in one. A check ask cannot be lost to an agent's rewrite
 // here, so nothing is re-added. Every view is rendered at the end.
 func runChecksStore(dry bool, eval evaluator, out, errw io.Writer) error {
+	return runChecksStoreFor("", dry, eval, out, errw)
+}
+
+// runChecksStoreFor is runChecksStore for the one track called only ("" means all of them), as
+// a gh event wakes it (EMI-472): the milestone, issue and finished-track passes are left to
+// the poll.
+func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Writer) error {
 	if !dry {
 		unlock, err := lockChecks()
 		if err != nil {
@@ -467,7 +474,7 @@ func runChecksStore(dry bool, eval evaluator, out, errw io.Writer) error {
 	for _, v := range vs {
 		c := cardOf(v)
 		text := c.Meta["check"]
-		if text == "" || c.mode() == "parked" {
+		if text == "" || c.mode() == "parked" || only != "" && c.Name != only {
 			continue
 		}
 		chk, ok := parseCheck(text)
@@ -512,6 +519,9 @@ func runChecksStore(dry bool, eval evaluator, out, errw io.Writer) error {
 		default:
 			fmt.Fprintf(out, "%s: %q is %s, unchanged\n", c.Name, text, got)
 		}
+	}
+	if only != "" {
+		return nil
 	}
 	refreshMilestones(st, dry, eval, out, errw)
 	syncIssues(cardsOf(vs), dry, issueSyncDeps, out, errw)
