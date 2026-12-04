@@ -363,7 +363,17 @@ func checkCmd(args []string, out, errw io.Writer) error {
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
-	return runChecks(*dry, ghEval, out, errw)
+	if err := runChecks(*dry, ghEval, out, errw); err != nil {
+		return err
+	}
+	if !*dry && os.Getenv("TRACKS_INTAKE") == "1" {
+		// Intake writes to Jira unattended, so it runs only once TRACKS_INTAKE=1 turns it on. It is
+		// best effort: a failing Jira call logs and never fails the check.
+		if err := intakeCmd(nil, out); err != nil {
+			fmt.Fprintln(errw, "intake:", oneLine(err.Error()))
+		}
+	}
+	return nil
 }
 
 func askKey(text string, ans bool) string {
