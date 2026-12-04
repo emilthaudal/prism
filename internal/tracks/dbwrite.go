@@ -514,11 +514,22 @@ func runChecksStore(dry bool, eval evaluator, out, errw io.Writer) error {
 		}
 	}
 	refreshMilestones(st, dry, eval, out, errw)
+	syncIssues(cardsOf(vs), dry, issueSyncDeps, out, errw)
 	askFinishedTracks(st, dry, out, errw)
 	if dry {
 		return nil
 	}
 	return renderAll(st)
+}
+
+var issueSyncDeps = liveIssueDeps()
+
+func cardsOf(vs []store.View) []*Card {
+	var out []*Card
+	for _, v := range vs {
+		out = append(out, cardOf(v))
+	}
+	return out
 }
 
 // renderCmd is tracks render: it writes every card view from tracks.db again, after a render
