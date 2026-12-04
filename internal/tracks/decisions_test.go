@@ -650,14 +650,16 @@ func TestPaneKeysStillWorkWithoutTheBandFocus(t *testing.T) {
 
 func TestDecisionAddRefusesARepeatedQuestionAndPrintsItsIDUnlessForced(t *testing.T) {
 	decisionHome(t, "alpha")
-	base := "decision add alpha --option merge|now --recommend 1 --question "
-	if out, code := do(strings.Fields(base + "Merge_#348?")...); code != 0 || out != "D1\n" {
+	add := func(q string, more ...string) (string, int) {
+		return do(append([]string{"decision", "add", "alpha", "--option", "merge|now", "--recommend", "1", "--question", q}, more...)...)
+	}
+	if out, code := add("Merge #348?"); code != 0 || out != "D1\n" {
 		t.Fatalf("first: %d %q", code, out)
 	}
-	if out, code := do(strings.Fields(base + "Ready_to_merge_#348?")...); code == 0 || !strings.Contains(out, "D1") {
+	if out, code := add("Ready to merge #348?"); code == 0 || !strings.Contains(out, "D1") {
 		t.Errorf("repeat: %d %q", code, out)
 	}
-	if out, code := do(strings.Fields(base + "Ready_to_merge_#348? --force")...); code != 0 || out != "D2\n" {
+	if out, code := add("Ready to merge #348?", "--force"); code != 0 || out != "D2\n" {
 		t.Errorf("--force: %d %q", code, out)
 	}
 }
