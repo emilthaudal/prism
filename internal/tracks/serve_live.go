@@ -150,6 +150,9 @@ type apiQuestion struct {
 	// Delivery is "queued" while Emil's answer to a track agent's question waits to be typed into
 	// the agent, "delivered" once it was, null for everything else.
 	Delivery *string `json:"delivery"`
+	// Held is true while a factory track's decision waits for the next digest (EMI-550): it stays
+	// in the queue, but raises no notification or sound.
+	Held bool `json:"held,omitempty"`
 }
 
 type apiEntry struct {
@@ -254,7 +257,7 @@ func newLiveSource(desk *deskRunner) *liveSource {
 }
 
 func (l *liveSource) changed() bool {
-	s := storeStamp() + usageStamp() + loopsStamp()
+	s := storeStamp() + usageStamp() + loopsStamp() + lastDigest(time.Now()).String()
 	if l.desk != nil {
 		s += l.desk.stamp()
 	}
@@ -375,8 +378,18 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		}
 		snap.Sessions = append(snap.Sessions, a)
 	}
+	factory, factoryOf := []string{}, map[string]bool{}
+	for _, v := range views {
+		if m := v.Track.Mode; m != "focus" && m != "parked" {
+			factory = append(factory, v.Track.Name)
+			factoryOf[v.Track.Name] = true
+		}
+	}
+	blocked := factoryBlocked(factory, qs)
 	for _, q := range qs {
-		snap.Questions = append(snap.Questions, apiQuestionOf(q, trackID))
+		a := apiQuestionOf(q, trackID)
+		a.Held = decisionHeld(q, q.Track != "" && factoryOf[q.Track], blocked, now)
+		snap.Questions = append(snap.Questions, a)
 	}
 	for _, e := range conv {
 		snap.Conversation = append(snap.Conversation, entryOf(e))

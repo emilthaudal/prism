@@ -92,6 +92,8 @@ public final class DeskStore {
     @ObservationIgnored public var onNewQuestion: ((Question) -> Void)?
     /// A question that is no longer open, so its notification can go.
     @ObservationIgnored public var onQuestionClosed: ((String) -> Void)?
+    /// Held decisions that a digest time released, merges first, then scope, then the rest (EMI-550).
+    @ObservationIgnored public var onDigest: (([Question]) -> Void)?
 
     /// Runs before every connection: starts prism server when it isn't running.
     @ObservationIgnored public var prepare: (@Sendable () async throws -> Void)?
@@ -102,6 +104,9 @@ public final class DeskStore {
     @ObservationIgnored public let clock: @Sendable () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var known: Set<String> = []
+    @ObservationIgnored private var heldIDs: Set<String> = []
+    @ObservationIgnored private var released: [Question] = []
+    @ObservationIgnored private var digestFlush: Task<Void, Never>?
     @ObservationIgnored private var boardCache: Board?
 
     /// The snapshot's board, worked out once per change of the snapshot. Each question card asked for its dialog and
@@ -197,8 +202,24 @@ public final class DeskStore {
         let stillOpen = Set(new.openQuestions.map(\.id))
         for id in open.subtracting(stillOpen) { onQuestionClosed?(id) }
         known = Set(new.questions.map(\.id))
+        for q in new.openQuestions { noteHeld(q) }
         answers.drop { !stillOpen.contains($0) }
         staged = staged.filter { stillOpen.contains($0.key) }
+    }
+
+    /// A decision that was held and no longer is joins the digest; upserts that arrive together leave as one.
+    private func noteHeld(_ q: Question) {
+        if q.held == true { heldIDs.insert(q.id); return }
+        guard heldIDs.remove(q.id) != nil else { return }
+        released.append(q)
+        digestFlush?.cancel()
+        digestFlush = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            let batch = Question.digestOrder(self.released)
+            self.released = []
+            self.onDigest?(batch)
+        }
     }
 
     @discardableResult
@@ -209,6 +230,7 @@ public final class DeskStore {
         case .question(let q):
             if q.isOpen, !known.contains(q.id) { onNewQuestion?(q) }
             known.insert(q.id)
+            if q.isOpen { noteHeld(q) }
             if !q.isOpen {
                 answers.drop { $0 == q.id }
                 staged[q.id] = nil

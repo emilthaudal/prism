@@ -394,8 +394,11 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
     public var answer: AnswerRecord?
     /// "queued" while an answer is recorded and waits to be typed into the track's agent, "delivered" once it was.
     public var delivery: String?
+    /// True while a factory track's decision waits for the next digest: in the queue, with no notification (EMI-550).
+    public var held: Bool?
 
-    public init(id: String, track: String? = nil, session: String? = nil, from: String? = "desk", question: String, options: [Option] = [], recommended: Int? = nil, recommendation: String? = nil, evidence: [Evidence]? = nil, links: [String]? = nil, attachments: [Attachment]? = nil, createdAt: Date? = nil, answer: AnswerRecord? = nil, delivery: String? = nil) {
+    public init(id: String, track: String? = nil, session: String? = nil, from: String? = "desk", question: String, options: [Option] = [], recommended: Int? = nil, recommendation: String? = nil, evidence: [Evidence]? = nil, links: [String]? = nil, attachments: [Attachment]? = nil, createdAt: Date? = nil, answer: AnswerRecord? = nil, delivery: String? = nil, held: Bool? = nil) {
+        self.held = held
         self.id = id
         self.track = track
         self.session = session
@@ -428,9 +431,23 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
         answer = try c.decodeIfPresent(AnswerRecord.self, forKey: .answer)
         delivery = try c.decodeIfPresent(String.self, forKey: .delivery)
+        held = try c.decodeIfPresent(Bool.self, forKey: .held)
     }
 
     public var isOpen: Bool { answer == nil }
+
+    /// A digest lists merges first, then scope, then the rest, oldest first within each (EMI-550).
+    public static func digestOrder(_ qs: [Question]) -> [Question] {
+        func group(_ q: Question) -> Int {
+            let t = q.question.lowercased()
+            if t.contains("merge") { return 0 }
+            return ["scope", "plan", "approach"].contains(where: t.contains) ? 1 : 2
+        }
+        return qs.enumerated().sorted { a, b in
+            let (ga, gb) = (group(a.element), group(b.element))
+            return ga != gb ? ga < gb : a.offset < b.offset
+        }.map(\.element)
+    }
 
     /// The question's http(s) links, such as the page an MCP approval asks Emil to open.
     public var openableLinks: [URL] {
