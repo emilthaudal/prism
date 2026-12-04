@@ -40,7 +40,9 @@ type intakeDeps struct {
 	factoryOpen int
 	link        func(key string) string
 	start       func(name, goal string) error
-	logPick     func(name, asked, did string) error
+	// force skips the hours and pace checks (a test run by hand); the slot cap still holds.
+	force   bool
+	logPick func(name, asked, did string) error
 }
 
 // intakeGate is why intake picks nothing now, or "" when it may: weekdays 08:00-17:00 local, fewer
@@ -80,7 +82,11 @@ func sevenDay(u *deskui.Usage) string {
 // runIntake picks at most one agent-ready ticket, claims it and starts a factory track on it. With
 // dry it only says what it would do.
 func runIntake(dry bool, d intakeDeps, out io.Writer) error {
-	if why := intakeGate(d.now, d.factoryOpen, d.usage); why != "" {
+	why := intakeGate(d.now, d.factoryOpen, d.usage)
+	if d.force && d.factoryOpen < intakeSlots {
+		why = ""
+	}
+	if why != "" {
 		fmt.Fprintln(out, "intake: nothing picked:", why)
 		return nil
 	}
@@ -134,6 +140,7 @@ func runIntake(dry bool, d intakeDeps, out io.Writer) error {
 func intakeCmd(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("intake", flag.ContinueOnError)
 	dry := fl.Bool("dry-run", false, "print what would be picked and change nothing")
+	force := fl.Bool("force", false, "skip the hours and pace checks; the slot cap still holds")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -152,13 +159,13 @@ func intakeCmd(args []string, out io.Writer) error {
 		}
 	}
 	return runIntake(*dry, intakeDeps{
-		jira: jc, now: time.Now(), usage: readUsage(), factoryOpen: open,
+		jira: jc, force: *force, now: time.Now(), usage: readUsage(), factoryOpen: open,
 		link: func(key string) string { return issueBase(key) + key },
 		start: func(name, goal string) error {
-			return startCmd([]string{goal, "--mode", "factory", "--name", name}, io.Discard)
+			return startCmd([]string{goal, "--mode", "factory", "--name", name, "--model", "sonnet"}, io.Discard)
 		},
 		logPick: func(name, asked, did string) error {
-			return withStore(func(st *store.Store) error { _, err := st.LogDesk(name, "intake", asked, did); return err })
+			return withStore(func(st *store.Store) error { _, err := st.LogDesk(name, "noted", asked, did); return err })
 		},
 	}, out)
 }
