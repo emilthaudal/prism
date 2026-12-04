@@ -225,11 +225,17 @@ func trackPrompt(name string) string { return "/track " + name }
 // in the background, owned by the desk, or waits in the queue while the desk runs as many
 // sessions as it may or other starts wait.
 func deskStartCmd(goal, dir, model, named, mode string, loop *loopState, out io.Writer) error {
-	max, err := maxDesk()
+	parent, err := deskParent()
 	if err != nil {
 		return err
 	}
-	parent, err := deskParent()
+	return deskStartAs(parent, goal, dir, model, named, mode, loop, out)
+}
+
+// deskStartAs starts a background desk session on a new track under the desk's Claude session
+// parent, or queues it when the desk is full.
+func deskStartAs(parent, goal, dir, model, named, mode string, loop *loopState, out io.Writer) error {
+	max, err := maxDesk()
 	if err != nil {
 		return err
 	}

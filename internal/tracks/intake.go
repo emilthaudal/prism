@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -161,8 +162,21 @@ func intakeCmd(args []string, out io.Writer) error {
 	return runIntake(*dry, intakeDeps{
 		jira: jc, force: *force, now: time.Now(), usage: readUsage(), factoryOpen: open,
 		link: func(key string) string { return issueBase(key) + key },
+		// A factory track runs as a desk background session, so its check wakes it like any desk
+		// session's; a Rex session started from here was never the track's, and its wakes became asks.
 		start: func(name, goal string) error {
-			return startCmd([]string{goal, "--mode", "factory", "--name", name, "--model", "sonnet"}, io.Discard)
+			var parent string
+			if err := withBareStore(func(st *store.Store) (err error) { parent, err = st.DeskClaude(); return err }); err != nil {
+				return err
+			}
+			if !claudeSessionID.MatchString(parent) {
+				return errors.New("no desk session to start it under: is prism server running?")
+			}
+			dir, err := defaultDir()
+			if err != nil {
+				return err
+			}
+			return deskStartAs(parent, goal, dir, "sonnet", name, store.CanonMode("factory"), nil, io.Discard)
 		},
 		logPick: func(name, asked, did string) error {
 			return withStore(func(st *store.Store) error { _, err := st.LogDesk(name, "noted", asked, did); return err })
