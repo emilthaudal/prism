@@ -51,6 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         installMenu()
         model.away = AwayWatch.forRun(fixture: fixture != nil, awaySince: options.awaySince)
+        if fixture == nil {
+            let keptStore = KeptStore()
+            model.keptStore = keptStore
+            model.kept = keptStore.read()
+        }
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1320, height: 820),

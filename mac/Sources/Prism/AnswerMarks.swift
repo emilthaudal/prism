@@ -16,10 +16,12 @@ struct AskedRail: View {
             // Clear of the title above and the last line's rise below.
             let top = Space.xxl * 2
             let span = max(geo.size.height - top - Space.xl, 1)
+            // The margin beside the bubbles: a named pill stays inside it instead of covering the bubble it names.
+            let room = max(geo.size.width / 2 - Theme.chatMaxWidth / 2 + Space.m - Space.xxs - Space.l - Space.s - Space.xs, Space.xxl * 2)
             let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             ForEach(MarkGroups.group(entries, span: span, minGap: Self.markHeight)) { group in
                 if let entry = byID[group.target] {
-                    RailMark(entry: entry, ids: group.ids, model: model, height: Self.markHeight)
+                    RailMark(entry: entry, ids: group.ids, model: model, height: Self.markHeight, pillWidth: room)
                         .frame(width: geo.size.width, alignment: .trailing)
                         .position(x: geo.size.width / 2, y: top + group.y)
                 }
@@ -38,6 +40,7 @@ private struct RailMark: View {
     var ids: [String]
     var model: WindowModel
     var height: CGFloat
+    var pillWidth: CGFloat
     @State private var pointerOver = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -56,8 +59,7 @@ private struct RailMark: View {
                     }
                     .padding(.horizontal, Space.m)
                     .frame(height: Theme.iconTarget + Space.xs)
-                    .frame(maxWidth: Theme.proseMaxWidth / 2)
-                    .fixedSize()
+                    .frame(maxWidth: pillWidth)
                     .glassEffect(.regular, in: Capsule())
                     .transition(Motion.fadeTransition)
                 }
