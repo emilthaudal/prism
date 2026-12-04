@@ -253,7 +253,7 @@ func TestStartRefusesLoopFlagsOutsideTheDeskOrWithoutLoop(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--turns", "3"}, "--until, --for, --turns and --budget go with --loop"},
+		{[]string{"--turns", "3"}, "--until, --for, --turns, --budget and --tokens go with --loop"},
 		{[]string{"--loop", "--until", "25:00"}, "--until must be HH:MM"},
 		{[]string{"--loop", "--until", "06:00", "--for", "8h"}, "give --until or --for, not both"},
 		{[]string{"--loop", "--budget", "0"}, "--budget must be a percent"},

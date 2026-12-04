@@ -40,11 +40,13 @@ type sessionEntry struct {
 	WaitingFor string  `json:"waiting_for"`
 	LastAnswer string  `json:"last_answer"`
 	// AgentsWorking counts the session's subagents that still run, after its turn too.
-	AgentsWorking int     `json:"agents_working"`
-	SeenAt        *string `json:"seen_at"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     string  `json:"updated_at"`
-	EndedAt       *string `json:"ended_at"`
+	AgentsWorking int `json:"agents_working"`
+	// Tokens is what the session's transcript shows spent: input, output and cache.
+	Tokens    int     `json:"tokens"`
+	SeenAt    *string `json:"seen_at"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
+	EndedAt   *string `json:"ended_at"`
 }
 
 // liveSessions is claude agents --json by session id: every interactive and background
@@ -124,6 +126,7 @@ func sessionsCmd(args []string, out io.Writer) error {
 		for _, s := range list {
 			e := sessionJSON(s)
 			e.AgentsWorking = agents[s.ID]
+			e.Tokens = transcriptSpent(s.ID)
 			doc.Sessions = append(doc.Sessions, e)
 		}
 		b, err := json.MarshalIndent(doc, "", "  ")
@@ -134,7 +137,7 @@ func sessionsCmd(args []string, out io.Writer) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "SESSION\tTRACK\tOWNER\tHOST\tSTATUS\tAGE\tWAITING FOR / LAST ANSWER")
+	fmt.Fprintln(tw, "SESSION\tTRACK\tOWNER\tHOST\tSTATUS\tAGE\tTOKENS\tWAITING FOR / LAST ANSWER")
 	now := time.Now()
 	for _, s := range list {
 		track := s.Track
@@ -149,8 +152,8 @@ func sessionsCmd(args []string, out io.Writer) error {
 		if n := agents[s.ID]; n > 0 {
 			status += ", " + waitingOnAgents(n)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", shortID(s.ID), track, s.Owner, s.Host, status,
-			shortDur(now.Sub(s.UpdatedAt)), clipRunes(note, answerColMax))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", shortID(s.ID), track, s.Owner, s.Host, status,
+			shortDur(now.Sub(s.UpdatedAt)), transcriptSpent(s.ID), clipRunes(note, answerColMax))
 	}
 	if !liveness {
 		fmt.Fprintln(tw, "(claude agents did not answer: hosts are as the hooks last wrote them)")
