@@ -265,6 +265,13 @@ func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) (repeated 
 				repeated = append(repeated, q)
 				continue
 			}
+			// EMI-529: nor is one that names the PRs, tickets or links of a question answered in the last hour.
+			if q, ok, err = s.answeredRestated(tx, trackID, text); err != nil {
+				return nil, err
+			} else if ok {
+				repeated = append(repeated, q)
+				continue
+			}
 		}
 		res, err := tx.Exec(`INSERT INTO asks (track_id, kind, text, position, created_at) VALUES (?, ?, ?, 0, ?)`,
 			trackID, kindAgent, text, now)

@@ -95,6 +95,8 @@ type QuestionSpec struct {
 	Recommended                      int
 	Evidence                         []Evidence
 	Links                            []string
+	// Force adds the question although the track has an open one on the same PRs, tickets or links.
+	Force bool
 }
 
 const questionCols = `q.id, COALESCE(t.name, ''), COALESCE(q.track_id, 0), COALESCE(q.session_id, ''), q.from_kind, q.question,
@@ -191,6 +193,15 @@ func (s *Store) AddQuestion(sp QuestionSpec) (Question, error) {
 				return ErrClosed
 			}
 			track = r.Track.ID
+			if id, ok := track.(int64); ok && !sp.Force && !s.stale {
+				dup, found, err := s.openDuplicate(tx, id, sp)
+				if err != nil {
+					return err
+				}
+				if found {
+					return DuplicateError{ID: dup.ID}
+				}
+			}
 		}
 		var sess any
 		if sp.SessionID != "" {
@@ -460,6 +471,16 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 			return err
 		}
 		p := ParseAsk(a.Text)
+		if n == 0 {
+			// EMI-529: a Conveyor confirm is its own decision; a card ask restating it is not another.
+			covered, err := conveyorCovers(tx, trackID, a.Text, now)
+			if err != nil {
+				return err
+			}
+			if covered {
+				continue
+			}
+		}
 		if n > 0 {
 			// The parser may have learned to read this ask better since it was mirrored: an
 			// unanswered question follows it, so asks open before a parser change get its options.
