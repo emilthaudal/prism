@@ -65,11 +65,13 @@ var loopMarker = regexp.MustCompile("^[\\s>*`_]*LOOP:\\s*(done|continue)\\b[ \\t
 type loopState struct {
 	Track string `json:"track"`
 	// Session is the desk session the loop runs in, once it started; "" until then.
-	Session     string     `json:"session,omitempty"`
-	StartedAt   time.Time  `json:"started_at"`
-	Until       time.Time  `json:"until"`
-	Turns       int        `json:"turns"`
-	Budget      int        `json:"budget"`
+	Session   string    `json:"session,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+	Until     time.Time `json:"until"`
+	Turns     int       `json:"turns"`
+	Budget    int       `json:"budget"`
+	// TokenBudget caps the loop session's own spend in tokens (transcriptSpent); 0 is no cap.
+	TokenBudget int        `json:"token_budget,omitempty"`
 	Turn        int        `json:"turn"`
 	State       string     `json:"state"`
 	PausedUntil *time.Time `json:"paused_until,omitempty"`
@@ -146,7 +148,7 @@ func stopRequested(track string) bool {
 	return err == nil
 }
 
-// loopFlags reads tracks start's loop limits: --until HH:MM or --for D, --turns N, --budget PCT.
+// loopFlags reads tracks start's loop limits: --until HH:MM or --for D, --turns N, --budget PCT, --tokens N.
 func loopFlags(fl map[string]string, now time.Time) (loopState, error) {
 	l := loopState{StartedAt: now, Until: now.Add(loopDefaultFor), Turns: loopDefaultTurns, Budget: loopDefaultBudget, Turn: 1, State: loopRunning}
 	until, hasUntil := fl["--until"]
@@ -177,6 +179,13 @@ func loopFlags(fl map[string]string, now time.Time) (loopState, error) {
 			return l, fmt.Errorf("--turns must be a whole number from 1 to 200: %q", v)
 		}
 		l.Turns = n
+	}
+	if v, ok := fl["--tokens"]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return l, fmt.Errorf("--tokens must be a whole number of tokens: %q", v)
+		}
+		l.TokenBudget = n
 	}
 	if v, ok := fl["--budget"]; ok {
 		n, err := strconv.Atoi(strings.TrimSuffix(v, "%"))
@@ -221,6 +230,8 @@ type loopInput struct {
 	stop    bool
 	now     time.Time
 	usage   *deskui.Usage
+	// spent is the loop session's tokens so far, read only when the loop has a TokenBudget.
+	spent int
 }
 
 // loopStep is what the watch does at a loop's stop: continue, pause until, or end, and why.
@@ -252,6 +263,9 @@ func loopNext(l loopState, in loopInput) loopStep {
 	if !in.now.Before(l.Until) {
 		return end("the deadline " + l.Until.Local().Format("15:04") + " passed")
 	}
+	if l.TokenBudget > 0 && in.spent >= l.TokenBudget {
+		return end(fmt.Sprintf("the session spent %d tokens, at or over its budget of %d", in.spent, l.TokenBudget))
+	}
 	if why, reset, over := loopOverBudget(l, in.now, in.usage); over {
 		if !reset.Before(l.Until) {
 			return end(why + ", and it resets after the deadline")
@@ -279,6 +293,14 @@ func cutRunes(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// loopSpent is the loop session's token spend, when the loop has a token budget to check it against.
+func loopSpent(l loopState) int {
+	if l.TokenBudget == 0 || l.Session == "" {
+		return 0
+	}
+	return transcriptSpent(l.Session)
 }
 
 // loopOverBudget is whether usage is at or over the loop's budget of the five-hour window, or the
@@ -393,7 +415,7 @@ func loopEvents(evs []deskEvent, list []store.Session, first bool, noted map[str
 			last = e.text
 		}
 		errored := e.outcome == "error"
-		step := loopNext(l, loopInput{last: last, errored: errored, stop: stopRequested(l.Track), now: now, usage: getUsage()})
+		step := loopNext(l, loopInput{last: last, errored: errored, stop: stopRequested(l.Track), now: now, usage: getUsage(), spent: loopSpent(l)})
 		if errored && step.kind != loopEnded {
 			l.Errors++
 		} else if !errored {
@@ -557,7 +579,7 @@ func loopTick(loops map[string]loopState, list []store.Session, now time.Time, u
 		if !stop && l.PausedUntil != nil && now.Before(*l.PausedUntil) {
 			continue
 		}
-		step := loopNext(l, loopInput{stop: stop, errored: l.Errors > 0, now: now, usage: usage()})
+		step := loopNext(l, loopInput{stop: stop, errored: l.Errors > 0, now: now, usage: usage(), spent: loopSpent(l)})
 		if ended, _ := applyLoopStep(&l, step, s, l.Errors == 0, now); ended {
 			label := sessionLabel(s.Track, s.Name, s.ID)
 			e := deskEvent{line: label + " done: ", session: s.ID, outcome: "done", text: s.LastAnswer, track: s.Track}

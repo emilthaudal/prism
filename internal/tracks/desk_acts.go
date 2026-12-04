@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	startUsage = `usage: tracks start "request" [--dir D] [--model sonnet|opus|haiku] [--name NAME] [--mode focus|factory|parked] [--loop [--until HH:MM | --for 8h] [--turns N] [--budget PCT]]`
+	startUsage = `usage: tracks start "request" [--dir D] [--model sonnet|opus|haiku] [--name NAME] [--mode focus|factory|parked] [--loop [--until HH:MM | --for 8h] [--turns N] [--budget PCT] [--tokens N]]`
 
 	// defaultStartMode is the mode of a track nobody chose one for: focus is Emil's, so it is
 	// never the default (EMI-423).
@@ -118,7 +118,7 @@ func deskAnswer(args []string, out io.Writer) error {
 func startCmd(args []string, out io.Writer) error {
 	loop := slices.Contains(args, "--loop")
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--loop" })
-	pos, fl, err := valueFlags(args, "--dir", "--model", "--name", "--mode", "--until", "--for", "--turns", "--budget")
+	pos, fl, err := valueFlags(args, "--dir", "--model", "--name", "--mode", "--until", "--for", "--turns", "--budget", "--tokens")
 	if err != nil || len(pos) != 1 {
 		return errors.New(startUsage)
 	}
@@ -132,8 +132,8 @@ func startCmd(args []string, out io.Writer) error {
 		if fl["--model"] == "" {
 			fl["--model"] = loopModel
 		}
-	} else if slices.ContainsFunc([]string{"--until", "--for", "--turns", "--budget"}, func(f string) bool { _, ok := fl[f]; return ok }) {
-		return errors.New("--until, --for, --turns and --budget go with --loop\n" + startUsage)
+	} else if slices.ContainsFunc([]string{"--until", "--for", "--turns", "--budget", "--tokens"}, func(f string) bool { _, ok := fl[f]; return ok }) {
+		return errors.New("--until, --for, --turns, --budget and --tokens go with --loop\n" + startUsage)
 	}
 	goal, model := cleanRequest(pos[0]), fl["--model"]
 	named, hasName := fl["--name"]
