@@ -225,7 +225,7 @@ func (ghEvents) Delete(acct, prURL string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
-	list := exec.CommandContext(ctx, "gh", "event", "subscription", "list", "--json", "id,resourceUrl", "--jq", ".[] | select(.resourceUrl == \""+prURL+"\") | .id")
+	list := exec.CommandContext(ctx, "gh", "event", "subscription", "list", "--limit", "100", "--json", "id,resourceUrl", "--jq", ".[] | select(.resourceUrl == \""+prURL+"\") | .id")
 	list.Env = env
 	b, err := list.Output()
 	if err != nil {
