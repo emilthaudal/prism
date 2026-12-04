@@ -16,6 +16,17 @@ public struct DirectAnswer: Equatable, Sendable, Identifiable {
     }
 }
 
+/// Where the kept messages are held between launches: app-local, in the user defaults, like "last looked".
+public struct KeptStore {
+    private static let key = "keptAnswers"
+    nonisolated(unsafe) private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    public func read() -> [String] { defaults.stringArray(forKey: Self.key) ?? [] }
+    public func write(_ ids: [String]) { defaults.set(ids, forKey: Self.key) }
+}
+
 public enum Answers {
     /// Emil's own messages, oldest first: the anchors of the conversation.
     public static func asked(_ conversation: [ConversationEntry]) -> [ConversationEntry] {

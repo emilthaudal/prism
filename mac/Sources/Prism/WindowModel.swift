@@ -44,8 +44,9 @@ final class WindowModel {
     var jumpRequest: JumpRequest?
     /// The message a jump landed on, shaded for a moment.
     var landed: String?
-    /// The messages of Prism's kept on the board, in the order kept. Held in memory only.
+    /// The messages of Prism's kept on the board, in the order kept. Saved in `keptStore` (nil on a fixture run).
     var kept: [String] = []
+    var keptStore: KeptStore?
     /// The message of Emil's the last step or mark went to; nil at the bottom.
     var askedCursor: String?
     /// The conversation is scrolled up from its newest entry.
@@ -76,6 +77,7 @@ final class WindowModel {
 
     func toggleKept(_ id: String) {
         if let i = kept.firstIndex(of: id) { kept.remove(at: i) } else { kept.append(id) }
+        keptStore?.write(kept)
     }
 
     /// Shows a row pressed for a moment, as a digit key's echo.
