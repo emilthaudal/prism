@@ -381,6 +381,12 @@ func permissionCmd(in io.Reader, out io.Writer) {
 		allowByRule(out, track, rule, permissionQuestion(h.ToolName, h.ToolInput))
 		return
 	}
+	question := permissionQuestion(h.ToolName, h.ToolInput)
+	// Emil allowed this very prompt on the track before: allow it again, as a rule would (EMI-549).
+	if track := sessionTrack(h.SessionID); emilAllowedBefore(track, question) {
+		allowByRule(out, track, "Emil allowed the same prompt earlier on this track", question)
+		return
+	}
 	opts := []string{optAllowOnce}
 	if rules := permissionRules(h.Suggestions); rules != "" {
 		opts = append(opts, optAllowSession+": "+rules)
@@ -391,7 +397,7 @@ func permissionCmd(in io.Reader, out io.Writer) {
 		ok bool
 	)
 	err := withBareStore(func(st *store.Store) (err error) {
-		id, ok, err = st.AddPermissionQuestion(h.SessionID, permissionQuestion(h.ToolName, h.ToolInput), opts)
+		id, ok, err = st.AddPermissionQuestion(h.SessionID, question, opts)
 		return err
 	})
 	if err != nil || !ok {
@@ -406,10 +412,40 @@ func permissionCmd(in io.Reader, out io.Writer) {
 	if !ok {
 		if loop && loopDenied(id) {
 			writePromptDecision(out, id, map[string]any{"hookEventName": "PermissionRequest", "decision": map[string]any{"behavior": "deny", "message": loopDenyText}}, nil)
+		} else if !loop && promptTimedOut(id) {
+			timedOutPermission(out, h.SessionID, question)
 		}
 		return
 	}
 	writePromptDecision(out, id, map[string]any{"hookEventName": "PermissionRequest", "decision": permissionDecision(q, h.Suggestions)}, nil)
+}
+
+// promptTimedOut is whether question id closed unanswered because nobody answered in time.
+func promptTimedOut(id int64) bool {
+	var q store.Question
+	if withBareStore(func(st *store.Store) (err error) { q, err = st.GetQuestion(id); return err }) != nil {
+		return false
+	}
+	return !q.Open() && q.AnsweredAt.IsZero() && strings.HasPrefix(q.AnswerText, "timed out")
+}
+
+// timedOutPermission unblocks a session whose prompt timed out: it denies the prompt with a
+// message to wait, and puts the prompt on the track's card as an ask for Emil, whose answer
+// reaches the session as his note (EMI-549).
+func timedOutPermission(out io.Writer, session, question string) {
+	track := sessionTrack(session)
+	if track == "" {
+		return
+	}
+	ask := "Permission timed out, the session was told to wait: " + question + " Answer allow to let it go on, or say what to do instead."
+	if withBareStore(func(st *store.Store) error { return st.AddAsk(track, ask) }) != nil {
+		return // no ask, so leave the prompt itself for claude attach
+	}
+	msg := "Nobody answered this permission prompt in time. It is denied for now: stop and wait. Emil's answer arrives as a note; if he allows it, run the command again."
+	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PermissionRequest", "decision": map[string]any{"behavior": "deny", "message": msg}}})
+	if err == nil {
+		fmt.Fprintf(out, "%s\n", b)
+	}
 }
 
 // awaitPromptAnswer waits for the answer to question id, which a hook of session asked. ok is

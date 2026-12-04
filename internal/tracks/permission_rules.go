@@ -335,6 +335,37 @@ func realPath(p string) string {
 	return filepath.Join(realPath(parent), filepath.Base(p))
 }
 
+// sessionTrack is the track of a session the desk owns, empty for any other.
+func sessionTrack(session string) string {
+	var list []store.Session
+	if withBareStore(func(st *store.Store) (err error) { list, err = st.DeskSessions(); return err }) != nil {
+		return ""
+	}
+	if i := slices.IndexFunc(list, func(s store.Session) bool { return s.ID == session }); i >= 0 && list[i].Owner == "desk" {
+		return list[i].Track
+	}
+	return ""
+}
+
+// emilAllowedBefore says whether Emil's latest answer on the track to this very prompt (the
+// same tool and the same whole input, as the question words it) was an allow. A later deny, or
+// an answer by anyone else, leaves it to a decision again.
+func emilAllowedBefore(track, question string) bool {
+	if track == "" {
+		return false
+	}
+	var qs []store.Question
+	if withBareStore(func(st *store.Store) (err error) { qs, err = st.AnsweredPrompts(track, question); return err }) != nil || len(qs) == 0 {
+		return false
+	}
+	q := qs[len(qs)-1]
+	label := ""
+	if q.AnswerOption > 0 {
+		label = q.Answer()
+	}
+	return q.AnsweredBy == "emil" && (label == optAllowOnce || strings.HasPrefix(label, optAllowSession))
+}
+
 // allowByRule allows the prompt once and logs it in the desk's handled log, as the desk's own
 // answer would be. When the log can't be written it still allows: the rule settled it.
 func allowByRule(out io.Writer, track, rule, question string) {
