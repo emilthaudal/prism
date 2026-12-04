@@ -76,13 +76,3 @@ func TestFactoryBlocked(t *testing.T) {
 		t.Error("blocked only when every factory track has an open decision")
 	}
 }
-
-func TestDigestOrder(t *testing.T) {
-	got := digestOrder([]store.Question{dq(1, "Rename it?", at(9, 0)), dq(2, "Change of scope?", at(9, 0)), dq(3, "Merge #9?", at(9, 0)), dq(4, "Merge #8?", at(9, 0))})
-	want := []int64{3, 4, 2, 1}
-	for i, q := range got {
-		if q.ID != want[i] {
-			t.Fatalf("order %v, want %v", got, want)
-		}
-	}
-}

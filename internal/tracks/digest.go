@@ -2,7 +2,6 @@ package tracks
 
 import (
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -44,27 +43,7 @@ func lastDigest(t time.Time) time.Time {
 var (
 	tier3Re   = regexp.MustCompile("(?i)tier[ -]?3")
 	prodBadRe = regexp.MustCompile("(?i)production.*(unhealthy|failing|down|rollback)|(unhealthy|failing|down|rollback).*production")
-	mergeRe   = regexp.MustCompile("(?i)merge")
-	scopeRe   = regexp.MustCompile("(?i)scope|plan|approach")
 )
-
-// Digest groups, in the order the digest lists them.
-const (
-	digestMerge = iota
-	digestScope
-	digestRest
-)
-
-// decisionGroup sorts a question by simple keywords: merges first, then scope, then the rest.
-func decisionGroup(q store.Question) int {
-	switch {
-	case mergeRe.MatchString(q.Question):
-		return digestMerge
-	case scopeRe.MatchString(q.Question):
-		return digestScope
-	}
-	return digestRest
-}
 
 // interruptsAtOnce is whether a decision on a factory track skips the digest: a tier-3 go, a
 // report that production is unhealthy after a deploy, or one that blocks every factory slot.
@@ -83,19 +62,6 @@ func interruptsAtOnce(q store.Question, blocksAllSlots bool) bool {
 func decisionHeld(q store.Question, factory, blocksAllSlots bool, now time.Time) bool {
 	return factory && q.Open() && q.AnsweredAt.IsZero() && !interruptsAtOnce(q, blocksAllSlots) &&
 		now.Before(nextDigest(q.CreatedAt.In(now.Location())))
-}
-
-// digestOrder sorts released decisions merges first, then scope, then the rest, oldest first
-// within each.
-func digestOrder(qs []store.Question) []store.Question {
-	out := append([]store.Question(nil), qs...)
-	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := decisionGroup(out[i]), decisionGroup(out[j]); a != b {
-			return a < b
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out
 }
 
 // factoryBlocked is whether every open factory track has an open decision.
