@@ -203,13 +203,13 @@ func TestNoRuleAllowsOnTier3OrNoTierOrEmilsSession(t *testing.T) {
 		if tier != "" {
 			setTier(t, "cleanup", tier)
 		}
-		if out := <-rulePrompt(t, id, th, "go test ./..."); out != "" {
+		if out := <-rulePrompt(t, id, th, "go test ./..."); strings.Contains(out, `"allow"`) {
 			t.Errorf("tier %q: the hook answered %q", tier, out)
 		}
 	}
 	setTier(t, "cleanup", "2: product code")
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "mine now"})
-	if out := <-rulePrompt(t, id, th, "go test ./..."); out != "" {
+	if out := <-rulePrompt(t, id, th, "go test ./..."); strings.Contains(out, `"allow"`) {
 		t.Errorf("the hook answered for Emil's session: %q", out)
 	}
 	for _, e := range readDesk(t).Handled {

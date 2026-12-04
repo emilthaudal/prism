@@ -83,6 +83,16 @@ func (s *Store) TimeOutQuestion(id int64, note string) (bool, error) {
 	return n == 1, err
 }
 
+// AnsweredPrompts are the questions of a track, answered, with exactly this text, oldest first.
+func (s *Store) AnsweredPrompts(track, question string) ([]Question, error) {
+	var out []Question
+	err := s.read(func(q querier) (err error) {
+		out, err = queryQuestions(q, `t.name = ? AND q.question = ? AND q.from_kind = 'agent' AND q.ask_id IS NULL AND q.answered_at IS NOT NULL`, track, question)
+		return err
+	})
+	return out, err
+}
+
 // SessionOwner is the owner of a session and its parent session, empty when there is no row.
 func (s *Store) SessionOwner(id string) (owner, parent string, err error) {
 	err = s.read(func(q querier) error {

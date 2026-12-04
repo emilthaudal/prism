@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -360,13 +361,8 @@ func TestTwoHooksOnOnePromptShareOneQuestion(t *testing.T) {
 			t.Errorf("decision %v", d)
 		}
 	}
-	// The same command asked again later is a new question.
-	third := askPermission(t, id, nil)
-	questionOf(t, seen)
-	if out, code := do("decide", "D2", "2"); code != 0 || out != "answered D2: Deny\n" {
-		t.Fatalf("second prompt: %d %q", code, out)
-	}
-	if d := hookDecisionOf(t, <-third); d["behavior"] != "deny" {
+	// Emil allowed it, so the same command asked again later is allowed without a question.
+	if d := hookDecisionOf(t, <-askPermission(t, id, nil)); d["behavior"] != "allow" {
 		t.Errorf("decision %v", d)
 	}
 }
@@ -387,7 +383,8 @@ func TestEmilAnswersAPermissionForTheSessionOrDeniesIt(t *testing.T) {
 		perms[0].(map[string]any)["type"] != "addRules" {
 		t.Errorf("decision %v", d)
 	}
-	got = askPermission(t, id, ghSuggestion)
+	got = permissionHook(t, map[string]any{"hook_event_name": "PermissionRequest", "session_id": id, "tool_name": "Bash",
+		"tool_input": map[string]any{"command": "gh pr create --draft"}, "permission_suggestions": ghSuggestion})
 	questionOf(t, seen)
 	if out, code := do("permission-answer", "D2", "deny", "--text", "open it as a draft"); code != 0 || out != "answered D2: open it as a draft\n" {
 		t.Fatalf("deny: %d %q", code, out)
@@ -395,7 +392,8 @@ func TestEmilAnswersAPermissionForTheSessionOrDeniesIt(t *testing.T) {
 	if d := hookDecisionOf(t, <-got); d["behavior"] != "deny" || d["message"] != "open it as a draft" {
 		t.Errorf("decision %v", d)
 	}
-	got = askPermission(t, id, nil)
+	got = permissionHook(t, map[string]any{"hook_event_name": "PermissionRequest", "session_id": id, "tool_name": "Bash",
+		"tool_input": map[string]any{"command": "gh pr create --web"}})
 	questionOf(t, seen)
 	t.Setenv("REX_SESSION", "") // Emil answers from outside the desk's session
 	if out, code := do("decide", "D3", "2"); code != 0 || out != "answered D3: Deny\n" {
@@ -409,14 +407,17 @@ func TestEmilAnswersAPermissionForTheSessionOrDeniesIt(t *testing.T) {
 	}
 }
 
-func TestAnUnansweredPermissionTimesOutAndLeavesThePrompt(t *testing.T) {
+func TestAnUnansweredPermissionTimesOutIntoAnAskForEmil(t *testing.T) {
 	id, _ := deskStarted(t)
 	fastPermission(t, "150ms")
 	seen := map[string]deskSeen{}
 	got := askPermission(t, id, nil)
 	questionOf(t, seen)
-	if out := <-got; out != "" {
-		t.Errorf("the timed-out hook printed %q", out)
+	if d := hookDecisionOf(t, <-got); d["behavior"] != "deny" || !strings.Contains(fmt.Sprint(d["message"]), "stop and wait") {
+		t.Errorf("the timed-out hook did not tell the session to wait: %v", d)
+	}
+	if v, err := getView("cleanup"); err != nil || !strings.Contains(fmt.Sprint(v.Asks), "Permission timed out") {
+		t.Errorf("no ask for Emil on the card: %v %+v", err, v.Asks)
 	}
 	lines, err := pollDesk(seen, false)
 	if err != nil || len(lines) != 1 || lines[0] != "cleanup D1 closed: timed out: answer with claude attach aaaaaaa1" {
@@ -443,4 +444,41 @@ func TestThePermissionHookLeavesEmilsSessionsAlone(t *testing.T) {
 	if err := withBareStore(func(st *store.Store) (err error) { qs, err = st.DeskQuestions(time.Time{}); return err }); err != nil || len(qs) != 0 {
 		t.Errorf("questions %v %+v", err, qs)
 	}
+}
+
+func TestAPermissionEmilAllowedIsAllowedAgainOnTheTrackButADenialIsNot(t *testing.T) {
+	id, _ := deskStarted(t)
+	fastPermission(t, "1m")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("REX_SESSION", "")
+	seen := map[string]deskSeen{}
+	ask := func(cmd string) <-chan string {
+		return permissionHook(t, map[string]any{"hook_event_name": "PermissionRequest", "session_id": id, "tool_name": "Bash",
+			"tool_input": map[string]any{"command": cmd}})
+	}
+	got := ask("sleep 3")
+	questionOf(t, seen)
+	if out, code := do("decide", "D1", "1"); code != 0 {
+		t.Fatalf("decide: %d %q", code, out)
+	}
+	<-got
+	// The same command is allowed without a decision, and logged.
+	if d := hookDecisionOf(t, <-ask("sleep 3")); d["behavior"] != "allow" {
+		t.Errorf("repeat %v", d)
+	}
+	if h := readDesk(t).Handled; len(h) != 2 || h[1].Kind != "answered" || !strings.Contains(h[1].Did, "allowed by rule") {
+		t.Errorf("not logged: %+v", h)
+	}
+	// Another command, or the same tool with a wider command, is still a question.
+	got = ask("sleep 30")
+	questionOf(t, seen)
+	if out, code := do("decide", "D2", "2"); code != 0 {
+		t.Fatalf("deny: %d %q", code, out)
+	}
+	<-got
+	// Denied: asked again, never auto-allowed.
+	got = ask("sleep 30")
+	questionOf(t, seen)
+	do("decide", "D3", "2")
+	<-got
 }
