@@ -15,7 +15,7 @@ import (
 const (
 	intakeSlots = 3
 	intakeLabel = "agent-ready"
-	intakeJQL   = `project in (AS, IM, LAI) AND labels = agent-ready AND status = "To Do" AND assignee is EMPTY ORDER BY priority DESC, created ASC`
+	intakeJQL   = `project in ("AS", "IM", "LAI") AND labels = agent-ready AND status = "To Do" AND assignee is EMPTY ORDER BY priority DESC, created ASC`
 )
 
 // intakeIssue is a Jira ticket the factory may pick up. Description is plain text.
