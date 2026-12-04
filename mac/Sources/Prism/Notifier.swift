@@ -27,6 +27,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func post(_ q: Question, track: Track?) {
+        guard q.held != true else { return } // held for the digest: in the queue, no banner
         let style = NotificationStyle.style(for: track)
         guard style != .queueOnly else { return } // the question is in the queue; no banner
         let track = track?.name
@@ -48,6 +49,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = categoryID
         content.userInfo = ["question": q.id]
         center.add(UNNotificationRequest(identifier: q.id, content: content, trigger: nil))
+    }
+
+    /// One notification for the decisions a digest time released.
+    func postDigest(_ qs: [Question]) {
+        guard let first = qs.first else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Factory digest \u{00B7} \(qs.count) \(qs.count == 1 ? "decision" : "decisions")"
+        content.body = qs.map { "\($0.id): \($0.question.replacingOccurrences(of: "`", with: ""))" }.joined(separator: "\n")
+        content.sound = .default
+        content.userInfo = ["question": first.id]
+        center.add(UNNotificationRequest(identifier: "digest-\(first.id)", content: content, trigger: nil))
     }
 
     func remove(_ questionID: String) {

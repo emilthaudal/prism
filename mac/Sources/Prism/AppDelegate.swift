@@ -117,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 notifier?.post(q, track: self.store.snapshot.track(q.track))
             }
+            store.onDigest = { [weak notifier] qs in notifier?.postDigest(qs) }
             store.onQuestionClosed = { [weak notifier] id in notifier?.remove(id) }
             self.notifier = notifier
         }
