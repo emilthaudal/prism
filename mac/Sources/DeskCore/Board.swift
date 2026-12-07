@@ -162,7 +162,9 @@ public struct Sidebar: Equatable, Sendable {
     public init(_ s: Snapshot) {
         waitingOnYou = s.waitingOnYou
         let open = s.openQuestions
-        let work = s.sessions.filter { $0.id != s.desk.session && !$0.isLanded }
+        // A landed session leaves the sidebar, unless it is Emil's: its row is where he gives it back, and Prism
+        // leaves it alone until he does.
+        let work = s.sessions.filter { $0.id != s.desk.session && (!$0.isLanded || $0.isEmils) }
         let known = Set(s.tracks.map(\.id))
         // A desk-run session with no track shows only while it works or is blocked; "desk · stopped" under the Prism row
         // said the same as the row, in a more worrying word.

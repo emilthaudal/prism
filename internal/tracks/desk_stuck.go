@@ -48,6 +48,17 @@ func idleSignal(v store.View, ms []store.Milestone) (reason, detail string) {
 	return "", ""
 }
 
+// newestPerTrack is the id of each track's most recently updated session.
+func newestPerTrack(list []store.Session) map[int64]string {
+	out, at := map[int64]string{}, map[int64]time.Time{}
+	for _, s := range list {
+		if s.TrackID != 0 && (out[s.TrackID] == "" || s.UpdatedAt.After(at[s.TrackID])) {
+			out[s.TrackID], at[s.TrackID] = s.ID, s.UpdatedAt
+		}
+	}
+	return out
+}
+
 func noWake(failing bool) string {
 	if failing {
 		return "a check that keeps erroring"
@@ -64,8 +75,14 @@ func idleSignals(list []store.Session, agents []store.Subagent, asking, reported
 	// A loop's session sits done between its rounds and through a pause; the loop wakes it, and
 	// its own restart recovery must keep the session's done line (loop.go stalledLoopEvents).
 	loops := activeLoops()
+	newest := newestPerTrack(list)
 	for _, s := range list {
 		if l, ok := loops[s.Track]; ok && l.owns(s.ID) {
+			continue
+		}
+		// Only a track's newest session speaks for it: its earlier, ended runs sit done too, and
+		// each said the same "stuck" line at once (as-1668-finish had five, 7 Dec).
+		if newest[s.TrackID] != s.ID {
 			continue
 		}
 		if s.ID == self || s.Owner != "desk" || s.Status != "done" || s.TrackID == 0 ||

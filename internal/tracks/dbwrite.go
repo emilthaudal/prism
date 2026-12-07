@@ -529,7 +529,7 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		return nil
 	}
 	refreshMilestones(st, dry, eval, out, errw)
-	syncIssues(cardsOf(vs), dry, issueSyncDeps, out, errw)
+	syncIssues(cardsOf(vs), milestonePRsByTrack(st, vs), dry, issueSyncDeps, out, errw)
 	askFinishedTracks(st, dry, out, errw)
 	if dry {
 		return nil
@@ -538,6 +538,21 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 }
 
 var issueSyncDeps = liveIssueDeps()
+
+// milestonePRsByTrack is each track's milestone PR refs by name; a read error leaves it empty,
+// so the issue sync falls back to the track's dir alone.
+func milestonePRsByTrack(st *store.Store, vs []store.View) map[string][]string {
+	all, _ := st.AllMilestones()
+	out := map[string][]string{}
+	for _, v := range vs {
+		for _, m := range all[v.Track.ID] {
+			if m.PR != "" {
+				out[v.Track.Name] = append(out[v.Track.Name], m.PR)
+			}
+		}
+	}
+	return out
+}
 
 func cardsOf(vs []store.View) []*Card {
 	var out []*Card
