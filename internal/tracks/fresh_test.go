@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,22 +30,26 @@ func startCount(t *testing.T, bin string) string {
 	return strings.TrimSpace(fileText(t, filepath.Join(bin, "claude.n")))
 }
 
-// A desk session that reached a milestone with more left is ended at its next quiet moment,
-// before the note it would get, and its track goes on in a fresh session from its card, which
-// gets the note at its first stop.
+// A desk session that reached a milestone with more left takes a note at once while it works,
+// typed in. Stopped, it is ended before the next note it would get, and its track goes on in a
+// fresh session from its card, which gets the note at its first stop.
 func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
 	id, bin := deskStarted(t)
 	calls := filepath.Join(bin, "claude.calls")
 	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
 
-	if out, code := do("send", "cleanup", "review found two things"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
-		t.Fatalf("send: %d %q", code, out)
+	if out, code := do("send", "cleanup", "CI is red"); code != 0 || out != "delivered to cleanup\n" {
+		t.Fatalf("send to the working session: %d %q", code, out)
 	}
-	if out := waitDesk(t); exists(calls) {
-		t.Fatalf("touched a working session:\n%s\n%s", out, fileText(t, calls))
+	if c := fileText(t, calls); c != "attach aaaaaaa1\n" {
+		t.Fatalf("a working session was not typed into: %q", c)
 	}
+	os.Remove(calls)
 
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
+	if out, code := do("send", "cleanup", "review found two things"); code != 0 || !strings.HasPrefix(out, "held for cleanup: it goes on in a fresh session first") {
+		t.Fatalf("send to the stopped session: %d %q", code, out)
+	}
 	if out := waitDesk(t); !strings.Contains(out, "cleanup"+freshStarted+"aaaaaaa2\n") || strings.Contains(out, "delivered") {
 		t.Fatalf("wait --desk at the stop:\n%s", out)
 	}
@@ -58,8 +63,8 @@ func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
 	if s, ok := deskSessionRow(t, fresh); !ok || s.Owner != "desk" || s.Track != "cleanup" || s.ParentID != deskClaude {
 		t.Fatalf("the fresh session's row: %+v %v", s, ok)
 	}
-	if n := notes(t, id); len(n) != 0 {
-		t.Errorf("the note stayed on the ended session: %+v", n)
+	if n := notes(t, id); len(n) != 1 || n[0].Text != "CI is red" {
+		t.Errorf("the held note stayed on the ended session: %+v", n)
 	}
 	if n := notes(t, fresh); len(n) != 1 || !n[0].Held || n[0].Text != "review found two things" {
 		t.Fatalf("the fresh session's note: %+v", n)
@@ -71,7 +76,7 @@ func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
 	if out := waitDesk(t); strings.Contains(out, "stopped") || strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup\n") {
 		t.Fatalf("after the fresh session's first stop:\n%s", out)
 	}
-	if c := fileText(t, calls); !strings.HasSuffix(c, "resume "+fresh+" -- 5\n") {
+	if c := fileText(t, calls); !strings.HasSuffix(c, "attach aaaaaaa2\n") {
 		t.Errorf("claude calls:\n%s", c)
 	}
 	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.Contains(n, "review found two things") {
@@ -101,18 +106,18 @@ func TestTheWatchNeverEndsEmilsSessionAtAMilestone(t *testing.T) {
 	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "delivered to cleanup\n" {
 		t.Fatalf("Emil's send: %d %q", code, out)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	if out := waitDesk(t); strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup") {
+	if out := waitDesk(t); strings.Contains(out, freshStarted) {
 		t.Fatalf("wait --desk:\n%s", out)
 	}
 	if n := startCount(t, bin); n != "1" {
 		t.Errorf("started %s sessions", n)
 	}
-	if c := fileText(t, filepath.Join(bin, "claude.calls")); !strings.Contains(c, "resume "+id) {
+	if c := fileText(t, filepath.Join(bin, "claude.calls")); c != "attach aaaaaaa1\n" {
 		t.Errorf("Emil's note did not go to his session:\n%s", c)
 	}
 }
@@ -127,11 +132,11 @@ func TestNoFreshSessionWhenSwitchedOffOrTheLastMilestoneIsReached(t *testing.T) 
 			t.Setenv(freshEnv, tc.env)
 			id, bin := deskStarted(t)
 			milestonesFor(t, "cleanup", tc.ticked, "design agreed", "store done")
-			if out, code := do("send", "cleanup", "next"); code != 0 {
+			bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+			if out, code := do("send", "cleanup", "next"); code != 0 || out != "delivered to cleanup\n" {
 				t.Fatalf("send: %q", out)
 			}
-			bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-			if out := waitDesk(t); strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup") {
+			if out := waitDesk(t); strings.Contains(out, freshStarted) {
 				t.Fatalf("wait --desk:\n%s", out)
 			}
 			if n := startCount(t, bin); n != "1" {
@@ -187,10 +192,10 @@ func TestAHeldNoteOfAReplacedSessionGoesToItsReplacement(t *testing.T) {
 	id, bin := deskStarted(t)
 	calls := filepath.Join(bin, "claude.calls")
 	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
 	if out, code := do("send", "cleanup", "first"); code != 0 {
 		t.Fatalf("send: %d %q", code, out)
 	}
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
 	waitDesk(t)
 	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
 	fresh := fullID("aaaaaaa2")

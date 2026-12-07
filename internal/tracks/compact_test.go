@@ -96,22 +96,28 @@ func appendLine(t *testing.T, path, line string) {
 	fmt.Fprintln(f, line)
 }
 
-// A desk session past its threshold is compacted when it stops and a note waits for it, never
-// while it works; the note goes in once the compaction is in its transcript.
+// A desk session past its threshold takes a note at once while it works, typed in, never
+// stopped to compact; once it stopped, it is compacted before its next note, which goes in once
+// the compaction is in its transcript.
 func TestATrackSessionPastItsThresholdIsCompactedBeforeItsNextNote(t *testing.T) {
 	id, bin := deskStarted(t)
 	path := writeContext(t, id, trackCompactAt+20_000)
 	calls := filepath.Join(bin, "claude.calls")
 
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "/track cleanup"})
-	if out, code := do("send", "cleanup", "review found two things"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
-		t.Fatalf("send: %d %q", code, out)
+	if out, code := do("send", "cleanup", "CI is red"); code != 0 || out != "delivered to cleanup\n" {
+		t.Fatalf("send to the working session: %d %q", code, out)
 	}
-	if out := waitDesk(t); exists(calls) {
-		t.Fatalf("touched a working session:\n%s\n%s", out, fileText(t, calls))
+	if c := fileText(t, calls); c != "attach aaaaaaa1\n" {
+		t.Fatalf("a working session was not typed into:\n%s", c)
 	}
+	os.Remove(calls)
+	os.Remove(filepath.Join(bin, "claude.notes"))
 
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
+	if out, code := do("send", "cleanup", "review found two things"); code != 0 || !strings.HasPrefix(out, "held for cleanup: "+compactFirst) {
+		t.Fatalf("send to the stopped session: %d %q", code, out)
+	}
 	if out := waitDesk(t); !strings.Contains(out, "compacting cleanup's context") || strings.Contains(out, "delivered") {
 		t.Fatalf("wait --desk at the stop:\n%s", out)
 	}
@@ -121,7 +127,7 @@ func TestATrackSessionPastItsThresholdIsCompactedBeforeItsNextNote(t *testing.T)
 	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != compactPrompt+"\n<end>\n" {
 		t.Errorf("resumed with %q", n)
 	}
-	if n := notes(t, id); len(n) != 1 || !n[0].Held {
+	if n := notes(t, id); len(n) != 2 || !n[1].Held {
 		t.Fatalf("the note went before the compaction: %+v", n)
 	}
 
@@ -139,18 +145,18 @@ func TestATrackSessionPastItsThresholdIsCompactedBeforeItsNextNote(t *testing.T)
 	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.HasSuffix(n, "review found two things\n<end>\n") {
 		t.Errorf("delivered %q", n)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
+	if n := notes(t, id); len(n) != 2 || n[1].Held || !n[1].Delivered {
 		t.Errorf("notes %+v", n)
 	}
 }
 
-// The watch never compacts a session Emil took over: his held answer goes in as it is.
-func TestTheWatchDeliversEmilsAnswerWithoutCompactingHisSession(t *testing.T) {
+// A session Emil took over is never compacted: his answer goes in at once, typed, as it is.
+func TestEmilsAnswerGoesIntoHisSessionWithoutCompactingIt(t *testing.T) {
 	id, bin := deskStarted(t)
 	writeContext(t, id, trackCompactAt+20_000)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "delivered to cleanup\n" {
 		t.Fatalf("Emil's send: %d %q", code, out)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
@@ -158,8 +164,8 @@ func TestTheWatchDeliversEmilsAnswerWithoutCompactingHisSession(t *testing.T) {
 	if out := waitDesk(t); strings.Contains(out, "compacting") {
 		t.Fatalf("compacted Emil's session:\n%s", out)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); strings.Contains(n, compactPrompt) || !strings.Contains(n, "go with 1") {
-		t.Errorf("resumed with %q", n)
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "go with 1\n<end>\n" {
+		t.Errorf("typed %q", n)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].From != "emil" || !n[0].Delivered {
 		t.Errorf("notes %+v", n)

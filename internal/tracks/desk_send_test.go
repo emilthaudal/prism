@@ -68,7 +68,7 @@ func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	if out, code := do("send", "cleanup", "  - also run the linter"); code != 0 || out != "delivered to cleanup\n" {
 		t.Fatalf("send: %d %q", code, out)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "stop aaaaaaa1\nresume "+id+" -- 5\n" {
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
 		t.Errorf("claude calls:\n%s", calls)
 	}
 	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "- also run the linter\n<end>\n" {
@@ -77,7 +77,7 @@ func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	if n := notes(t, id); len(n) != 1 || n[0].From != "desk" || n[0].Held || !n[0].Delivered {
 		t.Errorf("notes %+v", n)
 	}
-	// The resumed prompt is the note, so the session stays the desk's.
+	// The typed prompt is the note, so the session stays the desk's.
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "- also run the linter"})
 	if s, _ := deskSessionRow(t, id); s.Owner != "desk" {
 		t.Errorf("the delivered note handed the session to Emil: %+v", s)
@@ -93,27 +93,37 @@ func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	}
 }
 
-func TestSendHoldsOneNoteWhileTheSessionWorksAndTheWatchDeliversItAtStop(t *testing.T) {
+func TestSendTypesANoteIntoAWorkingSessionAndHoldsItOnlyWhileBlocked(t *testing.T) {
 	id, bin := deskStarted(t)
-	for _, c := range []struct{ args []string }{
-		{[]string{"send", "cleanup", "first thing"}},
-		{[]string{"send", "cleanup", "second thing"}},
-	} {
-		if out, code := do(c.args...); code != 0 || out != "held for cleanup: delivered when it stops\n" {
-			t.Fatalf("%v: %d %q", c.args, code, out)
+	// A working session takes each note at once as typed input, without a stop or a resume.
+	for _, text := range []string{"first thing", "second thing"} {
+		if out, code := do("send", "cleanup", text); code != 0 || out != "delivered to cleanup\n" {
+			t.Fatalf("send %q: %d %q", text, code, out)
 		}
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Text != "first thing\n\nsecond thing" || !n[0].Held || n[0].Delivered {
-		t.Fatalf("appended: %+v", n)
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\nattach aaaaaaa1\n" {
+		t.Errorf("claude calls:\n%s", calls)
 	}
-	if out, code := do("send", id, "only this", "--replace"); code != 0 || out != "held for cleanup: delivered when it stops\n" {
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "first thing\n<end>\nsecond thing\n<end>\n" {
+		t.Errorf("typed text %q", n)
+	}
+	if n := notes(t, id); len(n) != 2 || n[0].Held || !n[0].Delivered || n[1].Held || !n[1].Delivered {
+		t.Fatalf("notes %+v", n)
+	}
+	// A session waiting on a prompt holds the note: typing would answer the prompt.
+	os.Remove(filepath.Join(bin, "claude.calls"))
+	bgHook(t, map[string]any{"hook_event_name": "Notification", "session_id": id, "message": "Claude needs your permission to use Bash"})
+	for _, c := range [][]string{{"send", "cleanup", "third"}, {"send", "cleanup", "fourth"}} {
+		if out, code := do(c...); code != 0 || out != "held for cleanup: it waits on a prompt, so the note goes in when it stops\n" {
+			t.Fatalf("%v: %d %q", c, code, out)
+		}
+	}
+	if out, code := do("send", id, "only this", "--replace"); code != 0 || !strings.HasPrefix(out, "held for cleanup") {
 		t.Fatalf("replace: %d %q", code, out)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Text != "only this" {
-		t.Fatalf("replaced: %+v", n)
+	if n := notes(t, id); len(n) != 3 || n[2].Text != "only this" || !n[2].Held {
+		t.Fatalf("held: %+v", n)
 	}
-	// Blocked holds too.
-	bgHook(t, map[string]any{"hook_event_name": "Notification", "session_id": id, "message": "Claude needs your permission to use Bash"})
 	if out := waitDesk(t); strings.Contains(out, "delivered") || exists(filepath.Join(bin, "claude.calls")) {
 		t.Fatalf("delivered to a blocked session:\n%s", out)
 	}
@@ -122,16 +132,11 @@ func TestSendHoldsOneNoteWhileTheSessionWorksAndTheWatchDeliversItAtStop(t *test
 	if out := waitDesk(t); out != "delivered note to cleanup\ncleanup done: Done with the first part.\n" {
 		t.Fatalf("wait --desk:\n%s", out)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "only this\n<end>\n" {
-		t.Errorf("delivered text %q", n)
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
+		t.Errorf("the watch's delivery: %q", calls)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
+	if n := notes(t, id); len(n) != 3 || n[2].Held || !n[2].Delivered {
 		t.Errorf("after delivery: %+v", n)
-	}
-	// Delivering stops the session for a moment: the watch does not report that.
-	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
-	if out := waitDesk(t); strings.Contains(out, "stopped") || strings.Contains(out, "delivered") {
-		t.Errorf("after delivery:\n%s", out)
 	}
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "only this"})
 	if s, _ := deskSessionRow(t, id); s.Owner != "desk" {
@@ -139,13 +144,29 @@ func TestSendHoldsOneNoteWhileTheSessionWorksAndTheWatchDeliversItAtStop(t *test
 	}
 }
 
+func TestANoteIsNotTypedIntoASessionShowingAPrompt(t *testing.T) {
+	id, bin := deskStarted(t)
+	if err := os.WriteFile(filepath.Join(bin, "claude.dialog"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "typing would answer") {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "" {
+		t.Errorf("typed into a prompt: %q", n)
+	}
+	if n := notes(t, id); len(n) != 1 || !n[0].Held || n[0].Delivered {
+		t.Errorf("notes %+v", n)
+	}
+}
+
 func TestAFailedDeliveryKeepsTheNoteHeld(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	if err := os.WriteFile(filepath.Join(bin, "claude.resumefail"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "claude.attachfail"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "No conversation found") {
+	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "No session matching") {
 		t.Fatalf("send: %d %q", code, out)
 	}
 	if n := notes(t, id); len(n) != 1 || !n[0].Held || n[0].Delivered {

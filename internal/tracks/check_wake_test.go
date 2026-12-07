@@ -63,17 +63,18 @@ func TestApprovedCheckWakesAnIdleDeskSession(t *testing.T) {
 	}
 }
 
-// While the desk's session works, the note waits for it to stop, as tracks send's does.
-func TestCheckNoteToAWorkingDeskSessionIsHeld(t *testing.T) {
+// While the desk's session works, the note is typed in at once, as tracks send's is: the
+// session queues it for when its turn allows.
+func TestCheckNoteGoesIntoAWorkingDeskSessionAtOnce(t *testing.T) {
 	id, bin, ans, eval := checkedDeskTrack(t)
 	*ans = yes
-	if out, _ := checks(t, false, eval); !strings.Contains(out, "the note waits until its session stops") {
+	if out, _ := checks(t, false, eval); !strings.Contains(out, "woke its session") {
 		t.Fatalf("check: %q", out)
 	}
-	if exists(filepath.Join(bin, "claude.calls")) {
-		t.Errorf("woke a working session")
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
+		t.Errorf("claude calls %q", calls)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Text != "[check] pr 12 approved" || !n[0].Held {
+	if n := notes(t, id); len(n) != 1 || n[0].Text != "[check] pr 12 approved" || n[0].Held || !n[0].Delivered {
 		t.Errorf("notes %+v", n)
 	}
 	if a := cleanupAsks(t); len(a) != 0 {

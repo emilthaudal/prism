@@ -107,12 +107,26 @@ func compactState(id string) (running, ended bool) {
 	return false, true
 }
 
+const compactFirst = "its context is compacted first"
+
+// holdFor says why the note n, which SendNote claimed for session s, waits for the watch, ""
+// when it goes in now. A busy session takes it as typed input, so only a compaction already
+// running holds it there; an idle one may first be compacted or go on in a fresh session.
+func holdFor(s store.Session, n store.NoteSend) string {
+	if !n.Busy {
+		return holdForWatch(s)
+	}
+	if running, _ := compactState(s.ID); running {
+		return compactFirst
+	}
+	return ""
+}
+
 // holdForWatch says why a note for the idle session s waits for the watch, "" when it goes in
 // now: s is being compacted or is past trackCompactAt, or it reached a milestone and goes on in
 // a fresh session (freshDue). A session Emil owns is never compacted or ended by the watch:
 // its context is his to keep.
 func holdForWatch(s store.Session) string {
-	const compactFirst = "its context is compacted first"
 	running, ended := compactState(s.ID)
 	switch {
 	case running:

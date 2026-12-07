@@ -146,7 +146,7 @@ echo resumed >> "$d/calls"
 	old := exitWait
 	exitWait = 300 * time.Millisecond
 	defer func() { exitWait = old }()
-	err := deliverNote(store.Session{ID: reapCut, Host: "background"}, "note")
+	err := resumeWith(store.Session{ID: reapCut, Host: "background"}, "note")
 	if err == nil || !strings.Contains(err.Error(), "still runs") {
 		t.Fatalf("err %v", err)
 	}

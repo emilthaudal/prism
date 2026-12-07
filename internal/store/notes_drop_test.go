@@ -11,7 +11,7 @@ func heldNoteOnTrack(t *testing.T, s *Store, track, id string) {
 	if _, err := s.db.Exec(`UPDATE sessions SET track_id = (SELECT id FROM tracks WHERE name = ?) WHERE id = ?`, track, id); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.SendNote(id, "desk", "later", false, false); err != nil || n.Deliver {
+	if n, err := holdNote(t, s, id, "desk", "later"); err != nil || n.Deliver {
 		t.Fatalf("held note: %+v, %v", n, err)
 	}
 }

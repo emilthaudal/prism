@@ -15,28 +15,31 @@ var ErrEmils = errors.New("the session is Emil's")
 // note held when Emil took the session over waits until he gives it back.
 const noteFor = `(s.owner = 'desk' OR (s.owner = 'emil' AND m.from_kind = 'emil'))`
 
-// NoteSend is what SendNote did: the note's message id and its whole text, and whether the
-// caller must deliver it now (the session is neither working nor blocked) or it stays held.
+// NoteSend is what SendNote did: the note's message id and its whole text, whether the caller
+// must deliver it now or it stays held (the session is blocked), and whether the session is busy
+// (busyWhere), when the note goes into its running turn as typed input.
 type NoteSend struct {
 	ID      int64
 	Text    string
 	Deliver bool
+	Busy    bool
 }
 
 // noteSep goes between a held note and the text a later send adds to it.
 const noteSep = "\n\n"
 
-// busyWhere is the condition, on a sessions row s, under which a note waits: the session works,
-// is blocked, or ended its turn while its subagents still run. Delivering stops the session and
-// resumes it, which would cut those subagents' work, or fork the session while its process
-// lives on for them (EMI-426). A background watcher does not hold a note: a recurring wakeup is
-// listed again at every Stop and would hold it for good.
+// busyWhere is the condition, on a sessions row s, under which the watch leaves a held note
+// alone: the session works, is blocked, or ended its turn while its subagents still run. A
+// background watcher does not count: a recurring wakeup is listed again at every Stop and would
+// hold a note for good.
 const busyWhere = `(s.status IN ('working', 'blocked') OR EXISTS (
 	SELECT 1 FROM session_subagents a WHERE a.session_id = s.id AND a.status = 'working' AND a.agent_id NOT LIKE 'bg:%'))`
 
-// SendNote adds text to the session's one held note, or replaces it, and when the session is
-// not busy (busyWhere), or now is true, claims the note for delivery: it is stamped delivered
-// before the caller resumes the session, so the hook reads the prompt it brings as the desk's.
+// SendNote adds text to the session's one held note, or replaces it, and unless the session is
+// blocked, or when now is true, claims the note for delivery: it is stamped delivered before the
+// caller types it in or resumes the session, so the hook reads the prompt it brings as the
+// desk's. A busy session takes it as typed input, queued until its turn allows, so neither its
+// turn nor its subagents stop; a blocked one holds it, since typing would answer its prompt.
 // now is for a session the desk or Emil confirmed is stuck.
 func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSend, error) {
 	if s.stale {
@@ -45,8 +48,8 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 	var out NoteSend
 	err := s.tx(func(tx *wtx) error {
 		var owner string
-		var busy bool
-		if err := tx.QueryRow(`SELECT owner, `+busyWhere+` FROM sessions s WHERE id = ?`, session).Scan(&owner, &busy); err != nil {
+		var blocked bool
+		if err := tx.QueryRow(`SELECT owner, s.status = 'blocked', `+busyWhere+` FROM sessions s WHERE id = ?`, session).Scan(&owner, &blocked, &out.Busy); err != nil {
 			return err
 		}
 		if owner != "desk" && (owner != "emil" || from != "emil") {
@@ -79,7 +82,7 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 				return err
 			}
 		}
-		if busy && !now {
+		if blocked && !now {
 			return nil
 		}
 		out.Deliver = true

@@ -11,7 +11,7 @@ func TestEmilsNoteReachesASessionHeTookOverAndTheDesksWaits(t *testing.T) {
 	s := newStore(t)
 	startDeskOwned(t, s, "mine")
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "mine", Prompt: "go", StartPrompt: "go"})
-	if n, err := s.SendNote("mine", "desk", "desk heads-up", false, false); err != nil || n.Deliver {
+	if n, err := holdNote(t, s, "mine", "desk", "desk heads-up"); err != nil || n.Deliver {
 		t.Fatalf("desk note while working: %+v, %v", n, err)
 	}
 	if err := s.SetOwner("mine", "emil"); err != nil {
@@ -21,7 +21,7 @@ func TestEmilsNoteReachesASessionHeTookOverAndTheDesksWaits(t *testing.T) {
 	if _, err := s.SendNote("mine", "desk", "more", false, false); !errors.Is(err, ErrEmils) {
 		t.Fatalf("desk note to Emil's session: %v, want ErrEmils", err)
 	}
-	n, err := s.SendNote("mine", "emil", "Emil's answer: 1", false, false)
+	n, err := holdNote(t, s, "mine", "emil", "Emil's answer: 1")
 	if err != nil || n.Deliver || n.Text != "Emil's answer: 1" {
 		t.Fatalf("Emil's note while working: %+v, %v", n, err)
 	}
@@ -58,7 +58,7 @@ func TestADesksNoteHeldBeforeATakeoverIsNotClaimed(t *testing.T) {
 	s := newStore(t)
 	startDeskOwned(t, s, "taken")
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "taken", Prompt: "go", StartPrompt: "go"})
-	if _, err := s.SendNote("taken", "desk", "desk heads-up", false, false); err != nil {
+	if _, err := holdNote(t, s, "taken", "desk", "desk heads-up"); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
