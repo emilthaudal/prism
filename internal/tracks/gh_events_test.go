@@ -116,8 +116,33 @@ func TestGhEventReconcileStopsGoneListeners(t *testing.T) {
 	w.reconcile(ctx, ghTargets([]*Card{prCard("a", "pr acme/app#7 merged"), prCard("b", "pr acme/app#8 merged")}))
 	w.reconcile(ctx, ghTargets([]*Card{prCard("a", "pr acme/app#9 merged")}))
 	ghEventually(t, "deleted", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.deleted) == 2 })
-	if len(w.running) != 1 || w.running["a"].url != "https://github.com/acme/app/pull/9" {
-		t.Fatalf("running %v", w.running)
+	for pr := range w.running {
+		if len(w.running) != 1 || pr.url != "https://github.com/acme/app/pull/9" {
+			t.Fatalf("running %v", w.running)
+		}
+	}
+}
+
+// Two tracks on one PR share its listener: an event wakes both, and the one leaving neither stops
+// it nor deletes the subscription the other still listens on.
+func TestGhEventTracksOnOnePRShareItsListener(t *testing.T) {
+	src, woke, mu := newFakeEvents(), map[string]int{}, sync.Mutex{}
+	w := newGhWatcher(src, func(n string) { mu.Lock(); woke[n]++; mu.Unlock() }, t.Logf)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.reconcile(ctx, ghTargets([]*Card{prCard("a", "pr acme/app#7 merged"), prCard("b", "pr acme/app#7 approved")}))
+	if len(w.running) != 1 {
+		t.Fatalf("listeners: %v", w.running)
+	}
+	src.ch("https://github.com/acme/app/pull/7") <- struct{}{}
+	ghEventually(t, "both woke", func() bool { mu.Lock(); defer mu.Unlock(); return woke["a"] == 1 && woke["b"] == 1 })
+	w.reconcile(ctx, ghTargets([]*Card{prCard("b", "pr acme/app#7 approved")}))
+	src.ch("https://github.com/acme/app/pull/7") <- struct{}{}
+	ghEventually(t, "b woke again", func() bool { mu.Lock(); defer mu.Unlock(); return woke["b"] == 2 })
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if len(src.deleted) != 0 || woke["a"] != 1 {
+		t.Fatalf("deleted %v, woke %v", src.deleted, woke)
 	}
 }
 

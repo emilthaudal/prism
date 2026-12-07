@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -63,9 +64,12 @@ func ghTargets(cards []*Card) map[string]prTarget {
 
 var remoteRepo = regexp.MustCompile(`github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$`)
 
+// ghWatch is one PR's listener and the tracks it wakes. Two tracks waiting on one PR share it:
+// a listener of their own each would delete the other's subscription, which gh keys by the PR
+// (as-1997 and agents-md-docs-prs on rma-platform#221, 7 Dec).
 type ghWatch struct {
-	prTarget
 	cancel context.CancelFunc
+	names  []string
 }
 
 type ghWatcher struct {
@@ -75,50 +79,68 @@ type ghWatcher struct {
 	back func(failures int) time.Duration
 
 	mu      sync.Mutex
-	running map[string]ghWatch
+	running map[prTarget]ghWatch
 	denied  map[string]bool // accounts that answered 403
 	wg      sync.WaitGroup
 }
 
 func newGhWatcher(src eventSource, wake func(string), logf func(string, ...any)) *ghWatcher {
-	return &ghWatcher{src: src, wake: wake, logf: logf, running: map[string]ghWatch{}, denied: map[string]bool{},
+	return &ghWatcher{src: src, wake: wake, logf: logf, running: map[prTarget]ghWatch{}, denied: map[string]bool{},
 		back: func(n int) time.Duration { return min(ghEventBackMin<<min(n, 6), ghEventBackMax) }}
 }
 
-// reconcile starts a listener for each new target and stops the one of each track that is gone
-// or names another PR, deleting its subscription.
+// reconcile starts a listener for each PR the open tracks newly name, and stops the one of each
+// PR no track names any more, deleting its subscription.
 func (w *ghWatcher) reconcile(ctx context.Context, want map[string]prTarget) {
+	byPR := map[prTarget][]string{}
+	for name, t := range want {
+		byPR[t] = append(byPR[t], name)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for name, cur := range w.running {
-		if t, ok := want[name]; !ok || t != cur.prTarget {
-			cur.cancel()
-			delete(w.running, name)
-			go func() {
-				if err := w.src.Delete(cur.acct, cur.url); err != nil {
-					w.logf("deleting the event subscription for %s: %v", cur.url, err)
-				}
-			}()
+	for t, cur := range w.running {
+		names, ok := byPR[t]
+		if ok {
+			cur.names = names
+			w.running[t] = cur
+			continue
 		}
+		cur.cancel()
+		delete(w.running, t)
+		go func() {
+			if err := w.src.Delete(t.acct, t.url); err != nil {
+				w.logf("deleting the event subscription for %s: %v", t.url, err)
+			}
+		}()
 	}
-	for name, t := range want {
-		if _, ok := w.running[name]; ok || w.denied[t.acct] {
+	for t, names := range byPR {
+		if _, ok := w.running[t]; ok || w.denied[t.acct] {
 			continue
 		}
 		lctx, cancel := context.WithCancel(ctx)
-		w.running[name] = ghWatch{t, cancel}
+		w.running[t] = ghWatch{cancel, names}
 		w.wg.Add(1)
-		go func() { defer w.wg.Done(); w.listen(lctx, name, t) }()
+		go func() { defer w.wg.Done(); w.listen(lctx, t) }()
+	}
+}
+
+// wakeAll wakes each track that names the PR.
+func (w *ghWatcher) wakeAll(t prTarget) {
+	w.mu.Lock()
+	names := slices.Clone(w.running[t].names)
+	w.mu.Unlock()
+	for _, n := range names {
+		w.wake(n)
 	}
 }
 
 // listen keeps one listener alive, restarting it with backoff, until ctx ends or the account
 // turns out not to be enrolled.
-func (w *ghWatcher) listen(ctx context.Context, name string, t prTarget) {
+func (w *ghWatcher) listen(ctx context.Context, t prTarget) {
 	failures := 0
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := w.src.Listen(ctx, t.acct, t.url, func() { w.wake(name) })
+		err := w.src.Listen(ctx, t.acct, t.url, func() { w.wakeAll(t) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -147,9 +169,9 @@ func (w *ghWatcher) listen(ctx context.Context, name string, t prTarget) {
 
 func (w *ghWatcher) stop() {
 	w.mu.Lock()
-	for name, cur := range w.running {
+	for t, cur := range w.running {
 		cur.cancel()
-		delete(w.running, name)
+		delete(w.running, t)
 	}
 	w.mu.Unlock()
 	w.wg.Wait()
