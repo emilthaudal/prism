@@ -73,8 +73,11 @@ func parseCheck(s string) (check, bool) {
 func (c check) ghArgs() []string {
 	if c.kind == "pr" {
 		fields := "state,reviewDecision,statusCheckRollup"
-		if c.want == "unreviewed" {
+		switch c.want {
+		case "unreviewed":
 			fields += ",reviewRequests"
+		case "review":
+			fields = "author,reviews"
 		}
 		if repo, n, ok := strings.Cut(c.arg, "#"); ok {
 			return []string{"pr", "view", n, "--repo", repo, "--json", fields}
@@ -170,11 +173,25 @@ func (c check) answer(b []byte) (string, error) {
 		State, ReviewDecision string
 		StatusCheckRollup     []rollupItem
 		ReviewRequests        []struct{ Login string }
+		Author                struct{ Login string }
+		Reviews               []struct {
+			Author      struct{ Login string }
+			State       string
+			SubmittedAt string
+		}
 	}
 	if err := json.Unmarshal(b, &pr); err != nil {
 		return "", err
 	}
 	switch c.want {
+	case "review": // the newest review by anyone but the PR's author as "time login STATE", "" for none
+		at, last := "", ""
+		for _, r := range pr.Reviews {
+			if r.Author.Login != pr.Author.Login && r.SubmittedAt >= at {
+				at, last = r.SubmittedAt, r.SubmittedAt+" "+r.Author.Login+" "+r.State
+			}
+		}
+		return last, nil
 	case "state":
 		return prState(pr.State, pr.ReviewDecision, pr.StatusCheckRollup), nil
 	case "unreviewed": // open, green, nobody asked to review it

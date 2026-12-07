@@ -186,3 +186,53 @@ func TestStaleCheckStalls(t *testing.T) {
 		t.Errorf("a healthy waiting track stalled: %+v", got)
 	}
 }
+
+// Retro of im-165: a review on a watched PR wakes the desk's session though the check's own
+// answer (here, not merged) stays the same, once per review, and never for a review that was
+// there before the check first ran.
+func TestNewReviewWakesTheDeskSession(t *testing.T) {
+	id, bin := deskStarted(t)
+	if out, code := cardIn("where: #232 waits on platform\ncheck: pr acme/infra#232 merged\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("card: %d %s", code, out)
+	}
+	review := "2026-11-30T10:20:00Z platform-bot COMMENTED"
+	eval := func(_ string, c check) (string, error) {
+		if c.want == "review" {
+			return review, nil
+		}
+		return no, nil
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "#232 is queued."})
+	if out, _ := checks(t, false, eval); strings.Contains(out, "new review") {
+		t.Fatalf("an old review woke it: %q", out)
+	}
+	review = "2026-11-30T12:05:00Z jensrotne COMMENTED"
+	out, errs := checks(t, false, eval)
+	if !strings.Contains(out, "cleanup: new review on pr acme/infra#232, woke its session") || errs != "" {
+		t.Fatalf("check: %q %q", out, errs)
+	}
+	want := "[review] pr acme/infra#232: jensrotne reviewed it (COMMENTED); read it and act on it (gh pr view 232 --repo acme/infra --comments)\n<end>\n"
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+		t.Errorf("delivered %q", n)
+	}
+	if out, _ := checks(t, false, eval); strings.Contains(out, "new review") {
+		t.Errorf("the same review woke it twice: %q", out)
+	}
+	if a := cleanupAsks(t); len(a) != 0 {
+		t.Errorf("Emil got an ask: %+v", a)
+	}
+}
+
+func TestReviewAnswerSkipsThePRAuthor(t *testing.T) {
+	c := check{"pr", "12", "review"}
+	got, err := c.answer([]byte(`{"author":{"login":"me"},"reviews":[
+		{"author":{"login":"jens"},"state":"COMMENTED","submittedAt":"2026-11-30T12:05:00Z"},
+		{"author":{"login":"me"},"state":"COMMENTED","submittedAt":"2026-11-30T12:15:00Z"},
+		{"author":{"login":"emil"},"state":"APPROVED","submittedAt":"2026-11-30T12:40:00Z"}]}`))
+	if err != nil || got != "2026-11-30T12:40:00Z emil APPROVED" {
+		t.Errorf("got %q %v", got, err)
+	}
+	if got, _ := c.answer([]byte(`{"author":{"login":"me"},"reviews":[{"author":{"login":"me"},"state":"COMMENTED","submittedAt":"x"}]}`)); got != "" {
+		t.Errorf("own review: %q", got)
+	}
+}

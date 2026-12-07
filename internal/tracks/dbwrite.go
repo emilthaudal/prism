@@ -471,6 +471,7 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 			}
 		}
 	}()
+	woke := map[string]bool{}
 	for _, v := range vs {
 		c := cardOf(v)
 		text := c.Meta["check"]
@@ -513,12 +514,16 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		case err != nil: // store.ErrCardChanged says the next run retries
 			fmt.Fprintf(errw, "%s: %v\n", c.Name, err)
 		case res.Wake != "":
+			woke[c.Name] = true
 			fmt.Fprintf(out, "%s: %q is %s, %s\n", c.Name, text, got, wakeCheck(c.Name, res.Wake, checkNote(text, ans), errw))
 		case res.Fired:
 			fmt.Fprintf(out, "%s: %q is %s, added an ask\n", c.Name, text, got)
 		default:
 			fmt.Fprintf(out, "%s: %q is %s, unchanged\n", c.Name, text, got)
 		}
+	}
+	if !dry {
+		reviewWakes(st, vs, only, woke, eval, out, errw)
 	}
 	if only != "" {
 		return nil

@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -208,4 +209,19 @@ func (s *Store) DeliverReports(ids []int64) error {
 		}
 		return nil
 	})
+}
+
+// TrackDeskSession is the track's newest session when the desk owns it, "" otherwise: the
+// session a check wakes, as RecordCheck picks it.
+func (s *Store) TrackDeskSession(trackID int64) (string, error) {
+	var id string
+	err := s.read(func(q querier) error {
+		err := q.QueryRow(`SELECT id FROM sessions WHERE track_id = ? AND owner = 'desk'
+			AND id = (SELECT id FROM sessions WHERE track_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1)`, trackID, trackID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return id, err
 }
