@@ -64,6 +64,28 @@ func TestAtCheckIsYesOnceItsTimeHasCome(t *testing.T) {
 	}
 }
 
+func TestAWakeDuringThePollWaitsForIt(t *testing.T) {
+	th, _ := setup(t)
+	waitingCard(t, th, "w", "at 2000-01-01 00:00")
+	importFixture() // a wake runs only on tracks.db
+	orig := readCard("w")
+	wakeBusyWait, wakeBusyStep = time.Minute, 10*time.Millisecond
+	t.Cleanup(func() { wakeBusyWait, wakeBusyStep = 2*time.Minute, 5*time.Second })
+	unlock, err := lockChecks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errb bytes.Buffer
+	done := make(chan struct{})
+	go func() { wakeTrack("w", &errb); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	unlock()
+	<-done
+	if errb.Len() != 0 || readCard("w") == orig {
+		t.Errorf("the wake was dropped: stderr %q, card unchanged %v", errb.String(), readCard("w") == orig)
+	}
+}
+
 func waitingCard(t *testing.T, th, name, chk string) string {
 	t.Helper()
 	txt := "---\nname: " + name + "\nmode: waiting   # Emil\ndir: " + th + "\ncheck: " + chk + "\nupdated: 2026-01-01T00:00:00Z\n---\n## Goal\nG\n\n## Needs me\n\n## Standing orders\n- x\n"

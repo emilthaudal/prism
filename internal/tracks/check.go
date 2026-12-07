@@ -355,10 +355,12 @@ func lockChecks() (func(), error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, errors.New("another tracks check is running")
+		return nil, errChecksBusy
 	}
 	return func() { f.Close() }, nil
 }
+
+var errChecksBusy = errors.New("another tracks check is running")
 
 // moveRenamedChecks files a renamed track's stored answers under its new name, so asks Emil
 // has answered do not come back. Stored answers are keyed "NAME: CHECK".

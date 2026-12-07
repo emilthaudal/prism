@@ -241,16 +241,28 @@ func (ghEvents) Delete(acct, prURL string) error {
 	return nil
 }
 
-var wakeMu sync.Mutex
+var (
+	wakeMu sync.Mutex
+	// wakeBusyWait and wakeBusyStep bound how long a wake waits out a check run that holds the
+	// lock; vars so a test need not wait seconds.
+	wakeBusyWait, wakeBusyStep = 2 * time.Minute, 5 * time.Second
+)
 
-// wakeTrack runs the one track's check now, outside the poll.
+// wakeTrack runs the one track's check now, outside the poll. A wake that lands while the poll
+// runs waits for it, since the poll may have read the PR before the event and would leave the
+// track asleep another ten minutes (security-bumps-dec7, 7 Dec).
 func wakeTrack(name string, errw io.Writer) {
 	if !storeOn() {
 		return
 	}
 	wakeMu.Lock()
 	defer wakeMu.Unlock()
-	if err := runChecksStoreFor(name, false, ghEval, io.Discard, errw); err != nil {
+	err := runChecksStoreFor(name, false, ghEval, io.Discard, errw)
+	for end := time.Now().Add(wakeBusyWait); errors.Is(err, errChecksBusy) && time.Now().Before(end); {
+		time.Sleep(wakeBusyStep)
+		err = runChecksStoreFor(name, false, ghEval, io.Discard, errw)
+	}
+	if err != nil {
 		fmt.Fprintf(errw, "prism server: waking %s's check: %v\n", name, err)
 	}
 }
