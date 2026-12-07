@@ -123,6 +123,7 @@ func TestGhEventReconcileStopsGoneListeners(t *testing.T) {
 
 // A listener that dies is restarted after the backoff.
 func TestGhEventDeadListenerRestarts(t *testing.T) {
+	t.Setenv("TRACKS_GH_ACCOUNTS", "") // the listener counts gh's own login, whatever the machine's env names
 	src := &dyingEvents{fakeEvents: newFakeEvents()}
 	w := newGhWatcher(src, func(string) {}, t.Logf)
 	w.back = func(int) time.Duration { return time.Millisecond }

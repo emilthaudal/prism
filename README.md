@@ -33,7 +33,7 @@ Two weeks of steering agents by hand (2-16 Nov 2026, 480 interventions) showed t
 
 **Tiers and standing orders.** A track's tier is set by the riskiest thing it touches, and it decides what the agent may do alone: tier 1 commits and merges, tier 2 opens and lands reviewed PRs, tier 3 stops at a reviewed PR and asks before anything that can't be undone. Standing orders (`tracks orders`) only ever hold agents back.
 
-**Checks.** `tracks check` runs every 10 minutes under launchd and checks what waiting tracks wait on (`pr N approved`, `ci BRANCH green`). When the answer changes, it wakes the track's session or puts a question in the queue, so you never type "CI is green now".
+**Checks.** `tracks check` runs every 10 minutes under launchd and checks what waiting tracks wait on (`pr N approved`, `ci BRANCH green`, `at 2026-12-08 09:00`). When the answer changes, it wakes the track's session or puts a question in the queue, so you never type "CI is green now".
 
 ## The windows
 

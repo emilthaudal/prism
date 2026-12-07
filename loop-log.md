@@ -5,3 +5,13 @@
 
 ## Decisions for Emil
 - Treated "repeated finished for a parked track" as: parked tracks should be silent to the idle watch. The re-flag key also includes the session's UpdatedAt, so a touched session can repeat; left as is until seen in use.
+
+# Dec 7 loop (prism-self-improvement-dec7, branch worktree-prism-self-improvement-dec7)
+
+## Changes
+- Turn 1: new check kind `at YYYY-MM-DD HH:MM` (local) turns yes once its time comes, so a track waiting on a registry release-age gate or a known day can wake itself (check.go, skill/track/SKILL.md, README). Tests: TestParseCheck (valid + 5 hostile forms), TestAtCheckIsYesOnceItsTimeHasCome; full `go test ./internal/tracks` green after also fixing TestGhEventDeadListenerRestarts, which failed on this machine because TRACKS_GH_ACCOUNTS leaked into it (pre-existing, 3/3 fails before, passes after).
+
+## Decisions for Emil
+- Gap 1 split: a set-time wake (`at ...`) ships first; a check that polls a registry for a version's release age is left until a set time proves too coarse, since the gate's clear date is known when the track starts waiting.
+- `at` takes a full local date and minute only, no bare `HH:MM`: a daily time would flip back to no each midnight and wake the track a second time.
+- The card template's `check:` comment still lists only pr/ci forms; changing it would re-render every card and four fixtures for a hint the skill already gives.
