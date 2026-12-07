@@ -19,6 +19,7 @@ func TestParseCheck(t *testing.T) {
 		"ci main green":             {"ci", "main", "green"},
 		"ci feat/EMI-277_x.y green": {"ci", "feat/EMI-277_x.y", "green"},
 		"ci release/2026.11 green":  {"ci", "release/2026.11", "green"},
+		"at 2026-12-08 09:00":       {"at", "2026-12-08 09:00", "passed"},
 	}
 	for in, want := range valid {
 		got, ok := parseCheck(in)
@@ -38,12 +39,50 @@ func TestParseCheck(t *testing.T) {
 		"pr 1234567890 merged", " pr 1 merged", "ci main red",
 		"ci ../x green", "ci a//b green", "ci x/ green", "ci /x green", "ci a..b green", "ci .x green",
 		"ci a/.b green", "ci x.lock green", "ci a/x.lock/b green", "ci x. green", "ci HEAD green",
+		"at 2026-13-08 09:00", "at 2026-12-08 9:00", "at 2026-12-08T09:00", "at 2026-12-08 09:00 x", "at 09:00",
 		"ci a@{1} green", "ci a?b green", "ci a%2e%2e green", "ci a/-b green",
 	}
 	for _, in := range hostile {
 		if c, ok := parseCheck(in); ok {
 			t.Errorf("parseCheck(%q) accepted: %+v", in, c)
 		}
+	}
+}
+
+func TestAtCheckIsYesOnceItsTimeHasCome(t *testing.T) {
+	c, _ := parseCheck("at 2026-12-08 09:00")
+	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.Local)
+	if got := atAnswer(c, at.Add(-time.Minute)); got != no {
+		t.Errorf("a minute before: %s", got)
+	}
+	if got := atAnswer(c, at); got != yes {
+		t.Errorf("on the minute: %s", got)
+	}
+	// ghEval answers it without gh or a git dir, so tracks card's vet passes any dir.
+	if got, err := ghEval("", check{"at", "2000-01-01 00:00", "passed"}); err != nil || got != yes {
+		t.Errorf("ghEval = %q, %v", got, err)
+	}
+}
+
+func TestAWakeDuringThePollWaitsForIt(t *testing.T) {
+	th, _ := setup(t)
+	waitingCard(t, th, "w", "at 2000-01-01 00:00")
+	importFixture() // a wake runs only on tracks.db
+	orig := readCard("w")
+	wakeBusyWait, wakeBusyStep = time.Minute, 10*time.Millisecond
+	t.Cleanup(func() { wakeBusyWait, wakeBusyStep = 2*time.Minute, 5*time.Second })
+	unlock, err := lockChecks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errb bytes.Buffer
+	done := make(chan struct{})
+	go func() { wakeTrack("w", &errb); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	unlock()
+	<-done
+	if errb.Len() != 0 || readCard("w") == orig {
+		t.Errorf("the wake was dropped: stderr %q, card unchanged %v", errb.String(), readCard("w") == orig)
 	}
 }
 

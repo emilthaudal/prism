@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -75,12 +76,12 @@ func TestSyncIssues(t *testing.T) {
 				}
 				return tr
 			},
-			prs:     func(string, string) (prSignal, error) { return p, nil },
+			prs:     func(string, []string, string) (prSignal, error) { return p, nil },
 			working: func() map[string]bool { return map[string]bool{"t": working} },
 		}
 	}
 	var out, errw bytes.Buffer
-	syncIssues([]*Card{issueCard("EMI-1, AS-2, https://example.com")}, false, deps(prSignal{Open: true}, true, ft), &out, &errw)
+	syncIssues([]*Card{issueCard("EMI-1, AS-2, https://example.com")}, nil, false, deps(prSignal{Open: true}, true, ft), &out, &errw)
 	if len(ft.moves) != 1 || ft.moves[0] != "EMI-1->In Review" {
 		t.Fatalf("moves %v (out %q err %q)", ft.moves, out.String(), errw.String())
 	}
@@ -88,12 +89,12 @@ func TestSyncIssues(t *testing.T) {
 		t.Errorf("out %q", out.String())
 	}
 	ft.moves, out = nil, bytes.Buffer{}
-	syncIssues([]*Card{issueCard("EMI-1")}, true, deps(prSignal{Open: true}, true, ft), &out, &errw)
+	syncIssues([]*Card{issueCard("EMI-1")}, nil, true, deps(prSignal{Open: true}, true, ft), &out, &errw)
 	if len(ft.moves) != 0 || !strings.Contains(out.String(), "would move") {
 		t.Errorf("dry run moved %v, out %q", ft.moves, out.String())
 	}
 	out = bytes.Buffer{}
-	syncIssues([]*Card{issueCard("EMI-1")}, false, deps(prSignal{}, false, ft), &out, &errw)
+	syncIssues([]*Card{issueCard("EMI-1")}, nil, false, deps(prSignal{}, false, ft), &out, &errw)
 	if len(ft.moves) != 0 || out.Len() != 0 {
 		t.Errorf("no signal moved %v, out %q", ft.moves, out.String())
 	}
@@ -170,5 +171,40 @@ func TestTrackerForNeedsCredentials(t *testing.T) {
 	t.Setenv("TRACKS_JIRA_API_TOKEN", "t")
 	if trackerFor("EMI-1") == nil || trackerFor("AS-1") == nil {
 		t.Fatal("no tracker with credentials")
+	}
+}
+
+// A track whose dir is a folder of repos finds an issue's PRs in the repos it names: its PR links
+// and its milestones' PRs, each listed once per run however many keys ask (stalled-prs-dec7 and
+// security-bumps-dec7 logged "not a git repo" for every key, every ten minutes).
+func TestIssuePRsInTheReposATrackNames(t *testing.T) {
+	c := issueCard("AS-1, AS-2, https://github.com/acme/web/pull/7")
+	repos := trackRepos(c, []string{"acme/api#3", "acme/web#9"})
+	if !slices.Equal(repos, []string{"acme/web", "acme/api"}) {
+		t.Fatalf("repos %v", repos)
+	}
+	lists := map[string]string{
+		"acme/web": `[{"state":"MERGED","title":"AS-1 fix"}]`,
+		"acme/api": `[{"state":"OPEN","headRefName":"as-2-bump"}]`,
+	}
+	calls := 0
+	orig := listRepoPRs
+	t.Cleanup(func() { listRepoPRs = orig; repoPRsCache = map[string]repoPRs{} })
+	repoPRsCache = map[string]repoPRs{}
+	listRepoPRs = func(_, repo string) ([]byte, error) { calls++; return []byte(lists[repo]), nil }
+	dir := t.TempDir() // no git repo
+	one, err := ghIssuePRs(dir, repos, "AS-1")
+	if err != nil || one != (prSignal{Merged: true}) {
+		t.Errorf("AS-1: %+v %v", one, err)
+	}
+	two, err := ghIssuePRs(dir, repos, "AS-2")
+	if err != nil || two != (prSignal{Open: true}) {
+		t.Errorf("AS-2: %+v %v", two, err)
+	}
+	if calls != 2 {
+		t.Errorf("gh calls %d, want one per repo", calls)
+	}
+	if _, err := ghIssuePRs(dir, nil, "AS-1"); err == nil {
+		t.Error("no repo and no links: want the error")
 	}
 }

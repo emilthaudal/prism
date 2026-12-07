@@ -14,6 +14,20 @@ import Testing
         #expect(Board(s).placements[s.sessions[i].id] != Board(try loadFixture()).placements[s.sessions[i].id])
     }
 
+    @Test func aLandedSessionStaysListedWhileItIsEmilsSoHeCanGiveItBack() {
+        var s = Snapshot()
+        s.tracks = [Track(id: "1", name: "a", mode: "background")]
+        let merged = Changes(added: 1, removed: 0, merged: true)
+        s.sessions = [
+            Session(id: "mine", track: "1", owner: "emil", status: "done", changes: merged),
+            Session(id: "desks", track: "1", status: "done", changes: merged),
+            Session(id: "loose", owner: "emil", status: "done", changes: merged),
+        ]
+        let sidebar = Sidebar(s)
+        #expect(sidebar.sections.first?.tracks.first?.primary?.id == "mine")
+        #expect(sidebar.deskSessions.map(\.id) == ["loose"])
+    }
+
     @Test func aTrackSitsInTheModeTheServerShowsItIn() {
         var s = Snapshot()
         s.tracks = [Track(id: "1", name: "a", mode: "background", shownMode: "waiting"), Track(id: "2", name: "b", mode: "background")]

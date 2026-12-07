@@ -43,6 +43,22 @@ func TestEmilsAnswerReachesAnIdleBackgroundSession(t *testing.T) {
 	}
 }
 
+// Emil's own words go out with the ask they answer quoted, as a picked option does: a note that
+// carried them as a bare "you close it" named no ask (D900).
+func TestEmilsWordsReachTheSessionWithTheirAsk(t *testing.T) {
+	id, bin := bgAsked(t)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("REX_SESSION", "")
+	if out, code := do("decide", "D1", "--text", "you close it"); code != 0 {
+		t.Fatalf("decide: %d %q", code, out)
+	}
+	want := "Emil's answer to your ask 1, \"Merge PR 12?\": you close it\n<end>\n"
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+		t.Errorf("delivered %q\nwant      %q", n, want)
+	}
+}
+
 // While the background session works, the answer is typed in at once: the session queues it
 // for when its turn allows, and nothing stops it.
 func TestAnAnswerToAWorkingBackgroundSessionGoesInAtOnce(t *testing.T) {

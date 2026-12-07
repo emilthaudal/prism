@@ -182,12 +182,17 @@ func parseCardInput(s string) (*cardUpdate, error) {
 var cardCheckEval evaluator = ghEval
 
 // vetNewCheck refuses a check: that errors when run, so a track is never left waiting on a check
-// that cannot wake it (EMI-543). A check the card already holds, or one outside the vocabulary, passes.
+// that cannot wake it (EMI-543), and one outside the vocabulary, which tracks check never runs
+// (as-1668-order-service-rename logged "unknown check" some 350 times). A check the card already
+// holds passes.
 func vetNewCheck(name string, u *cardUpdate) error {
 	text := u.meta["check"]
 	chk, ok := parseCheck(text)
 	if !ok {
-		return nil
+		if strings.TrimSpace(text) == "" {
+			return nil
+		}
+		return fmt.Errorf("check: %q is not a check tracks check can run. Write one of: pr N approved | pr N merged | pr N green | pr owner/repo#N approved | ci BRANCH green | at YYYY-MM-DD HH:MM; else leave check: empty and say how to check under waiting_on:", text)
 	}
 	if v, err := getView(name); err == nil && strings.TrimSpace(v.Track.Check) == text {
 		return nil

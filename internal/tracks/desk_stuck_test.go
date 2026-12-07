@@ -224,6 +224,22 @@ func TestAnErroringCheckDoesNotCountAsSomethingToWakeIt(t *testing.T) {
 	}
 }
 
+// A track's earlier, ended runs sit done too; only its newest session may say it is stuck.
+func TestOnlyATracksNewestSessionSpeaksForIt(t *testing.T) {
+	now := time.Now()
+	list := []store.Session{
+		{ID: "old1", TrackID: 7, UpdatedAt: now.Add(-72 * time.Hour)},
+		{ID: "live", TrackID: 7, UpdatedAt: now},
+		{ID: "old2", TrackID: 7, UpdatedAt: now.Add(-24 * time.Hour)},
+		{ID: "other", TrackID: 8, UpdatedAt: now.Add(-time.Hour)},
+		{ID: "loose"},
+	}
+	got := newestPerTrack(list)
+	if len(got) != 2 || got[7] != "live" || got[8] != "other" {
+		t.Errorf("%v", got)
+	}
+}
+
 func TestAStoppedSessionWaitingWithNothingToWakeItIsStuck(t *testing.T) {
 	id, seen := stuckSession(t)
 	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id, "reason": "other"})
@@ -232,6 +248,22 @@ func TestAStoppedSessionWaitingWithNothingToWakeItIsStuck(t *testing.T) {
 	}
 	if lines, _ := pollDesk(seen, false); !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "cleanup stuck:") }) {
 		t.Fatalf("%q", lines)
+	}
+}
+
+// A check outside the vocabulary is refused with the forms listed, instead of sitting on the card
+// unrun; an empty check: still clears it.
+func TestCardRefusesACheckOutsideTheVocabulary(t *testing.T) {
+	deskStarted(t)
+	out, code := cardIn("check: whiteaway/order-service#781 deployed to production\n", "card", "cleanup")
+	if code == 0 || !strings.Contains(out, "not a check") || !strings.Contains(out, "ci BRANCH green") {
+		t.Fatalf("%d %q", code, out)
+	}
+	if v, _ := getView("cleanup"); v.Track.Check != "" {
+		t.Errorf("check kept: %q", v.Track.Check)
+	}
+	if out, code := cardIn("check:\nwaiting_on: the deploy\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("clearing: %d %q", code, out)
 	}
 }
 

@@ -32,8 +32,11 @@ const (
 // patterns ever reaches exec, and what does match cannot start with "-".
 var (
 	// A PR may name its repo as owner/repo#N, which needs no git checkout in the track's dir.
-	prCheck     = regexp.MustCompile(`^pr ((?:[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*#)?[0-9]{1,9}) (approved|merged|green)$`)
-	ciCheck     = regexp.MustCompile(`^ci ([A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*) green$`)
+	prCheck = regexp.MustCompile(`^pr ((?:[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*#)?[0-9]{1,9}) (approved|merged|green)$`)
+	ciCheck = regexp.MustCompile(`^ci ([A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*) green$`)
+	// at DATE TIME wakes a track at a set local time, for a wait nothing on GitHub ends, such
+	// as a package version that clears a registry's release-age gate on a known day.
+	atCheck     = regexp.MustCompile(`^at ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})$`)
 	remoteOwner = regexp.MustCompile(`github\.com[:/]([A-Za-z0-9_.-]+)/`)
 	passing     = []string{"SUCCESS", "NEUTRAL", "SKIPPED"}
 )
@@ -58,6 +61,12 @@ func parseCheck(s string) (check, bool) {
 	if m := prCheck.FindStringSubmatch(s); m != nil {
 		return check{"pr", m[1], m[2]}, true
 	}
+	if m := atCheck.FindStringSubmatch(s); m != nil {
+		if _, err := time.ParseInLocation(atLayout, m[1], time.Local); err != nil {
+			return check{}, false
+		}
+		return check{"at", m[1], "passed"}, true
+	}
 	m := ciCheck.FindStringSubmatch(s)
 	if m == nil || m[1] == "HEAD" || strings.Contains(m[1], "..") || strings.HasSuffix(m[1], ".") {
 		return check{}, false
@@ -68,6 +77,14 @@ func parseCheck(s string) (check, bool) {
 		}
 	}
 	return check{"ci", m[1], "green"}, true
+}
+
+const atLayout = "2006-01-02 15:04"
+
+// atAnswer is yes once the check's local time has come.
+func atAnswer(c check, now time.Time) string {
+	t, _ := time.ParseInLocation(atLayout, c.arg, time.Local)
+	return yesNo(!now.Before(t))
 }
 
 func (c check) ghArgs() []string {
@@ -268,6 +285,9 @@ func withStderr(err error) error {
 // ghEval picks the gh account per call through GH_TOKEN, since gh auth switch would
 // change the account for every other session on the machine.
 func ghEval(dir string, c check) (string, error) {
+	if c.kind == "at" {
+		return atAnswer(c, time.Now()), nil
+	}
 	if !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("dir %q is not an absolute path", dir)
 	}
@@ -335,10 +355,12 @@ func lockChecks() (func(), error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, errors.New("another tracks check is running")
+		return nil, errChecksBusy
 	}
 	return func() { f.Close() }, nil
 }
+
+var errChecksBusy = errors.New("another tracks check is running")
 
 // moveRenamedChecks files a renamed track's stored answers under its new name, so asks Emil
 // has answered do not come back. Stored answers are keyed "NAME: CHECK".
@@ -379,6 +401,11 @@ func checkCmd(args []string, out, errw io.Writer) error {
 	dry := fl.Bool("dry-run", false, "print what would change and write nothing")
 	if err := fl.Parse(args); err != nil {
 		return err
+	}
+	if !*dry {
+		// launchd appends every run to one check.log; the stamp dates what follows it, so an
+		// error there reads as now or as last week.
+		fmt.Fprintf(errw, "== tracks check %s\n", time.Now().Format(time.RFC3339))
 	}
 	if err := runChecks(*dry, ghEval, out, errw); err != nil {
 		return err

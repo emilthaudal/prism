@@ -62,7 +62,7 @@ func typedAnswer(q store.Question) string {
 	if q.AnswerOption > 0 {
 		return answerText(q, askNumber(q), q.AnswerOption, "")
 	}
-	return q.AnswerText
+	return answerText(q, askNumber(q), 0, q.AnswerText)
 }
 
 // once makes one pass over the queued answers: the oldest of each track gets a try.
