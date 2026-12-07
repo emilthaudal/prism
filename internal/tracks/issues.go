@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -31,7 +32,7 @@ type prSignal struct{ Open, Merged bool }
 
 type issueDeps struct {
 	tracker func(key string) issueTracker // nil when the key's tracker has no credentials
-	prs     func(dir, key string) (prSignal, error)
+	prs     func(dir string, repos []string, key string) (prSignal, error)
 	working func() map[string]bool
 }
 
@@ -80,27 +81,53 @@ func keyPattern(key string) *regexp.Regexp {
 
 // syncIssues moves the issues in each track's links: to the status its work has reached. A
 // tracker without credentials, or an error, leaves the issue as it is.
-func syncIssues(cards []*Card, dry bool, d issueDeps, out, errw io.Writer) {
+// milestonePRs holds each track's milestone PR refs (owner/repo#N) by track name.
+func syncIssues(cards []*Card, milestonePRs map[string][]string, dry bool, d issueDeps, out, errw io.Writer) {
 	working := d.working()
 	for _, c := range cards {
 		if c.mode() == "parked" {
 			continue
 		}
+		repos := trackRepos(c, milestonePRs[c.Name])
 		for _, l := range c.links() {
 			if !issueKey.MatchString(l.label) {
 				continue
 			}
-			syncIssue(c, l.label, working[c.Name], dry, d, out, errw)
+			syncIssue(c, repos, l.label, working[c.Name], dry, d, out, errw)
 		}
 	}
 }
 
-func syncIssue(c *Card, key string, working, dry bool, d issueDeps, out, errw io.Writer) {
+var prURLRepo = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/[0-9]+`)
+
+// trackRepos are the GitHub repos a track names, as owner/repo: its PR links and its milestones'
+// PRs. They find an issue's PRs when the track's dir is a folder of repos rather than one repo.
+func trackRepos(c *Card, milestonePRs []string) []string {
+	var repos []string
+	add := func(r string) {
+		if r != "" && !slices.Contains(repos, r) {
+			repos = append(repos, r)
+		}
+	}
+	for _, l := range c.links() {
+		if m := prURLRepo.FindStringSubmatch(l.url); m != nil {
+			add(m[1])
+		}
+	}
+	for _, pr := range milestonePRs {
+		if r, _, ok := strings.Cut(pr, "#"); ok {
+			add(r)
+		}
+	}
+	return repos
+}
+
+func syncIssue(c *Card, repos []string, key string, working, dry bool, d issueDeps, out, errw io.Writer) {
 	tr := d.tracker(key)
 	if tr == nil {
 		return
 	}
-	p, err := d.prs(c.Meta["dir"], key)
+	p, err := d.prs(c.Meta["dir"], repos, key)
 	if err != nil {
 		fmt.Fprintf(errw, "%s: PRs naming %s: %v\n", c.Name, key, err)
 	}
