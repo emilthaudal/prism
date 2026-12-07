@@ -95,13 +95,9 @@ func reposIssuePRs(dir string, repos []string, key string) (prSignal, error) {
 }
 
 func ghListRepoPRs(dir, repo string) ([]byte, error) {
-	env := os.Environ()
-	if acct := ghAccountFor(dir, check{kind: "pr", arg: repo + "#0"}, ""); acct != "" {
-		token, err := run("", "gh", "auth", "token", "--user", acct)
-		if err != nil {
-			return nil, fmt.Errorf("gh auth token --user %s: %w", acct, withStderr(err))
-		}
-		env = append(env, "GH_TOKEN="+token)
+	env, err := ghEnv(ghAccountFor(dir, check{kind: "pr", arg: repo + "#0"}, ""))
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
