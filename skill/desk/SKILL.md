@@ -51,7 +51,13 @@ Gather the evidence before you raise it, because a recommendation without eviden
 - Release: for a deployed service, whether anything in its release process holds it now, such as a code freeze. The `prism-work` skill, if installed (`~/.claude/skills/prism-work/SKILL.md`), says how to check it.
 - Size: files and lines changed (`gh pr view --json additions,deletions,changedFiles`), and anything outside the track's goal.
 
-Give one `--evidence` per fact you checked. When something is red, missing or unknown, recommend "not yet" and say what is missing. Don't bring what the track's tier or standing orders already let it do; that only costs Emil a decision he already made. The tiers are in Emil's CLAUDE.md and the track skill: a tier-3 track in a personal repo merges once its review rounds leave no Act-on, a merge or deploy through Gatekeeper is asked on Gatekeeper's confirm page, and one of Emil's own tracks whose goal is met asks "Close this track?" when it finished in a turn answering him, which is his to answer like any ask (a track you started never asks it: you close it).
+Give one `--evidence` per fact you checked. A decision carries its own context, because Emil reads it cold (D884: 11 decisions in a week lacked it):
+
+- **The premise, checked.** Name the fact the question rests on as `--evidence`, with how you know it. Never raise one on an assumption you could check: D625 asked which AWS profile to use without listing the profiles, D716 asked for a staging secret that already had a value, and D573 asked Emil to restart Prism after he had. If you can't check it, say that in the evidence.
+- **What each option does.** Each `--option 'label|effect'` says what happens on that pick, not only its name.
+- **An earlier answer.** `decision add` prints a `note:` for any decision on the same track answered in the last hour. If one asks the same thing, act on its answer and close yours (`tracks decision close D15 --note 'D14 answered it'`). Ask again only when something changed, and name the earlier D id and what changed in the question (`D14 said wait for the freeze; it lifted at 10:00. Merge #212 now?`). D500 re-asked D499 a minute later without either.
+
+When something is red, missing or unknown, recommend "not yet" and say what is missing. Don't bring what the track's tier or standing orders already let it do; that only costs Emil a decision he already made. The tiers are in Emil's CLAUDE.md and the track skill: a tier-3 track in a personal repo merges once its review rounds leave no Act-on, a merge or deploy through Gatekeeper is asked on Gatekeeper's confirm page, and one of Emil's own tracks whose goal is met asks "Close this track?" when it finished in a turn answering him, which is his to answer like any ask (a track you started never asks it: you close it).
 
 ### Answers
 

@@ -100,14 +100,26 @@ func decisionCmd(args []string, out io.Writer) error {
 			sp.Evidence = append(sp.Evidence, store.Evidence{Text: text, Source: src})
 		}
 		var q store.Question
+		var recent []store.Question
 		err = withBareStore(func(st *store.Store) (err error) {
-			q, err = st.AddQuestion(sp)
+			if q, err = st.AddQuestion(sp); err != nil || q.TrackID == 0 {
+				return err
+			}
+			recent, err = st.AnsweredQuestions(q.CreatedAt.Add(-time.Hour))
 			return err
 		})
 		if err != nil {
 			return fmt.Errorf("refused: %w", err)
 		}
 		fmt.Fprintln(out, decisionLabel(q.ID))
+		// D884: a re-ask that ignored an answer from a minute before. Show the track's recent
+		// answers so the asker acts on one, or names it and what changed.
+		for _, a := range recent {
+			if a.TrackID == q.TrackID && a.ID != q.ID {
+				fmt.Fprintf(out, "note: %s answered %s ago: %q: %s. If %s asks the same, act on that answer and close it; else name %s and what changed.\n",
+					decisionLabel(a.ID), q.CreatedAt.Sub(a.AnsweredAt).Round(time.Minute), a.Question, a.Answer(), decisionLabel(q.ID), decisionLabel(a.ID))
+			}
+		}
 		return nil
 	case "close":
 		note := fl.String("note", "", "")

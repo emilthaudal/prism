@@ -55,6 +55,19 @@ func TestDecisionAddPrintsTheIDAndRefusesWhatLacksOptionsOrARecommendation(t *te
 	}
 }
 
+func TestDecisionAddNotesTheTracksRecentAnswerSoAReAskNamesIt(t *testing.T) {
+	decisionHome(t, "alpha", "beta")
+	do(strings.Fields(addArgs)...)
+	do("decide", "D1", "2")
+	if out, _ := do(strings.Fields(strings.Replace(addArgs, "alpha", "beta", 1))...); out != "D2\n" {
+		t.Errorf("another track's answer was noted: %q", out)
+	}
+	out, code := do(strings.Fields(addArgs)...)
+	if code != 0 || !strings.HasPrefix(out, "D3\nnote: D1 answered ") || !strings.Contains(out, `"Merge?": wait`) {
+		t.Fatalf("re-ask: %d %q", code, out)
+	}
+}
+
 func TestDecisionAddDeskTakesNoTrackAndItsAnswerReachesTheDesk(t *testing.T) {
 	decisionHome(t, "alpha")
 	out, code := do(strings.Fields("decision add --desk --question Install_main? --option install|now --option wait|tonight --recommend 2")...)
