@@ -224,6 +224,22 @@ func TestAnErroringCheckDoesNotCountAsSomethingToWakeIt(t *testing.T) {
 	}
 }
 
+// A track's earlier, ended runs sit done too; only its newest session may say it is stuck.
+func TestOnlyATracksNewestSessionSpeaksForIt(t *testing.T) {
+	now := time.Now()
+	list := []store.Session{
+		{ID: "old1", TrackID: 7, UpdatedAt: now.Add(-72 * time.Hour)},
+		{ID: "live", TrackID: 7, UpdatedAt: now},
+		{ID: "old2", TrackID: 7, UpdatedAt: now.Add(-24 * time.Hour)},
+		{ID: "other", TrackID: 8, UpdatedAt: now.Add(-time.Hour)},
+		{ID: "loose"},
+	}
+	got := newestPerTrack(list)
+	if len(got) != 2 || got[7] != "live" || got[8] != "other" {
+		t.Errorf("%v", got)
+	}
+}
+
 func TestAStoppedSessionWaitingWithNothingToWakeItIsStuck(t *testing.T) {
 	id, seen := stuckSession(t)
 	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id, "reason": "other"})
