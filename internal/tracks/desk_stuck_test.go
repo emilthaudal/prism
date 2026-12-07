@@ -251,6 +251,22 @@ func TestAStoppedSessionWaitingWithNothingToWakeItIsStuck(t *testing.T) {
 	}
 }
 
+// A check outside the vocabulary is refused with the forms listed, instead of sitting on the card
+// unrun; an empty check: still clears it.
+func TestCardRefusesACheckOutsideTheVocabulary(t *testing.T) {
+	deskStarted(t)
+	out, code := cardIn("check: whiteaway/order-service#781 deployed to production\n", "card", "cleanup")
+	if code == 0 || !strings.Contains(out, "not a check") || !strings.Contains(out, "ci BRANCH green") {
+		t.Fatalf("%d %q", code, out)
+	}
+	if v, _ := getView("cleanup"); v.Track.Check != "" {
+		t.Errorf("check kept: %q", v.Track.Check)
+	}
+	if out, code := cardIn("check:\nwaiting_on: the deploy\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("clearing: %d %q", code, out)
+	}
+}
+
 func TestCardRefusesACheckThatErrors(t *testing.T) {
 	deskStarted(t)
 	old := cardCheckEval
