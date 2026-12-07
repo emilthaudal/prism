@@ -432,10 +432,9 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	if (option == 0) == (strings.TrimSpace(words) == "") {
 		return "", false, store.ErrEmptyAnswer
 	}
-	text := strings.TrimSpace(words)
-	if option > 0 {
-		text = answerText(q, askNumber(q), option, "")
-	}
+	// Words go out with the ask they answer quoted, as a picked option does: a bare "you close it"
+	// in a note that carries other answers names no ask (D900).
+	text := answerText(q, askNumber(q), option, strings.TrimSpace(words))
 	typed := q.From == "agent" && q.Track != ""
 	held := false
 	if err := deliverAnswer(q, text, hint); err != nil {
