@@ -20,12 +20,20 @@ const deskClaude = "dddddddd-0000-4a4a-8888-dddddddddddd"
 // that claude stop sets to 0 and claude --bg --resume gives back. With
 // claude.untrusted in bin it refuses the folder, as claude does. claude --bg --resume ID -- TEXT
 // logs "resume ID -- ARGC" in claude.calls and appends TEXT to claude.notes; with
-// claude.resumefail in bin it fails.
+// claude.resumefail in bin it fails. claude attach ID logs "attach ID" in claude.calls, draws a
+// prompt box (and a permission prompt with claude.dialog in bin, or nothing with
+// claude.attachfail) and appends what is typed up to Enter to claude.notes, as resume does.
 func fakeClaude(t *testing.T, bin string) {
 	t.Helper()
 	body := `d=` + shellQuote(bin) + `
 case "$1" in
 agents) printf '['; paste -sd, "$d/claude.agents" 2>/dev/null | tr -d '\n'; printf ']\n'; exit 0;;
+attach) echo "attach $2" >> "$d/claude.calls"
+  [ -f "$d/claude.attachfail" ] && { echo "No session matching '$2'."; exit 1; }
+  [ -f "$d/claude.dialog" ] && printf 'Do you want to proceed?\n'
+  printf '\342\235\257 \n'
+  stty raw -echo
+  exec perl -e 'local $/ = "\r"; $_ = <STDIN>; chomp; s/\e\[20[01]~//g; open F, ">>", shift; print F "$_\n<end>\n"' "$d/claude.notes";;
 stop|rm) echo "$@" >> "$d/claude.calls"
   [ "$1" = stop ] && [ -f "$d/claude.agents" ] && sed "/\"id\":\"$2\"/s/\"pid\":[0-9]*/\"pid\":0/" "$d/claude.agents" > "$d/claude.agents.tmp" && mv "$d/claude.agents.tmp" "$d/claude.agents"
   exit 0;;

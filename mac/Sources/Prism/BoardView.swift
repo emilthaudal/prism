@@ -327,7 +327,8 @@ struct HandledRow: View {
     }
 }
 
-/// An answer recorded while its agent was busy: one quiet line, until the agent stops and takes it.
+/// An answer recorded while its agent waited on a prompt, or could not be typed into: one quiet
+/// line, until the agent takes it.
 struct QueuedRow: View {
     var question: Question
     var track: Track?
@@ -338,7 +339,7 @@ struct QueuedRow: View {
             Image(systemName: "clock").font(.prismMeta).foregroundStyle(.secondary).frame(width: Space.l)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text("\(question.id) \(track?.name ?? "Prism")").font(.body.weight(.semibold)).lineLimit(1)
-                Text("Sent when its agent stops").font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
+                Text("Sent when its agent can take it").font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: Space.s)
         }

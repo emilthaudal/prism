@@ -36,7 +36,7 @@ func TestAnAnswerHeldBehindASubagentIsDeliveredAtTheNextStopAndOnlyThenStamped(t
 	q := heldTrack(t, s, brandAsk)
 
 	// The answer goes to the held note, and is recorded undelivered.
-	n, err := s.SendNote("sess", "emil", "Emil's answer to your ask 1: lavprishvidevarer.", false, false)
+	n, err := holdNote(t, s, "sess", "emil", "Emil's answer to your ask 1: lavprishvidevarer.")
 	if err != nil || n.Deliver {
 		t.Fatalf("note while the implementer runs: %+v, %v", n, err)
 	}
@@ -95,7 +95,7 @@ func TestAnAnswerHeldBehindASubagentIsDeliveredAtTheNextStopAndOnlyThenStamped(t
 func TestClaimNoteAtStopLeavesANoteTheWatchCanDeliver(t *testing.T) {
 	s := newStore(t)
 	heldTrack(t, s, brandAsk)
-	if _, err := s.SendNote("sess", "desk", "heads-up", false, false); err != nil {
+	if _, err := holdNote(t, s, "sess", "desk", "heads-up"); err != nil {
 		t.Fatal(err)
 	}
 	hookSession(t, s, SessionEvent{Event: SessionAgentStop, ID: "sess", AgentID: "impl"})
@@ -110,7 +110,7 @@ func TestClaimNoteAtStopLeavesANoteTheWatchCanDeliver(t *testing.T) {
 func TestAReleasedNoteTakesBackTheDeliveredStampOfItsAnswers(t *testing.T) {
 	s := newStore(t)
 	q := heldTrack(t, s, brandAsk)
-	if _, err := s.SendNote("sess", "emil", "answer", false, false); err != nil {
+	if _, err := holdNote(t, s, "sess", "emil", "answer"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Decide(q.ID, 1, "", "emil"); err != nil {
@@ -176,7 +176,7 @@ func TestAClosedAskIsAskedAgainOnlyWhenEmilNeverAnsweredIt(t *testing.T) {
 func TestAMovedNoteTakesBackTheDeliveredStampOfItsAnswers(t *testing.T) {
 	s := newStore(t)
 	q := heldTrack(t, s, brandAsk)
-	if _, err := s.SendNote("sess", "emil", "answer", false, false); err != nil {
+	if _, err := holdNote(t, s, "sess", "emil", "answer"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Decide(q.ID, 1, "", "emil"); err != nil {

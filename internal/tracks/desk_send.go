@@ -25,7 +25,7 @@ const (
 	// permissionHookTimeout is the seconds Claude Code gives tracks permission: past the wait.
 	permissionHookTimeout = 3600
 	// notedQuiet is how long after a note's delivery the watch says nothing of its session
-	// stopping: delivering stops the session and resumes it.
+	// stopping: delivering to a stopped session, or compacting one, resumes it.
 	notedQuiet = time.Minute
 	// closedQuiet is how far back the watch looks for questions that closed.
 	closedQuiet = 10 * time.Minute
@@ -66,8 +66,8 @@ func deskTarget(target string) (s store.Session, ok bool, err error) {
 }
 
 // deskSendCmd is tracks send to a session the desk started: the text joins the session's held
-// note, which is delivered now when the session is neither working, blocked nor waiting on its
-// subagents, or with now (--now) at once, for a session confirmed stuck.
+// note, which is delivered now unless the session waits on a prompt, where a working session
+// queues it as typed input, or with now (--now) at once, for a session confirmed stuck.
 func deskSendCmd(s store.Session, text string, replace, now bool, out io.Writer) error {
 	_, err := deskSend(s, text, replace, now, out)
 	return err
@@ -93,10 +93,10 @@ func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (h
 		return false, err
 	}
 	if !n.Deliver {
-		fmt.Fprintf(out, "held for %s: delivered when it stops\n", label)
+		fmt.Fprintf(out, "held for %s: it waits on a prompt, so the note goes in when it stops\n", label)
 		return true, nil
 	}
-	if why := holdForWatch(s); !now && why != "" {
+	if why := holdFor(s, n); !now && why != "" {
 		if err := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); err != nil {
 			return false, err
 		}
@@ -153,7 +153,7 @@ func emilsHand() bool {
 }
 
 // noteAnswer gives text to the background session s of track name as tracks send does:
-// delivered now when the session is neither working nor blocked, held until it stops otherwise.
+// delivered now, typed into a working session, unless it waits on a prompt, held until it stops then.
 // held is true when the text waits; a delivery that failed leaves it held for the desk's watch,
 // and failed says why, so the caller can tell that apart from a session that is still working.
 func noteAnswer(name string, s store.Session, from, text string) (held bool, failed, err error) {
@@ -174,7 +174,7 @@ func noteAnswer(name string, s store.Session, from, text string) (held bool, fai
 	if !n.Deliver {
 		return true, nil, nil
 	}
-	if holdForWatch(s) != "" {
+	if holdFor(s, n) != "" {
 		return true, nil, withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 	}
 	if err := deliverNote(s, n.Text); err != nil {
@@ -195,10 +195,26 @@ func withoutDeskEnv() []string {
 	})
 }
 
-// deliverNote wakes a background session with text as its next prompt. Each turn the desk
-// gives a session carries the orders in force now, which may have changed since its tracks
-// bind printed them.
-func deliverNote(s store.Session, text string) error { return resumeWith(s, withOrders(text)) }
+// deliverNote gives a background session text as its next prompt: typed into its running
+// process, where a turn in progress queues it as Emil's typing would, so the session never stops
+// and its subagents run on; resumed once it stopped. A process that is idle but can't be typed
+// into is stopped and resumed as before. Each turn the desk gives a session carries the orders
+// in force now, which may have changed since its tracks bind printed them.
+func deliverNote(s store.Session, text string) error {
+	text = withOrders(text)
+	a, running := runningAgent(s.ID)
+	if !running {
+		return resumeWith(s, text)
+	}
+	err := typeIntoBg(s, text)
+	if err != nil && !errors.Is(err, errDialog) && a.Status == "idle" {
+		if rerr := resumeWith(s, text); rerr != nil {
+			return errors.Join(err, rerr)
+		}
+		return nil
+	}
+	return err
+}
 
 // resumeWith wakes a background session with prompt: claude stop, then claude --bg --resume
 // with no other flag, since any other flag starts a copy of the session; -- keeps a prompt that

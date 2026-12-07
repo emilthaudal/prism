@@ -13,29 +13,56 @@ func startDeskOwned(t *testing.T, s *Store, id string) {
 	hookSession(t, s, SessionEvent{Event: SessionStart, ID: id, Background: true, DeskParent: "desk-parent"})
 }
 
-// EMI-426: a turn that ended while its background agents run must not take a note, since
-// delivering stops the session and resumes it, which forked as-1701.
-func TestANoteWaitsWhileTheSessionsSubagentsRunUnlessSentNow(t *testing.T) {
+// holdNote sends text to session id as SendNote does while the session waits on a prompt, the
+// one state that holds a note now, and puts the session's status back as it was.
+func holdNote(t *testing.T, s *Store, id, from, text string) (NoteSend, error) {
+	t.Helper()
+	was := session(t, s, id).Status
+	if _, err := s.db.Exec(`UPDATE sessions SET status = 'blocked' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.SendNote(id, from, text, false, false)
+	if _, uerr := s.db.Exec(`UPDATE sessions SET status = ? WHERE id = ?`, was, id); uerr != nil {
+		t.Fatal(uerr)
+	}
+	return n, err
+}
+
+// A note goes to a session at once while it works or its subagents run: it is typed in, so
+// nothing stops (EMI-426 no longer holds it). Only a session waiting on a prompt holds it, and
+// --now sends it anyway.
+func TestANoteGoesInWhileTheSessionsSubagentsRunAndWaitsOnlyOnAPrompt(t *testing.T) {
 	s := newStore(t)
 	startDeskOwned(t, s, "busy")
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "busy", Prompt: "go", StartPrompt: "go"})
+	if n, err := s.SendNote("busy", "desk", "while working", false, false); err != nil || !n.Deliver || !n.Busy {
+		t.Fatalf("sent while it works: %+v, %v", n, err)
+	}
 	hookSession(t, s, SessionEvent{Event: SessionAgentStart, ID: "busy", AgentID: "a1", AgentName: "review"})
 	hookSession(t, s, SessionEvent{Event: SessionStop, ID: "busy", BackgroundTasks: 1})
 	eq(t, "status", session(t, s, "busy").Status, "done")
-
-	n, err := s.SendNote("busy", "desk", "heads-up", false, false)
-	if err != nil || n.Deliver {
+	if n, err := s.SendNote("busy", "desk", "heads-up", false, false); err != nil || !n.Deliver || !n.Busy || n.Text != "heads-up" {
 		t.Fatalf("sent while its agent runs: %+v, %v", n, err)
 	}
-	if notes, err := s.DeliverableNotes(); err != nil || len(notes) != 0 {
-		t.Fatalf("deliverable while its agent runs: %+v, %v", notes, err)
+
+	if _, err := s.db.Exec(`UPDATE sessions SET status = 'blocked' WHERE id = 'busy'`); err != nil {
+		t.Fatal(err)
 	}
-	if n, err = s.SendNote("busy", "desk", "now", false, true); err != nil || !n.Deliver || n.Text != "heads-up\n\nnow" {
+	if n, err := s.SendNote("busy", "desk", "on a prompt", false, false); err != nil || n.Deliver {
+		t.Fatalf("sent while it waits on a prompt: %+v, %v", n, err)
+	}
+	if notes, err := s.DeliverableNotes(); err != nil || len(notes) != 0 {
+		t.Fatalf("deliverable while it waits on a prompt: %+v, %v", notes, err)
+	}
+	if n, err := s.SendNote("busy", "desk", "now", false, true); err != nil || !n.Deliver || n.Text != "on a prompt\n\nnow" {
 		t.Fatalf("--now: %+v, %v", n, err)
 	}
 
 	hookSession(t, s, SessionEvent{Event: SessionAgentStop, ID: "busy", AgentID: "a1"})
-	if n, err = s.SendNote("busy", "desk", "after", false, false); err != nil || !n.Deliver {
+	if _, err := s.db.Exec(`UPDATE sessions SET status = 'done' WHERE id = 'busy'`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.SendNote("busy", "desk", "after", false, false); err != nil || !n.Deliver || n.Busy {
 		t.Fatalf("after its agent stopped: %+v, %v", n, err)
 	}
 }

@@ -43,18 +43,22 @@ func TestEmilsAnswerReachesAnIdleBackgroundSession(t *testing.T) {
 	}
 }
 
-// While the background session works, the answer is held and goes when it stops.
-func TestAnAnswerToAWorkingBackgroundSessionIsHeld(t *testing.T) {
+// While the background session works, the answer is typed in at once: the session queues it
+// for when its turn allows, and nothing stops it.
+func TestAnAnswerToAWorkingBackgroundSessionGoesInAtOnce(t *testing.T) {
 	id, bin := bgAsked(t)
 	v, _ := getView("cleanup")
 	msg := sendAnswer("cleanup", "yes, merge it", "", []int{1}, []int64{v.Asks[0].ID})
-	if !msg.sent || msg.status != "Held for cleanup: delivered when it stops" {
+	if !msg.sent || msg.held || msg.status != "Sent to cleanup" {
 		t.Fatalf("send: %+v", msg)
 	}
-	if exists(filepath.Join(bin, "claude.calls")) {
-		t.Errorf("woke a working session")
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
+		t.Errorf("claude calls %q", calls)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Text != "yes, merge it" || !n[0].Held {
+	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "yes, merge it\n<end>\n" {
+		t.Errorf("typed %q", n)
+	}
+	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
 		t.Errorf("notes %+v", n)
 	}
 }
