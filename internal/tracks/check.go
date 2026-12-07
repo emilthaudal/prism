@@ -400,6 +400,11 @@ func checkCmd(args []string, out, errw io.Writer) error {
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
+	if !*dry {
+		// launchd appends every run to one check.log; the stamp dates what follows it, so an
+		// error there reads as now or as last week.
+		fmt.Fprintf(errw, "== tracks check %s\n", time.Now().Format(time.RFC3339))
+	}
 	if err := runChecks(*dry, ghEval, out, errw); err != nil {
 		return err
 	}
