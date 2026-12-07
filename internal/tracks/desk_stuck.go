@@ -23,7 +23,8 @@ var waitWords = regexp.MustCompile(`(?i)\b(wait(s|ing)?|retry|retrying|check(ing
 // on, so neither says anything then.
 func idleSignal(v store.View, ms []store.Milestone) (reason, detail string) {
 	t := v.Track
-	if len(v.Asks) > 0 {
+	// A parked track is Emil's deliberate stop: nothing about it is the desk's to chase.
+	if t.Mode == "parked" || len(v.Asks) > 0 {
 		return "", ""
 	}
 	// A check that errors every run wakes nothing, so it reads as no check (EMI-543).

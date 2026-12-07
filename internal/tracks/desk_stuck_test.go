@@ -96,6 +96,14 @@ func TestADeskTrackWithEveryMilestoneMetIsFinished(t *testing.T) {
 	}
 }
 
+func TestAParkedTrackSaysNothingWhenIdle(t *testing.T) {
+	v := store.View{Track: store.Track{Name: "x", Mode: "parked"}}
+	done := store.Milestone{Title: "a", ReachedAt: time.Now()}
+	if reason, _ := idleSignal(v, []store.Milestone{done}); reason != "" {
+		t.Errorf("parked track said %q", reason)
+	}
+}
+
 func TestIdleSignalReadsTheCard(t *testing.T) {
 	done := store.Milestone{Title: "a", ReachedAt: time.Now()}
 	cases := []struct {
