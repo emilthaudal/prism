@@ -30,7 +30,7 @@ const promptMark = "❯"
 
 // dialogMarks are what a permission prompt or a question draws: Enter there would pick an
 // option, so a session showing one is not typed into.
-var dialogMarks = []string{"Do you want to proceed", "Esc to cancel", "Enter to select"}
+var dialogMarks = []string{"Do you want to proceed", "Would you like to proceed", "Do you trust", "Esc to cancel", "Enter to select", "Enter to confirm"}
 
 // errDialog is a session that shows a prompt or question, which typed text would answer.
 var errDialog = errors.New("it shows a prompt or question, which typing would answer")
