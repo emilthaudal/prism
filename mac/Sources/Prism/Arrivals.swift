@@ -36,8 +36,12 @@ private struct Arrives: ViewModifier {
             .animation(arrivals.fade, value: hidden)
             .onAppear {
                 // One turn later, so the row has been drawn at 0 before it animates to 1.
-                if arrivals.fade != nil, arrivals.fresh.contains(id) { DispatchQueue.main.async { shown = true } }
+                if arrivals.fade != nil, arrivals.fresh.contains(id) { DispatchQueue.main.async { shown = true } } else { shown = true }
             }
+            // A row that appeared while nothing could animate (window off screen) was shown as it was. When animating
+            // turns on, its id may still be fresh; without this it would drop to opacity 0 with no onAppear left to
+            // bring it back, and stay blank.
+            .onChange(of: arrivals.fade == nil) { _, off in if off { shown = true } }
             .transition(arrivals.leaving.map { .asymmetric(insertion: .identity, removal: .opacity.animation($0)) } ?? .identity)
     }
 }
