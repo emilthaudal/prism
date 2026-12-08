@@ -534,7 +534,7 @@ struct LaneRow: View {
             }
             Spacer(minLength: Space.s)
             if let changes = session.changes { DiffStat(changes: changes) }
-            if let dismiss { Button("Dismiss", action: dismiss).buttonStyle(.link).font(.prismMeta) }
+            if let dismiss { Button("Dismiss", action: dismiss).buttonStyle(.plain).foregroundStyle(.tint).font(.prismMeta) }
         }
         .padding(.vertical, Space.xs)
         .padding(.horizontal, Space.m)

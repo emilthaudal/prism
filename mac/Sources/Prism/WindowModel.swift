@@ -28,6 +28,10 @@ final class WindowModel {
     var askDraft = ""
     var focus: FocusRequest?
     var boardShown = true
+    /// Emil's accent pick while he tries the options (Accent); the root redraws with it.
+    var accent = Accent.current {
+        didSet { Accent.current = accent }
+    }
     /// The "Run overnight" sheet, and the values a demo launch fills it with.
     var overnightShown = false
     var overnightSeed: OvernightLoop?
