@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
 )
@@ -55,15 +56,23 @@ func freshStart(s store.Session, id int64, text string) string {
 		}
 		return "could not end " + label + " for a fresh session, its note stays held: " + oneLine(why.Error())
 	}
-	// A stream session's process ends once the fresh one runs, so the note can still go to it.
-	stream := isStream(s.ID)
-	if !stream {
+	if isStream(s.ID) {
+		if err := streamClose(s.ID); err != nil {
+			return release(err)
+		}
+	} else {
 		if err := runClaude("stop", shortID(s.ID)); err != nil && s.Host != "stopped" {
 			return release(err)
 		}
 		if err := awaitExit(s.ID); err != nil {
 			return release(err)
 		}
+	}
+	// Its process is gone, so its row says so before the fresh session binds the track: a stream
+	// session has no SessionEnd hook, and a --bg one's can come after the fresh session's bind,
+	// which then refuses the track (as-1865: bb43be73 did no work).
+	if err := withBareStore(func(st *store.Store) error { return st.MarkStopped([]string{s.ID}, time.Now().Add(time.Second)) }); err != nil {
+		return release(err)
 	}
 	fresh, err := launchDeskSession(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: trackPrompt(s.Track)})
 	if fresh == "" {
@@ -75,11 +84,6 @@ func freshStart(s store.Session, id int64, text string) string {
 	line := label + freshStarted + shortID(fresh)
 	if err != nil {
 		line += ", but: " + oneLine(err.Error())
-	}
-	if stream {
-		if cerr := streamClose(s.ID); cerr != nil {
-			line += "; its old session's process: " + oneLine(cerr.Error())
-		}
 	}
 	if merr := withBareStore(func(st *store.Store) error { return st.MoveNote(id, fresh) }); merr != nil {
 		line += "; its note could not move to it: " + oneLine(merr.Error())

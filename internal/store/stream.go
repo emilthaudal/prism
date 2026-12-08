@@ -90,3 +90,15 @@ func (s *Store) InterruptSession(id, why string) (ok bool, err error) {
 	})
 	return ok, err
 }
+
+// EndSubagents forgets the subagents and watchers session id still had running: its process
+// ended, and they with it. Left working, they would hold its notes for good.
+func (s *Store) EndSubagents(id string) error {
+	if s.stale {
+		return ErrStale
+	}
+	return s.tx(func(tx *wtx) error {
+		_, err := tx.Exec(`DELETE FROM session_subagents WHERE session_id = ? AND status != 'done'`, id)
+		return err
+	})
+}

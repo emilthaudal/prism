@@ -54,10 +54,11 @@ type Decision struct {
 
 // Event is one thing the stream said, for the caller to record.
 type Event struct {
-	Kind      string // "status", "text", "tool", "replay", "result", "request"
+	Kind      string // "status", "text", "tool", "replay", "result", "request", "task_started", "task_ended"
 	Status    Status
-	Text      string // the reply's text, the tool's name, the replayed message or the result
+	Text      string // the reply's text, the tool's name, the replayed message, the result or the task's description
 	Tool      string
+	Task      Task // the background task a task event is about
 	Input     json.RawMessage
 	IsError   bool
 	SessionID string
@@ -95,7 +96,7 @@ type Session struct {
 	status  Status
 	pending int
 	// tasks are the background tasks (shells, subagents) started and not yet ended, by task id.
-	tasks map[string]bool
+	tasks map[string]Task
 	done  chan struct{}
 	err   error
 }
@@ -152,6 +153,24 @@ func (s *Session) ID() string {
 
 // PID is the process's id.
 func (s *Session) PID() int { return s.cmd.Process.Pid }
+
+// Task is a background task the session started: a subagent (Type local_agent), a shell
+// (local_bash) or another kind Claude Code reports.
+type Task struct{ ID, Type, Description string }
+
+// Agent is whether the task is a subagent.
+func (t Task) Agent() bool { return t.Type == "local_agent" }
+
+// Tasks are the background tasks the session started that have not ended.
+func (s *Session) Tasks() []Task {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Task, 0, len(s.tasks))
+	for _, t := range s.tasks {
+		out = append(out, t)
+	}
+	return out
+}
 
 // Background is how many background tasks the session started that have not ended: Claude Code
 // starts a turn of its own when one ends.
@@ -269,6 +288,8 @@ type line struct {
 	Parent    *string         `json:"parent_tool_use_id"`
 	RequestID string          `json:"request_id"`
 	TaskID    string          `json:"task_id"`
+	TaskType  string          `json:"task_type"`
+	Desc      string          `json:"description"`
 	Request   json.RawMessage `json:"request"`
 	Message   struct {
 		Content json.RawMessage `json:"content"`
@@ -350,11 +371,16 @@ func (s *Session) handle(l line) {
 		switch l.Subtype {
 		case "task_started":
 			if s.tasks == nil {
-				s.tasks = map[string]bool{}
+				s.tasks = map[string]Task{}
 			}
-			s.tasks[l.TaskID] = true
+			t := Task{ID: l.TaskID, Type: l.TaskType, Description: l.Desc}
+			s.tasks[l.TaskID] = t
+			s.emit(Event{Kind: "task_started", Task: t, Text: t.Description})
 		case "task_notification":
-			delete(s.tasks, l.TaskID)
+			if t, ok := s.tasks[l.TaskID]; ok {
+				delete(s.tasks, l.TaskID)
+				s.emit(Event{Kind: "task_ended", Task: t, Text: t.Description})
+			}
 		}
 	case "result":
 		s.emit(Event{Kind: "result", Text: l.Result, IsError: l.IsError})
