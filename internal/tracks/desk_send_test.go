@@ -174,6 +174,73 @@ func TestAFailedDeliveryKeepsTheNoteHeld(t *testing.T) {
 	}
 }
 
+// A desk session the restore after a restart reopened in a Rex pane runs in a terminal:
+// claude attach can't open it and claude stop can't end it, so its note is pasted into the
+// pane, while a turn runs too, and held while the agent waits on a prompt.
+func TestANoteForADeskSessionInARexPaneIsTypedIntoThePane(t *testing.T) {
+	id, bin := deskStarted(t)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
+	agents := filepath.Join(bin, "claude.agents")
+	// The pane's agent is the session's own process, pid 4242, as sendStub's Rex reports it.
+	interactive := strings.Replace(fileText(t, agents), `"kind":"background"`, `"kind":"interactive"`, 1)
+	writeFile(t, agents, strings.Replace(interactive, `"pid":4001`, `"pid":4242`, 1))
+	if err := setMetas("cleanup", [][2]string{{"rex_session", ansSess}}); err != nil {
+		t.Fatal(err)
+	}
+	sendStub(t, bin)
+	agentIs(t, bin, "working", "")
+	if out, code := do("send", "cleanup", "line one\nline two"); code != 0 || out != "delivered to cleanup\n" {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	if sent := fileText(t, filepath.Join(bin, "rex.sent")); sent != "\x1b[200~line one\nline two\x1b[201~" {
+		t.Errorf("typed %q", sent)
+	}
+	if calls := rexCalls(bin); !strings.Contains(calls, "send-key --session="+ansSess+" --block=block:bbb enter") {
+		t.Errorf("rex calls:\n%s", calls)
+	}
+	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "" {
+		t.Errorf("claude attach, stop or resume of a terminal session:\n%s", calls)
+	}
+	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
+		t.Errorf("notes %+v", n)
+	}
+	// Enter at a permission prompt would answer it: the note stays held for the watch.
+	os.Remove(filepath.Join(bin, "rex.sent"))
+	agentIs(t, bin, "blocked", "permission")
+	if out, code := do("send", "cleanup", "next"); code == 0 || !strings.Contains(out, "waiting on a permission prompt") {
+		t.Fatalf("send to a blocked pane: %d %q", code, out)
+	}
+	if exists(filepath.Join(bin, "rex.sent")) {
+		t.Error("typed into a prompt")
+	}
+	if n := notes(t, id); len(n) != 2 || !n[1].Held || n[1].Delivered {
+		t.Errorf("notes %+v", n)
+	}
+	// A pane running another Claude, such as Emil's own, is never typed into.
+	agentIs(t, bin, "idle", "")
+	writeFile(t, agents, strings.Replace(fileText(t, agents), `"pid":4242`, `"pid":5555`, 1))
+	if out, code := do("send", "cleanup", "--now", "again"); code == 0 || !strings.Contains(out, "runs another Claude") {
+		t.Fatalf("send to another Claude's pane: %d %q", code, out)
+	}
+	if exists(filepath.Join(bin, "rex.sent")) {
+		t.Error("typed into another Claude")
+	}
+}
+
+// After a restart, resume --all leaves the desk's background sessions to the desk: one opened in
+// a Rex pane could no longer take the desk's notes.
+func TestResumeAllLeavesTheDesksSessionsOutOfRexPanes(t *testing.T) {
+	_, bin := deskStarted(t)
+	resumeStub(t, bin)
+	for _, args := range [][]string{{"--all"}, {"--all", "--dry-run"}} {
+		out, code := resumeDo(args...)
+		if code != 0 || !strings.Contains(out, "cleanup: skipped ("+deskRunsDetail+")") {
+			t.Fatalf("resume %v: %d\n%s", args, code, out)
+		}
+	}
+	noTyping(t, bin)
+}
+
 func TestSendRefusesASessionEmilTookOver(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll do this myself"})
