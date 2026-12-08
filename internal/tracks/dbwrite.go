@@ -523,7 +523,12 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		}
 	}
 	if !dry {
-		reviewWakes(st, vs, only, woke, eval, out, errw)
+		retries := loadPRRetries()
+		reviewWakes(st, vs, only, woke, retries, eval, out, errw)
+		ciWakes(st, vs, only, retries, eval, out, errw)
+		if err := retries.save(vs); err != nil {
+			fmt.Fprintf(errw, "pr retries: %v\n", err)
+		}
 	}
 	if only != "" {
 		return nil

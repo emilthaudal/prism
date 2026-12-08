@@ -198,8 +198,11 @@ func TestNewReviewWakesTheDeskSession(t *testing.T) {
 	}
 	review := "2026-11-30T10:20:00Z platform-bot COMMENTED"
 	eval := func(_ string, c check) (string, error) {
-		if c.want == "review" {
+		switch c.want {
+		case "review":
 			return review, nil
+		case "write jensrotne":
+			return yes, nil
 		}
 		return no, nil
 	}

@@ -95,6 +95,15 @@ func (c check) ghArgs() []string {
 			fields += ",reviewRequests"
 		case "review":
 			fields = "author,reviews"
+		case "runs":
+			fields = "headRefOid,statusCheckRollup"
+		}
+		if login, ok := strings.CutPrefix(c.want, "write "); ok {
+			repo, _, named := strings.Cut(c.arg, "#")
+			if !named {
+				repo = "{owner}/{repo}"
+			}
+			return []string{"api", "repos/" + repo + "/collaborators/" + login + "/permission"}
 		}
 		if repo, n, ok := strings.Cut(c.arg, "#"); ok {
 			return []string{"pr", "view", n, "--repo", repo, "--json", fields}
@@ -115,18 +124,35 @@ func yesNo(b bool) string {
 // gate matches CircleCI approval jobs (hold, hold-x, hold_x, approve-x), which wait for a human.
 var gate = regexp.MustCompile(`^(hold|approve)([-_].*)?$`)
 
+func (r rollupItem) name() string { return r.Name + r.Context }
+
+func (r rollupItem) isGate() bool {
+	n := r.name()
+	return gate.MatchString(n[strings.LastIndexAny(n, "/ ")+1:])
+}
+
+// verdict is one check's yes, no or pending.
+func (r rollupItem) verdict() string {
+	switch {
+	case r.State == "SUCCESS" || r.State == "" && r.Status == "COMPLETED" && slices.Contains(passing, r.Conclusion):
+		return yes
+	case r.State == "PENDING" || r.State == "EXPECTED" || r.State == "" && r.Status != "COMPLETED":
+		return pending
+	}
+	return no
+}
+
 // judgeGreen ignores approval gates. No checks reported yet (just after a push) is pending, not no.
 func judgeGreen(items []rollupItem) string {
 	passed, waiting := 0, 0
 	for _, r := range items {
-		name := r.Name + r.Context
-		if gate.MatchString(name[strings.LastIndexAny(name, "/ ")+1:]) {
+		if r.isGate() {
 			continue
 		}
-		switch {
-		case r.State == "SUCCESS" || r.State == "" && r.Status == "COMPLETED" && slices.Contains(passing, r.Conclusion):
+		switch r.verdict() {
+		case yes:
 			passed++
-		case r.State == "PENDING" || r.State == "EXPECTED" || r.State == "" && r.Status != "COMPLETED":
+		case pending:
 			waiting++
 		default:
 			return no
@@ -188,6 +214,8 @@ func (c check) answer(b []byte) (string, error) {
 	}
 	var pr struct {
 		State, ReviewDecision string
+		HeadRefOid            string
+		Permission            string
 		StatusCheckRollup     []rollupItem
 		ReviewRequests        []struct{ Login string }
 		Author                struct{ Login string }
@@ -195,20 +223,39 @@ func (c check) answer(b []byte) (string, error) {
 			Author      struct{ Login string }
 			State       string
 			SubmittedAt string
+			Commit      struct{ Oid string }
 		}
 	}
 	if err := json.Unmarshal(b, &pr); err != nil {
 		return "", err
 	}
+	if strings.HasPrefix(c.want, "write ") {
+		return yesNo(pr.Permission == "admin" || pr.Permission == "write"), nil
+	}
 	switch c.want {
-	case "review": // the newest review by anyone but the PR's author as "time login STATE", "" for none
+	case "review": // the newest review by anyone but the PR's author as "time login STATE COMMIT", "" for none
 		at, last := "", ""
 		for _, r := range pr.Reviews {
 			if r.Author.Login != pr.Author.Login && r.SubmittedAt >= at {
-				at, last = r.SubmittedAt, r.SubmittedAt+" "+r.Author.Login+" "+r.State
+				at, last = r.SubmittedAt, strings.TrimSpace(r.SubmittedAt+" "+r.Author.Login+" "+r.State+" "+r.Commit.Oid)
 			}
 		}
 		return last, nil
+	case "runs":
+		runs := prRuns{Head: pr.HeadRefOid, Failing: []string{}, Passing: []string{}}
+		for _, r := range pr.StatusCheckRollup {
+			if r.isGate() {
+				continue
+			}
+			switch r.verdict() {
+			case yes:
+				runs.Passing = append(runs.Passing, r.name())
+			case no:
+				runs.Failing = append(runs.Failing, r.name())
+			}
+		}
+		b, err := json.Marshal(runs)
+		return string(b), err
 	case "state":
 		return prState(pr.State, pr.ReviewDecision, pr.StatusCheckRollup), nil
 	case "unreviewed": // open, green, nobody asked to review it
