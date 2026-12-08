@@ -113,7 +113,7 @@ tracks start 'investigate why the scanner routine skips shop-api' --name scanner
 ```
 
 - **Name** it by `~/.claude/skills/track/naming.md`; a taken name, open or closed, needs another. **Pass his words**, not your summary: they become the goal.
-- **Always pass `--mode`:** `focus` when he wants it now or it is today's priority, `parked` when he says put it away, else `factory`. A focus start opens in Rex as Emil's, not yours. A second focus track is refused: put the swap to him and start in factory meanwhile.
+- **Always pass `--mode`:** `focus` when he wants it now or it is today's priority, `parked` when he says put it away, else `factory`. A focus start opens in Rex as Emil's, not yours. Focus holds one track: when one is in focus, put the swap to him and start in factory meanwhile.
 - **Ask for the link** when he points at something he has open ("this PR") without one; never pick one from memory.
 - **Model:** leave `--model` off (Opus). `sonnet` only for an easy, well-specified track with a clear acceptance check and no design or security choice; `haiku` for lookups.
 
