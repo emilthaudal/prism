@@ -110,12 +110,7 @@ func stopTrackSession(track, why string) (bool, error) {
 		streams.closeProc(s.ID)
 		return true, withBareStore(func(st *store.Store) error { _, err := st.InterruptSession(s.ID, why); return err })
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
-	defer cancel()
-	if out, err := exec.CommandContext(ctx, "claude", "stop", shortID(s.ID)).CombinedOutput(); err != nil {
-		return false, fmt.Errorf("claude stop %s: %s", shortID(s.ID), oneLine(string(out)+" "+err.Error()))
-	}
-	return true, nil
+	return false, fmt.Errorf("session %s is not one prism server runs: end it in its Rex pane", shortID(s.ID))
 }
 
 func withBareStoreErr[T any](fn func(*store.Store) (T, error)) (v T, err error) {

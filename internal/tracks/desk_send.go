@@ -17,8 +17,7 @@ import (
 const (
 	permissionWaitEnv = "TRACKS_PERMISSION_WAIT"
 	// defaultPermissionWait keeps a prompt answerable in Prism for as long as a session would
-	// sit on it: a prompt that times out leaves its session blocked, answerable only by claude
-	// attach.
+	// sit on it: a prompt that times out is denied and becomes an ask on the card.
 	defaultPermissionWait = 55 * time.Minute
 	// notedQuiet is how long after a note's delivery the watch says nothing of its session
 	// stopping: delivering to a stopped session, or compacting one, resumes it.
@@ -204,7 +203,7 @@ func permissionWait() time.Duration {
 // permissionCmd is the PermissionRequest hook of a session the desk started. For a session the
 // desk owns it asks the permission as a question, waits for its answer and prints the decision,
 // unless Emil took the session over meanwhile; when nobody answers in time it closes the
-// question and prints nothing, so the session's own prompt stays for claude attach. It never
+// question and prints nothing, so the session is left unanswered. It never
 // fails: Claude Code would show a failed hook.
 func permissionCmd(in io.Reader, out io.Writer) {
 	defer func() { recover() }()
@@ -216,7 +215,7 @@ func permissionCmd(in io.Reader, out io.Writer) {
 		return
 	}
 	if h.ToolName == askUserTool {
-		// Before the rules: an allow without answers would leave its picker for claude attach.
+		// Before the rules: an allow without answers would leave its picker unanswered.
 		askUserCmd(h, out)
 		return
 	}
@@ -246,7 +245,7 @@ func permissionCmd(in io.Reader, out io.Writer) {
 	if err != nil || !ok {
 		return
 	}
-	wait, timeoutNote := permissionWait(), "timed out: answer with claude attach "+shortID(h.SessionID)
+	wait, timeoutNote := permissionWait(), promptTimeoutNote
 	loop := isLoopSession(h.SessionID)
 	if loop {
 		wait, timeoutNote = loopPermissionWait, loopDenyNote
@@ -263,6 +262,9 @@ func permissionCmd(in io.Reader, out io.Writer) {
 	writePromptDecision(out, id, map[string]any{"hookEventName": "PermissionRequest", "decision": permissionDecision(q, h.Suggestions)}, nil)
 }
 
+// promptTimeoutNote closes a prompt nobody answered in time; promptTimedOut matches its prefix.
+const promptTimeoutNote = "timed out: nobody answered in Prism in time"
+
 // promptTimedOut is whether question id closed unanswered because nobody answered in time.
 func promptTimedOut(id int64) bool {
 	var q store.Question
@@ -274,7 +276,7 @@ func promptTimedOut(id int64) bool {
 
 // timedOutPermission unblocks a session whose prompt timed out: it denies the prompt with a
 // message to wait, and puts the prompt on the track's card as an ask for Emil, whose answer
-// reaches the session as his note (EMI-549).
+// reaches the session as a message.
 func timedOutPermission(out io.Writer, session, question string) {
 	track := sessionTrack(session)
 	if track == "" {
@@ -282,7 +284,7 @@ func timedOutPermission(out io.Writer, session, question string) {
 	}
 	ask := "Permission timed out, the session was told to wait: " + question + " Answer allow to let it go on, or say what to do instead."
 	if withBareStore(func(st *store.Store) error { return st.AddAsk(track, ask) }) != nil {
-		return // no ask, so leave the prompt itself for claude attach
+		return // no ask, so the session gets no decision
 	}
 	msg := "Nobody answered this permission prompt in time. It is denied for now: stop and wait. Emil's answer arrives as a note; if he allows it, run the command again."
 	b, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PermissionRequest", "decision": map[string]any{"behavior": "deny", "message": msg}}})
@@ -293,10 +295,9 @@ func timedOutPermission(out io.Writer, session, question string) {
 
 // awaitPromptAnswer waits for the answer to question id, which a hook of session asked. ok is
 // false when Emil took the session over, the question closed unanswered, or nobody answered
-// before wait ran out: then it closes the question, so the session's own prompt stays for
-// claude attach. Emil taking the session over closes it at once.
+// before wait ran out: then it closes the question. Emil taking the session over closes it at once.
 func awaitPromptAnswer(session string, id int64, wait time.Duration) (q store.Question, ok bool) {
-	return awaitPromptAnswerNote(session, id, wait, "timed out: answer with claude attach "+shortID(session))
+	return awaitPromptAnswerNote(session, id, wait, promptTimeoutNote)
 }
 
 // awaitPromptAnswerNote is awaitPromptAnswer with the note a question that timed out closes with.

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
+	"github.com/emilthaudal/prism/internal/streamrun"
 )
 
 // The test binary stands in for claude -p in stream-json mode when fakeStreamEnv is set: it
@@ -604,6 +605,31 @@ func TestAnAnswerIsDeliveredExactlyOnceAcrossARestart(t *testing.T) {
 	var after int64
 	if err := withBareStore(func(s *store.Store) (err error) { after, err = s.Cursor(id); return err }); err != nil || after != cursor {
 		t.Errorf("cursor %d after the restart, %d before (%v)", after, cursor, err)
+	}
+}
+
+// A timed-out AskUserQuestion is not lost: its questions go on the card as asks, the session is
+// told to end its turn, and Emil's answer reaches it as a row through the cursor.
+func TestATimedOutQuestionAnsweredLaterReachesTheSession(t *testing.T) {
+	id, _, st := streamStarted(t)
+	fastPermission(t, "150ms")
+	b := &streamBridge{session: id, track: "cleanup"}
+	input := json.RawMessage(`{"questions":[{"question":"Which index?","options":[{"label":"orders","description":"a"},{"label":"products","description":"b"}]}]}`)
+	d := b.askUser(streamrun.Request{Tool: "AskUserQuestion", Input: input})
+	if d.Allow || !strings.Contains(d.Message, "ask on your card") || strings.Contains(d.Message, "wait for a note") {
+		t.Fatalf("decision %+v", d)
+	}
+	v, err := getView("cleanup")
+	if err != nil || !strings.Contains(fmt.Sprint(v.Asks), "Which index? Options: orders / products.") {
+		t.Fatalf("no ask on the card: %v %+v", err, v.Asks)
+	}
+	asEmil(t)
+	if out, code := do("decide", "D2", "--text", "orders"); code != 0 {
+		t.Fatalf("decide: %d %q", code, out)
+	}
+	eventually(t, "the answer to be taken in", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
+	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Question timed out, the session was told to wait: Which index? Options: orders…\": orders"`); n != 1 {
+		t.Errorf("claude got the answer %d times:\n%s", n, strings.Join(st.lines(t), "\n"))
 	}
 }
 

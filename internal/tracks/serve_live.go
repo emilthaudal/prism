@@ -624,7 +624,7 @@ func (l *liveSource) session(ctx context.Context, id, action string) (int, any, 
 	short := shortID(s.ID)
 	label := sessionLabel(s.Track, s.Name, s.ID)
 	if isStream(s.ID) {
-		// A stream session has no claude attach: taking it over opens it in Rex.
+		// Taking a stream session over opens it in Rex.
 		switch action {
 		case "takeover", "rex":
 			return streamRex(s.ID)
@@ -652,9 +652,6 @@ func (l *liveSource) session(ctx context.Context, id, action string) (int, any, 
 		if err := withBareStore(func(st *store.Store) error { return st.SetOwner(s.ID, "emil") }); err != nil {
 			return 0, nil, storeErr(err)
 		}
-		if err := attachInRex(ctx, label, s.Cwd, short); err != nil {
-			return http.StatusOK, map[string]string{"command": "claude attach " + short}, nil
-		}
 	case "giveback":
 		if err := withBareStore(func(st *store.Store) error { return st.SetOwner(s.ID, "desk") }); err != nil {
 			return 0, nil, storeErr(err)
@@ -667,42 +664,11 @@ func (l *liveSource) session(ctx context.Context, id, action string) (int, any, 
 			return 0, nil, storeErr(err)
 		}
 	case "stop":
-		ctx, cancel := context.WithTimeout(ctx, stopWait)
-		defer cancel()
-		if out, err := exec.CommandContext(ctx, "claude", "stop", short).CombinedOutput(); err != nil {
-			return 0, nil, fmt.Errorf("claude stop %s: %s", short, oneLine(string(out)+" "+err.Error()))
-		}
+		return 0, nil, errorf(http.StatusConflict, "%s is not a stream session: end it in its Rex pane", label)
 	default:
 		return 0, nil, errorf(http.StatusNotFound, "no action %s on a session", action)
 	}
 	return http.StatusOK, nil, nil
-}
-
-// attachInRex opens claude attach SHORT in a new Rex session and focuses it; it fails when Rex
-// is not running.
-var attachInRex = func(ctx context.Context, label, cwd, short string) error {
-	claude, err := exec.LookPath("claude")
-	if err != nil {
-		return err
-	}
-	if strings.HasPrefix(label, "-") {
-		label = short
-	}
-	args := []string{"new", label, "--json"}
-	if cwd != "" {
-		args = append(args, "--cwd", cwd)
-	}
-	b, err := rexRun(ctx, append(args, "--", claude, "attach", short)...)
-	if err != nil {
-		return err
-	}
-	var created struct {
-		ID string `json:"id"`
-	}
-	if json.Unmarshal(b, &created) == nil && created.ID != "" {
-		_, _ = rexRun(ctx, "do", "session.select", "session_id="+created.ID)
-	}
-	return nil
 }
 
 func (l *liveSource) track(ctx context.Context, id, action, mode, swap string) (int, any, error) {
@@ -730,17 +696,13 @@ func (l *liveSource) track(ctx context.Context, id, action, mode, swap string) (
 			return 0, nil, err
 		}
 	case "open":
-		// A track the desk runs in the background has no Rex session of its own: opening it
-		// attaches to that session, which stays the desk's until Emil types into it.
+		// A track the desk runs in the background has no Rex session of its own: Open in Rex
+		// takes its session over.
 		if s, ok := bgSession(name); ok && s.Host != "stopped" {
 			if isStream(s.ID) {
 				return 0, nil, errorf(http.StatusConflict, "%s runs on prism server's stream runner: Open in Rex takes it over", name)
 			}
-			short := shortID(s.ID)
-			if err := attachInRex(ctx, name, s.Cwd, short); err != nil {
-				return http.StatusOK, map[string]string{"command": "claude attach " + short}, nil
-			}
-			return http.StatusOK, nil, nil
+			return 0, nil, errorf(http.StatusConflict, "%s's session is not one prism server runs: end it in its Rex pane", name)
 		}
 		if err := open([]string{name}, io.Discard, palette{}); err != nil {
 			return 0, nil, err

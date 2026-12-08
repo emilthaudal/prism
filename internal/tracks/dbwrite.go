@@ -177,7 +177,7 @@ func heldError(name string, s store.Session) error {
 	if s.Activity != "" {
 		state += ", " + s.Activity
 	}
-	how := fmt.Sprintf("Take that session over with claude attach %s, or stop it (claude stop %s) and bind again", shortID(s.ID), shortID(s.ID))
+	how := fmt.Sprintf("Work in it with tracks rex %s, or stop it in Prism and bind again", name)
 	if s.Host == "rex" {
 		how = "Work in that session's Rex pane, or end it and bind again"
 	}

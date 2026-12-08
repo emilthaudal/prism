@@ -219,6 +219,6 @@ func unseenPromptAsk(session, message string) string {
 	if what == "" {
 		what = "a prompt"
 	}
-	return fmt.Sprintf("Session %s waits on a prompt Prism can't show (%s); Emil answers it in the terminal with claude attach %s. 1) done 2) not now. Recommend: 1",
-		shortID(session), what, shortID(session))
+	return fmt.Sprintf("Session %s waits on a prompt Prism can't show (%s); Emil answers it in the session itself (Open in Rex). 1) done 2) not now. Recommend: 1",
+		shortID(session), what)
 }
