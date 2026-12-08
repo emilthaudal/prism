@@ -60,7 +60,7 @@ struct PourCardActions: View {
                     BoardOptionsLayout {
                         ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
                             BoardOptionButton(option: option, recommended: i == question.recommendedIndex) { store.answer(question.id, choice: .option(i)) }
-                                .modifier(ScriptedTint(id: Self.optionTarget(question.id, i), shape: BoardOptionStyle.current.shape))
+                                .modifier(ScriptedTint(id: Self.optionTarget(question.id, i), shape: BoardOptionButton.shape))
                                 .glassEffectID("option\(i)", in: ns)
                         }
                     }
