@@ -456,7 +456,7 @@ struct EvidenceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             ForEach(Array(evidence.enumerated()), id: \.offset) { _, line in
-                (Text(Theme.markdown(line.text)) + Text(line.source.map { "  \($0)" } ?? "").foregroundStyle(.tertiary))
+                (Text(Theme.markdown(line.text)) + Text(line.source.map { " · \($0)" } ?? "").foregroundStyle(.tertiary))
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

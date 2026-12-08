@@ -27,8 +27,10 @@ struct PourCardActions: View {
         let picked: Int? = { if let pending, case .option(let n) = pending.choice { return n } else { return nil } }()
         ZStack(alignment: .topLeading) {
             // The options' own layout, unseen, holds the height.
-            WrapLayout(spacing: Space.s) {
-                ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in label(i, option) }
+            BoardOptionsLayout {
+                ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
+                    BoardOptionButton(option: option, recommended: i == question.recommendedIndex) {}.label
+                }
             }
             .hidden()
             .accessibilityHidden(true)
@@ -55,13 +57,10 @@ struct PourCardActions: View {
                         .glassEffectID("undo", in: ns)
                     }
                 } else {
-                    WrapLayout(spacing: Space.s) {
+                    BoardOptionsLayout {
                         ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-                            Button { store.answer(question.id, choice: .option(i)) } label: { label(i, option).contentShape(Capsule()) }
-                                .buttonStyle(.plain)
-                                .help(option.description ?? "")
-                                .modifier(ScriptedTint(id: Self.optionTarget(question.id, i), shape: Capsule()))
-                                .glassEffect(.regular.interactive(), in: Capsule())
+                            BoardOptionButton(option: option, recommended: i == question.recommendedIndex) { store.answer(question.id, choice: .option(i)) }
+                                .modifier(ScriptedTint(id: Self.optionTarget(question.id, i), shape: BoardOptionStyle.current.shape))
                                 .glassEffectID("option\(i)", in: ns)
                         }
                     }
@@ -69,20 +68,5 @@ struct PourCardActions: View {
             }
         }
         .animation(Motion.moves(Motion.pour, reduce: reduce), value: pending?.deadline)
-    }
-
-    /// Ink-tinted glass read as grey with pale text in light, so the recommended one is marked by its star and weight
-    /// and the glass stays clear.
-    private func label(_ i: Int, _ option: Option) -> some View {
-        Self.capsuleLabel(option, recommended: i == question.recommendedIndex)
-    }
-
-    /// An option's text in its capsule, as the board draws every option it offers.
-    static func capsuleLabel(_ option: Option, recommended: Bool) -> some View {
-        Text(recommended ? "\u{2605} \(option.label)" : option.label)
-            .font(.body.weight(recommended ? .semibold : .regular))
-            .lineLimit(1)
-            .padding(.horizontal, Self.capsuleInset)
-            .frame(height: Theme.capsuleHeight)
     }
 }

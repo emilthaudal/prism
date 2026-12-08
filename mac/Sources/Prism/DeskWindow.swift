@@ -43,6 +43,8 @@ struct DeskWindow: View {
         .environment(model)
         .environment(\.openURL, Theme.openFiles)
         .tint(Theme.accent)
+        // The board's options read BoardOptionStyle.current, which a redraw of only the root wouldn't reach.
+        .id(model.boardOptions)
     }
 
     @State private var windowSize: CGSize = .zero

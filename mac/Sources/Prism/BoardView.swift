@@ -397,8 +397,9 @@ struct QuestionCard: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     ForEach(Array(evidence.enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            Image(systemName: "checkmark").font(.prismMeta.weight(.semibold)).foregroundStyle(Theme.done)
-                            Text(line.text)
+                            // The app's own done dot, not a glyph (DESIGN.md: status marks are the app's shapes).
+                            Dot(color: Theme.done).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Theme.dotSize / 2 }
+                            Text(Theme.markdown(line.text))
                             if let source = line.source { Text(source).italic().foregroundStyle(.secondary) }
                         }
                         .font(.prismMeta)
@@ -486,21 +487,16 @@ struct OptionAttachments: View {
     }
 }
 
-/// The options as glass capsules, the recommended one starred, as PourCardActions draws them, wrapping as they need.
+/// The options as PourCardActions draws them, in the board's option style.
 struct OptionButtons: View {
     var question: Question
     var pick: (Int) -> Void
 
     var body: some View {
         GlassEffectContainer(spacing: Space.s) {
-            WrapLayout(spacing: Space.s) {
+            BoardOptionsLayout {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-                    Button { pick(i) } label: {
-                        PourCardActions.capsuleLabel(option, recommended: i == question.recommendedIndex).contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help(option.description ?? "")
-                    .glassEffect(.regular.interactive(), in: Capsule())
+                    BoardOptionButton(option: option, recommended: i == question.recommendedIndex) { pick(i) }
                 }
             }
         }
