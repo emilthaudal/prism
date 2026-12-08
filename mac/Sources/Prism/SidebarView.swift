@@ -123,7 +123,7 @@ struct DeskRow: View {
             if let queued = desk.queuedEvents, queued > 0 {
                 Text("\(queued) queued").font(.prismMeta).foregroundStyle(.secondary)
             } else if desk.status == "working" {
-                Spinner(color: .accentColor)
+                Spinner(color: Theme.accent)
             } else {
                 Text(desk.status ?? "").font(.prismMeta).foregroundStyle(.secondary)
             }

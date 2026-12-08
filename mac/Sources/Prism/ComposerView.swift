@@ -210,6 +210,8 @@ struct DecisionDialog: View {
                 Spacer(minLength: Space.s)
                 Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
                     .buttonStyle(.borderless)
+                    // Closing is not an action on the decision, so it takes no accent.
+                    .foregroundStyle(.secondary)
                     .help("Hide these decisions (esc)")
             }
             .padding(.horizontal, Space.s)
@@ -284,6 +286,7 @@ struct QuestionComposer: View {
                     }
                     Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
                         .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
                         .help("Hide this question (esc)")
                 }
             }
@@ -461,7 +464,7 @@ struct StagedRow: View {
             Button("Change", action: change).controlSize(.small)
         }
         .padding(Space.s)
-        .background(RoundedRectangle(cornerRadius: Space.s, style: .continuous).fill(Color.accentColor.opacity(0.10)))
+        .background(RoundedRectangle(cornerRadius: Space.s, style: .continuous).fill(Theme.accent.opacity(0.10)))
     }
 }
 
@@ -610,7 +613,7 @@ struct RecommendationRow: View {
             .padding(.horizontal, Space.s)
             .padding(.vertical, Space.s)
         }
-        .buttonStyle(RowButtonStyle(fill: Color.accentColor.opacity(0.10)))
+        .buttonStyle(RowButtonStyle(fill: Theme.accent.opacity(0.10)))
     }
 }
 
@@ -653,7 +656,7 @@ struct VisualOptionCard: View {
         .padding(Space.s)
         .background(
             RoundedRectangle(cornerRadius: Space.s, style: .continuous)
-                .fill(staged || (recommended && !otherStaged) ? Color.accentColor.opacity(staged ? 0.18 : 0.10) : Color.primary.opacity(0.03))
+                .fill(staged || (recommended && !otherStaged) ? Theme.accent.opacity(staged ? 0.18 : 0.10) : Color.primary.opacity(0.03))
         )
     }
 }
@@ -687,7 +690,7 @@ struct OptionRow: View {
         }
         .background(
             RoundedRectangle(cornerRadius: Space.s, style: .continuous)
-                .fill(staged || (recommended && !otherStaged) ? Color.accentColor.opacity(staged ? 0.18 : 0.10) : .clear)
+                .fill(staged || (recommended && !otherStaged) ? Theme.accent.opacity(staged ? 0.18 : 0.10) : .clear)
         )
     }
 
@@ -772,7 +775,7 @@ private struct DrainRing: NSViewRepresentable {
 
     func updateNSView(_ view: RingView, context: Context) {
         view.track.strokeColor = Color.primary.opacity(0.12).resolve(in: context.environment).cgColor
-        view.ring.strokeColor = Color.accentColor.resolve(in: context.environment).cgColor
+        view.ring.strokeColor = Theme.accent.resolve(in: context.environment).cgColor
     }
 
     final class RingView: NSView {

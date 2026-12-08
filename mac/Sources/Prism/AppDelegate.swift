@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
         }
+        if let accent = options.accent { model.accent = accent }
         installMenu()
         model.away = AwayWatch.forRun(fixture: fixture != nil, awaySince: options.awaySince)
         if fixture == nil {
@@ -337,6 +338,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await fixture.raise(question) }
     }
 
+    /// View > Accent: switches the accent live and keeps it for the next launch, while Emil tries the options.
+    @objc private func pickAccent(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let option = Accent(rawValue: raw) else { return }
+        model.accent = option
+        UserDefaults.standard.set(raw, forKey: "accent")
+        sender.menu?.items.forEach { $0.state = ($0.representedObject as? String) == raw ? .on : .off }
+    }
+
     private func installMenu() {
         let main = NSMenu()
 
@@ -364,6 +373,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.addItem(withTitle: "Prism", action: #selector(showDesk), keyEquivalent: "0").target = self
         view.addItem(withTitle: "Show Board", action: #selector(toggleBoard), keyEquivalent: "b").target = self
         view.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s").keyEquivalentModifierMask = [.command, .control]
+        view.addItem(.separator())
+        let accent = NSMenu(title: "Accent")
+        for option in Accent.allCases {
+            let item = accent.addItem(withTitle: option.title, action: #selector(pickAccent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option.rawValue
+            item.state = option == model.accent ? .on : .off
+        }
+        view.addItem(submenu: accent, title: "Accent")
         main.addItem(submenu: view, title: "View")
 
         let answer = NSMenu(title: "Answer")
