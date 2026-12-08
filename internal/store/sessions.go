@@ -316,6 +316,7 @@ func sessionTrack(tx *wtx, e SessionEvent) error {
 // message tracks delivered to it lately: Emil typed it himself. A turn Claude Code starts on its
 // own, such as a background task's notification, is nobody typing.
 func handBack(tx *wtx, e SessionEvent, now time.Time) error {
+	e.Prompt = unpasted(e.Prompt)
 	if e.StartPrompt != "" && strings.TrimSpace(e.Prompt) == strings.TrimSpace(e.StartPrompt) {
 		return nil
 	}
@@ -333,6 +334,15 @@ func handBack(tx *wtx, e SessionEvent, now time.Time) error {
 	}
 	return closeForEmil(tx, e.ID, now)
 }
+
+// pastedTag is the tag Claude Code wraps a bracketed paste in, as tracks types a note into a running
+// background session (typeIntoBg): <pasted_content id="02da">…</pasted_content id="02da">.
+var pastedTag = regexp.MustCompile(`</?pasted_content\b[^>]*>`)
+
+// unpasted is a prompt without the paste tags Claude Code put around it, so a note tracks typed in
+// reads as the note it delivered, not as Emil typing (as-1996 and as-1997 on 8 Dec flipped to Emil
+// at their first typed note, and their Conveyor approvals then raised no question).
+func unpasted(p string) string { return strings.TrimSpace(pastedTag.ReplaceAllString(p, "")) }
 
 // selfTyped is the text the session's own timers and the desk or pane type into it (the shapes of
 // tracks' relayShape and deskMessage): never Emil typing (EMI-528).
