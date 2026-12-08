@@ -41,7 +41,10 @@ struct DeskWindow: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
         .environment(\.windowSize, windowSize)
         .environment(model)
+        .environment(\.openURL, Theme.openFiles)
         .tint(Theme.accent)
+        // The board's options read BoardOptionStyle.current, which a redraw of only the root wouldn't reach.
+        .id(model.boardOptions)
     }
 
     @State private var windowSize: CGSize = .zero

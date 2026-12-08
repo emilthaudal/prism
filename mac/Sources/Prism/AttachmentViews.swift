@@ -10,12 +10,15 @@ final class QuickLook: NSObject, @preconcurrency QLPreviewPanelDataSource {
     private var items: [NSURL] = []
 
     func show(_ images: [Attachment], at attachment: Attachment? = nil) {
-        let urls = images.compactMap { $0.target.map { $0 as NSURL } }
-        guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
-        items = urls
+        show(files: images.compactMap(\.target), at: attachment.flatMap { a in images.firstIndex(of: a) } ?? 0)
+    }
+
+    func show(files: [URL], at index: Int = 0) {
+        guard !files.isEmpty, let panel = QLPreviewPanel.shared() else { return }
+        items = files.map { $0 as NSURL }
         panel.dataSource = self
         panel.reloadData()
-        panel.currentPreviewItemIndex = attachment.flatMap { a in images.firstIndex(of: a) } ?? 0
+        panel.currentPreviewItemIndex = index
         panel.makeKeyAndOrderFront(nil)
     }
 
