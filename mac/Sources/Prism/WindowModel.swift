@@ -33,7 +33,7 @@ final class WindowModel {
     var overnightSeed: OvernightLoop?
     /// When the window was last looked at, and the "While you were away" digest it gives.
     var away = AwayWatch()
-    /// A fold a demo script asks for: `handled`, or `track:ID`.
+    /// A fold a demo script asks for: `landed`, `milestones:ID` or `track:ID`.
     var foldRequest: FoldRequest?
     /// The targets a demo script holds hovered and pressed with no pointer; views compare their own `targetID` with them.
     var hoveredTarget: String?

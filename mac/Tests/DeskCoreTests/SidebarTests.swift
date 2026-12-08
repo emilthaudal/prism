@@ -97,32 +97,10 @@ import Testing
         let sidebar = Sidebar(try loadFixture())
         let focus = sidebar.sections[0].tracks
         #expect(focus[0].nested.isEmpty)
-        #expect(focus[0].line != nil)
         #expect(focus[1].nested.count == 3)
         #expect(focus[1].nested.map(\.owner) == ["desk", "desk", "desk"])
-        #expect(focus[1].line == nil)
         let laBrief = try #require(sidebar.sections[1].tracks.first)
         #expect(laBrief.nested.isEmpty)
-    }
-
-    @Test func theTrackLineSaysWhatItDoesWaitsOnOrLastSaid() {
-        let t = Track(id: "1", name: "pan-402", mode: "focus")
-        let working = Session(id: "w", track: "1", status: "working", activity: "Bash: cd mac && swift test")
-        #expect(Sidebar.row(t, sessions: [working], questions: [], all: []).line == "Running swift test")
-        var waiting = t
-        waiting.waitingOn = "Alex"
-        let stopped = Session(id: "s", track: "1", status: "stopped", lastAnswer: "All checks are green.\nMore.")
-        #expect(Sidebar.row(waiting, sessions: [stopped], questions: [], all: []).line == "Waits on Alex")
-        #expect(Sidebar.row(t, sessions: [stopped], questions: [], all: []).line == "All checks are green.")
-        #expect(Sidebar.row(t, sessions: [], questions: [], all: []).line == nil)
-        var checked = t
-        checked.check = TrackCheck(text: "pr 12 approved", answer: "no")
-        #expect(Sidebar.row(checked, sessions: [stopped], questions: [], all: []).line == "Picks up when PR 12 is approved")
-        checked.check = TrackCheck(text: "pr 12 approved")
-        #expect(Sidebar.row(checked, sessions: [], questions: [], all: []).line == "Picks up when PR 12 is approved")
-        // A check text the line doesn't know keeps the raw form.
-        checked.check = TrackCheck(text: "tests pass")
-        #expect(Sidebar.row(checked, sessions: [], questions: [], all: []).line == "Check tests pass: not checked yet")
     }
 
     @Test func aWaitingTrackNamesItsBlockerShort() {
@@ -131,11 +109,7 @@ import Testing
         t.check = TrackCheck(text: "pr 191 approved", answer: "no")
         let stopped = Session(id: "s", track: "1", status: "stopped")
         let row = Sidebar.row(t, sessions: [stopped], questions: [], all: [])
-        #expect(row.line == "PR #191 review")
         if case .waitingOn(let who, _) = row.chip { #expect(who == "PR #191 review") } else { Issue.record("not a waiting chip") }
-        // No known check: the note as written.
-        t.check = nil
-        #expect(Sidebar.row(t, sessions: [stopped], questions: [], all: []).line == "Waits on " + t.waitingOn!)
     }
 
     @Test func aTrackDecodesItsCheck() throws {

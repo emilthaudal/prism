@@ -1,28 +1,21 @@
 import DeskCore
 import SwiftUI
 
-/// The board: Needs you, Reports, Tracks with their milestones, Loops, Ready to land, and Landed folded.
+/// The board: Needs you, Reports, Tracks with their milestones, Loops, and Landed folded.
 struct BoardView: View {
     var store: DeskStore
     var model: WindowModel
     var board: Board
     @State private var landedOpen = false
-    @State private var handledOpen = true
-    @State private var handledAll = false
-    /// Emil's own fold of Handled, kept until the next quiet spell.
-    @State private var handledOverride: Bool?
+    @State private var handledShown = false
     /// Where each card sat before the latest change, to tell a card leaving or changing section from one arriving.
     @State private var before: [String: String] = [:]
     @State private var primed = false
-    /// A demo script brings the Handled heading into view to hover it (EMI-482).
+    /// A demo script brings the Landed heading into view to hover it (EMI-482).
     @State private var scroll = ScrollPosition()
     @State private var recent: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduce
-    static let quietShown = 3
-    /// Handled opens on its newest few; the rest wait behind "Show all".
-    static let handledShown = 6
-
-    /// Entries handled on today's calendar day; the full log waits behind "Show all".
+    /// Entries handled on today's calendar day; the sheet lists the full log.
     static func handledToday(_ entries: [Handled], now: Date) -> Int {
         BoardPlan.handledToday(entries, now: now).count
     }
@@ -44,24 +37,9 @@ struct BoardView: View {
         let loops = LoopBrief.all(s)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.m) {
-                // Just the name: the window's one status line says the rest.
-                Text("Board").font(.prismTitle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .trailing) { if loops.isEmpty { OvernightButton(model: model) } }
-                    .boardText()
+                title(needs: board.needsYou.count, handled: Self.handledToday(s.handled, now: now), loops: loops.isEmpty)
                 if let digest = Away.digest(lastLooked: model.away.since, now: now, snapshot: s) {
                     AwaySection(digest: digest, model: model, now: now).arrives("away")
-                }
-                // The board's first answer is always whether anything needs Emil.
-                if board.needsYou.isEmpty {
-                    HStack(spacing: Space.s) {
-                        Dot(color: Theme.done)
-                        Text("Nothing needs you").font(.body).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-                    .boardText()
-                    QuietBoard(plan: BoardPlan(s, now: now))
-                        .arrives("quiet")
                 }
                 if !board.needsYou.isEmpty {
                     SectionHeading("Needs you", count: board.needsYou.count)
@@ -94,13 +72,6 @@ struct BoardView: View {
                 // sidebar's to say, so the board has no In flight list (EMI-481).
                 MilestoneSection(store: store, model: model, now: now)
                 LoopsSection(store: store, model: model, loops: loops, now: now)
-                if !board.readyToLand.isEmpty {
-                    SectionHeading("Ready to land", count: board.readyToLand.count)
-                    ForEach(board.readyToLand) { session in
-                        LaneRow(session: session, detail: [session.changes?.branch, "not merged"].compactMap { $0 }.joined(separator: " · ")) { model.selection = .session(session.id) }
-                        .arrives(session.id)
-                    }
-                }
                 if !board.landed.isEmpty {
                     FoldHeading(title: "Landed", count: board.landed.count, open: landedOpen, target: "landed", toggle: toggleLanded)
                     if landedOpen {
@@ -112,35 +83,6 @@ struct BoardView: View {
                         .padding(.top, Space.xs)
                     }
                 }
-                if !s.handled.isEmpty {
-                    FoldHeading(title: "Handled today", count: Self.handledToday(s.handled, now: now), open: isOpen, target: "handled", toggle: toggleHandled)
-                    if isOpen {
-                        let newest = Array(s.handled.reversed())
-                        let shown = handledAll ? newest : Array(newest.prefix(quiet ? Self.quietShown : Self.handledShown))
-                        VStack(alignment: .leading, spacing: Space.none) {
-                            ForEach(shown) { entry in
-                                HandledRow(store: store, entry: entry, trackName: Self.handledName(entry, in: s), now: now)
-                            }
-                            if newest.count > (quiet ? Self.quietShown : Self.handledShown) {
-                                Button {
-                                    withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { handledAll.toggle() }
-                                } label: {
-                                    Text(handledAll ? "Show fewer" : "Show all \(newest.count)")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, Space.s)
-                                        .padding(.vertical, Space.xs)
-                                }
-                                .buttonStyle(RowButtonStyle())
-                                .targetID("handled-all")
-                                .id("handled-all")
-                                .padding(.horizontal, Space.m - Space.s)
-                                .padding(.top, Space.xs)
-                            }
-                        }
-                        .padding(.horizontal, -Space.m)
-                    }
-                }
             }
             .scrollTargetLayout()
             .padding(Space.l)
@@ -148,6 +90,7 @@ struct BoardView: View {
             .animation(motion.layout, value: placements)
         }
         .scrollPosition($scroll)
+        .sheet(isPresented: $handledShown) { HandledSheet(store: store, now: now) }
         .onChange(of: model.hoveredTarget) { _, target in
             if let target, Self.foldTargets.contains(target) { scroll.scrollTo(id: target, anchor: .center) }
         }
@@ -159,10 +102,8 @@ struct BoardView: View {
             recent = Set(new.filter { old[$0.key] != $0.value }.keys)
             before = new
         }
-        .onChange(of: quiet) { _, now in if !now { handledOverride = nil } }
         .onChange(of: model.foldRequest) { _, request in
             switch request?.target {
-            case "handled": toggleHandled()
             case "landed": toggleLanded()
             default: break
             }
@@ -170,7 +111,7 @@ struct BoardView: View {
     }
 
     /// The targets a demo script scrolls into view before hovering them.
-    private static let foldTargets: Set<String> = ["handled", "landed", "handled-all"]
+    private static let foldTargets: Set<String> = ["landed"]
 
     /// How the board changes: a session changing section settles, a card leaving closes the gap as it fades, a card
     /// arriving makes room. Nothing animates on first load or while the window is not on screen.
@@ -183,17 +124,55 @@ struct BoardView: View {
         return (Arrivals(fade: moved ? Motion.settle : Motion.fade, fresh: fresh, leaving: reduce ? nil : Motion.fade), Motion.moves(layout, reduce: reduce))
     }
 
-    /// Nothing needs Emil and nothing runs: the board says what just happened.
-    private var quiet: Bool { board.needsYou.isEmpty && board.inFlight.isEmpty }
-    /// Handled is open by its own fold, or by the quiet state unless Emil folded it in this spell.
-    private var isOpen: Bool { handledOverride ?? (handledOpen || quiet) }
-
-    private func toggleHandled() {
-        withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { handledOverride = !isOpen }
+    /// "Board", what needs Emil, and the day's handled count at the trailing edge, which opens the log.
+    private func title(needs: Int, handled: Int, loops: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text("Board").font(.prismTitle)
+            if needs > 0 {
+                Text(needs == 1 ? "1 needs you" : "\(needs) need you").font(.body).foregroundStyle(Theme.question)
+            }
+            Spacer(minLength: Space.s)
+            if !store.work.handled.isEmpty {
+                Button("Today: \(handled) handled") { handledShown = true }
+                    .buttonStyle(.plain)
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            if loops { OvernightButton(model: model) }
+        }
+        .boardText()
     }
 
     private func toggleLanded() {
         withAnimation(Motion.moves(Motion.quick, reduce: reduce)) { landedOpen.toggle() }
+    }
+}
+
+/// Everything the desk handled, newest first; Undo works on a row as it did on the board.
+struct HandledSheet: View {
+    var store: DeskStore
+    var now: Date
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let s = store.work
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack {
+                Text("Handled").font(.prismTitle)
+                Spacer(minLength: Space.s)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.none) {
+                    ForEach(s.handled.reversed()) { entry in
+                        HandledRow(store: store, entry: entry, trackName: BoardView.handledName(entry, in: s), now: now)
+                    }
+                }
+                .padding(.horizontal, -Space.m)
+            }
+        }
+        .padding(Space.l)
+        .frame(width: 440, height: 480)
     }
 }
 
