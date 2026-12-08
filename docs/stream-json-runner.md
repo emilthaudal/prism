@@ -1,6 +1,6 @@
 # Spike: factory sessions on `claude -p` stream-json
 
-7 Dec 2026, track `prism-stream-json-runner`, Claude Code 2.1.339. A spike, not a switch: nothing in the default path calls it.
+7 Dec 2026, track `prism-stream-json-runner`, Claude Code 2.1.339. A spike, not a switch: nothing in the default path calls it. **Superseded 8 Dec:** Emil made the stream runner the default, hosted in `prism server`, with Open in Rex in place of attach. See "Decision, 8 Dec" at the end.
 
 **Question.** Can a session the desk starts run as one long-lived `claude -p --input-format stream-json --output-format stream-json` process with stdin kept open, instead of `claude --bg` with notes typed in through `claude attach`?
 
@@ -11,7 +11,7 @@
 - `internal/streamrun`: a generic runner. `Start` launches claude with `--replay-user-messages --permission-prompt-tool stdio` (and `--session-id` or `--resume`). `Send` writes a user line at once, whatever the session is doing. `Status` is read from the stream. `can_use_tool` control requests go to a `Decide` callback and are answered with a `control_response`.
 - `internal/tracks/stream_runner.go`: the Prism bridge. `startStreamSession` writes the session's row up front with `StartDeskSession` (the id is chosen before launch). It maps stream events onto the same `SessionHook` events the hooks write. A permission prompt goes through `permissionCmd`, the `--bg` session's own PermissionRequest hook code, fed the request as hook JSON. So rules, "Emil allowed this before", time-outs and the decision queue all apply unchanged. Each AskUserQuestion question becomes a queue question with its options, and the answer goes back as `answers` in `updatedInput`.
 - `TRACKS_STREAM_SESSION=1` on the process makes Emil's global `tracks permission` hook step aside (see finding 2).
-- The check: `go test -tags realclaude -run TestStreamRunnerAgainstRealClaude -v ./internal/tracks`. It uses a temp `TRACKS_HOME`, the real `claude`, and Sonnet. It takes about 25 s. `STREAM_SPIKE_LOG=path` keeps the transcript.
+- The check: `go test -tags realclaude -run TestStreamRunner -v ./internal/tracks`. It uses a temp `TRACKS_HOME`, the real `claude`, and Sonnet. It takes about 25 s. `STREAM_SPIKE_LOG=path` keeps the transcript.
 
 ## Acceptance, item by item
 
@@ -68,3 +68,24 @@ If Emil wants to go further, the next slices, smallest first:
 1. ~~Take the AskUserQuestion win without the runner.~~ Done (see Other findings, 1).
 2. **A detached host per stream session.** A small `tracks stream-host ID` process, started with `setsid` and owning claude's pipes behind a unix socket, so a `prism server` restart doesn't kill running turns. Without this, installs mid-turn would be a regression against "sessions persist through a restart".
 3. **Then a `TRACKS_RUNNER=stream` start path for one test track**: `tracks verify` after each `result`, notes marked delivered on the replay echo, and serve resuming hosts it finds on start.
+
+## Decision, 8 Dec: the default, in prism server, with Open in Rex
+
+Emil: "it's probably fine as a part of prism server though. I feel like the server and the APP is a fine enough separation." So slice 2 above (a detached host per session) is dropped. The desk's new sessions run on the stream runner inside `prism server`, and a restart cuts their turns off. `TRACKS_RUNNER=bg` in the environment of whoever starts the session keeps `claude --bg`; that code stays.
+
+- **Where it lives.** `internal/tracks/stream_host.go`. `serveOnce` makes the host, resumes the open sessions and runs its ticker. `tracks start`, `send`, `rex` and `handback` reach it through `POST /v1/streams/{action}` and `/v1/sessions/{id}/{rex,handback}` (bearer token from `serve.json`). When the server isn't running, `tracks start` falls back to `--bg`. Each session has a record, `streams/ID.json` in the tracks home (track, folder, model, parent, Rex pane). The `sessions` table's `host` stays `background`, which needs no schema change.
+- **Notes.** A note goes into the process at once, whatever the session is doing; nothing is held. `delivered_at` is stamped when claude echoes it (`isReplay`). The bridge matches the echo by text. A process that exits before the echo releases the note back to held, so the next send or watch delivers it again.
+- **Verify.** `tracks verify` runs after each `result`. On a failure, its output goes back into the session as the next message, once per turn, as the Stop hook's exit 2 does.
+- **Restarts.** A stop leaves every row as it was. The next start marks a row that was working or blocked `error` with `interrupted: send again`, closes its open prompts and reports that line to the desk. It then resumes the session idle. Nothing is replayed, and `resumeDead` leaves such rows alone. The desk's install rule counts stream sessions, since they are its sessions, working or blocked like any other. `watchBinary` also waits until no stream session is in a turn.
+- **Idle.** A process with no turn for 5 minutes closes, and the next note resumes it (`--resume ID`).
+- **Report-back.** Uses the existing intake: result, error and ask write a `report` to the desk's session as the hooks did. The desk's flush now waits for a quiet window: 5 s with nothing new, 30 s at most, and still holds while the desk is mid-turn.
+- **Open in Rex** (the app's button and menu item, `tracks rex TARGET`, `POST /v1/sessions/{id}/rex`). It closes the process and waits for it to exit, then makes the session Emil's: reports stop and its asks are withdrawn. It then opens a Rex session running `claude --resume ID` in the session's folder. Without Rex it answers that command. **Hand back** (`tracks handback`, `/handback`, the app's button) happens in one of three ways: Emil presses it, the pane's claude ends with SessionEnd, or the Rex session goes away. Then the session is the desk's again, resumes idle on the runner, and the desk is told. While a claude still runs the session, hand back first closes that pane and waits for it, so the session never runs twice. For a `--bg` session, `rex` and `handback` are the old takeover and giveback.
+- **The check.** `go test -tags realclaude -run TestStreamRunner -v ./internal/tracks` now also runs the host. A note sent mid-Bash is not delivered until its echo. A host stopped mid-turn leaves the row working, and the next host reports it interrupted and resumes it idle on the same transcript. Open in Rex stops the process. `claude -p --resume ID` (headless, standing in for the Rex pane) then answers from the earlier conversation. Hand back resumes the session on the runner.
+
+### Where this departs from Superego
+
+- Delivery is matched by the replay's text and `isReplay`, not by a uuid and `command_lifecycle`. Two identical notes in flight would be stamped in order, which is harmless.
+- After a restart the session comes back idle and the desk learns of the cut turn from a report. Superego keeps the turn on screen marked "Interrupted… Send again".
+- Superego keeps a process alive while a background subagent runs. Here the 5-minute idle close doesn't look at subagents yet. Left out until it bites.
+- Prism doesn't compact a stream session itself (`compact.go` skips them); Claude Code's own auto-compact applies.
+- The registry is a JSON file per session rather than a table, to keep `tracks.db`'s schema as it is.
