@@ -207,12 +207,40 @@ enum Theme {
         parsed[key] = value
     }
 
-    /// Inline Markdown (code spans, bold, links); plain text when it doesn't parse.
+    /// Inline Markdown (code spans, bold, links); plain text when it doesn't parse. A path to a file that exists
+    /// (`~/x/findings.md`, `/Users/…`) becomes a file link, which the window opens in Quick Look.
     static func markdown(_ s: String) -> AttributedString {
         if let hit = parsed["m" + s] { return hit }
-        let out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        var out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        linkPaths(in: &out)
         remember("m" + s, out)
         return out
+    }
+
+    private static func linkPaths(in text: inout AttributedString) {
+        let plain = String(text.characters)
+        // A path starts at `~/` or `/` after a space, bracket or quote, and runs to whitespace or a closing bracket.
+        for match in plain.matches(of: /(?:^|[\s(\[`"'])((?:~\/|\/)[^\s()\[\]`"']+)/).reversed() {
+            var path = String(match.output.1)
+            while let last = path.last, ".,;:!?".contains(last) { path.removeLast() }
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard path.count > 1, FileManager.default.fileExists(atPath: url.path) else { continue }
+            let start = plain.distance(from: plain.startIndex, to: match.output.1.startIndex)
+            let lower = text.characters.index(text.startIndex, offsetBy: start)
+            let upper = text.characters.index(lower, offsetBy: path.count)
+            guard text[lower..<upper].link == nil else { continue }
+            text[lower..<upper].link = url
+            text[lower..<upper].underlineStyle = .single
+        }
+    }
+
+    /// Opens a file link in Quick Look, where the space bar and the panel's own button open it in its app.
+    @MainActor static var openFiles: OpenURLAction {
+        OpenURLAction { url in
+            guard url.isFileURL else { return .systemAction }
+            QuickLook.shared.show(files: [url])
+            return .handled
+        }
     }
 }
 

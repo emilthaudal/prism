@@ -116,6 +116,14 @@ private let d15 = Question(id: "D15", question: "Allow?", options: [Option(label
         #expect(q.recommendationText == nil)
     }
 
+    @Test func theReasonDropsTheOptionNumberTheRecommendationStartsWith() {
+        let options = [Option(label: "Bump"), Option(label: "Bump and PR"), Option(label: "All")]
+        let q = Question(id: "D1", question: "?", options: options, recommended: 2, recommendation: "3, the gaps Emil remembers are likely in the skipped areas.")
+        #expect(q.recommendationReason == "The gaps Emil remembers are likely in the skipped areas.")
+        #expect(Question(id: "D2", question: "?", options: options, recommended: 0, recommendation: "1").recommendationReason == nil)
+        #expect(Question(id: "D3", question: "?", recommendation: "yes").recommendationReason == nil)
+    }
+
     @Test func undoInTimeSendsNothing() async throws {
         let clock = TestClock()
         let (store, client) = try await store(clock)

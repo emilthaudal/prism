@@ -197,6 +197,7 @@ struct DecisionDialog: View {
     var focus: FocusState<ComposerField?>.Binding
     /// More of the list below the fold: its bottom edge fades rather than cut a row in half.
     @State private var moreBelow = false
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let s = store.snapshot
@@ -218,25 +219,26 @@ struct DecisionDialog: View {
             if let batch {
                 BatchCountdownRow(store: store, batch: batch)
             } else {
-                // Short dialogs show whole; a long one scrolls rather than push the chat off the window.
-                ViewThatFits(in: .vertical) {
-                    list
-                    ScrollViewReader { proxy in
-                        ScrollView { list }
-                            .scrollBounceBehavior(.basedOnSize)
-                            .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 1 } action: { _, more in moreBelow = more }
-                            .mask {
-                                VStack(spacing: Space.none) {
-                                    Color.black
-                                    LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
-                                        .frame(height: Theme.capsuleHeight)
-                                }
-                            }
-                            .onAppear { proxy.scrollTo(keyed, anchor: .top) }
-                            .onChange(of: keyed) { _, id in withAnimation(Motion.arrive) { proxy.scrollTo(id, anchor: .top) } }
+                // Short dialogs show whole; a long one scrolls rather than push the chat off the window. The scroll
+                // view takes the list's own height: a ViewThatFits under a max height took all of it, and the spare
+                // height drew as blank bands above and below the decisions.
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        list.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: min(listHeight, Theme.dialogMaxHeight))
+                    .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 1 } action: { _, more in moreBelow = more }
+                    .mask {
+                        VStack(spacing: Space.none) {
+                            Color.black
+                            LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: Theme.capsuleHeight)
+                        }
+                    }
+                    .onAppear { proxy.scrollTo(keyed, anchor: .top) }
+                    .onChange(of: keyed) { _, id in withAnimation(Motion.arrive) { proxy.scrollTo(id, anchor: .top) } }
                 }
-                .frame(maxHeight: Theme.dialogMaxHeight)
                 StagedBar(store: store, dialog: questions[0].dialog).padding(.horizontal, Space.s)
             }
         }
@@ -301,6 +303,9 @@ struct QuestionComposer: View {
                 if !embedded { BatchCountdownRow(store: store, batch: batch).transition(Motion.fadeTransition) }
             } else {
                 Group {
+                if let evidence = question.evidence, !evidence.isEmpty {
+                    EvidenceList(evidence: evidence).padding(.horizontal, Space.s)
+                }
                 AttachmentStrip(question: question, thumbnailHeight: Theme.composerThumbnail)
                     .padding(.horizontal, Space.s)
                 // The source line: where the question points, and the plain-text ways to ask for more.
@@ -328,7 +333,7 @@ struct QuestionComposer: View {
                 } else if !question.options.isEmpty {
                     VStack(spacing: Space.xxs) {
                         ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-                            OptionRow(question: question, index: i, option: option, recommended: i == question.recommendedIndex, staged: stagedChoice == .option(i), otherStaged: stagedChoice != nil && stagedChoice != .option(i), showsKey: keyed) {
+                            OptionRow(question: question, index: i, option: option, recommended: i == question.recommendedIndex, reason: i == question.recommendedIndex ? question.recommendationReason : nil, staged: stagedChoice == .option(i), otherStaged: stagedChoice != nil && stagedChoice != .option(i), showsKey: keyed) {
                                 store.answer(question.id, choice: .option(i))
                             }
                             .equatable()
@@ -439,6 +444,23 @@ struct LinkRow: View {
                     .controlSize(.small)
                     .help(url.absoluteString)
                 }
+            }
+        }
+    }
+}
+
+/// What the asker checked before asking: each line in reading text, its source after it in a lighter tone.
+struct EvidenceList: View {
+    var evidence: [Evidence]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            ForEach(Array(evidence.enumerated()), id: \.offset) { _, line in
+                (Text(Theme.markdown(line.text)) + Text(line.source.map { "  \($0)" } ?? "").foregroundStyle(.tertiary))
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
     }
@@ -666,6 +688,8 @@ struct OptionRow: View {
     var index: Int
     var option: Option
     var recommended: Bool
+    /// Why the agent recommends this option, under its label.
+    var reason: String? = nil
     var staged = false
     /// Another option is staged, so this one no longer looks picked even when it is the recommended one: one mark at a
     /// time, and the Recommended pill alone says which the agent would pick (EMI-409).
@@ -704,9 +728,12 @@ struct OptionRow: View {
                     if let d = option.description, !d.isEmpty {
                         Text(Theme.markdown(d)).font(.body).foregroundStyle(.secondary)
                     }
+                    if let reason {
+                        Text(Theme.markdown(reason)).font(.body).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: Space.s)
-                if recommended { Text("\u{2605} Recommended").font(.prismMeta).foregroundStyle(.secondary) }
+                if recommended { Text("Recommended").font(.prismMeta).foregroundStyle(.secondary) }
                 if showsKey { KeyHint(text: "\(index + 1)") }
             }
             .padding(.horizontal, Space.s)
@@ -726,7 +753,7 @@ struct OptionRow: View {
 extension OptionRow: @MainActor Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.question == b.question && a.index == b.index && a.option == b.option && a.recommended == b.recommended
-            && a.staged == b.staged && a.otherStaged == b.otherStaged && a.showsKey == b.showsKey
+            && a.reason == b.reason && a.staged == b.staged && a.otherStaged == b.otherStaged && a.showsKey == b.showsKey
     }
 }
 

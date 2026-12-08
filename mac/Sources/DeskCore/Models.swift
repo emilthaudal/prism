@@ -525,6 +525,15 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
         return r
     }
 
+    /// Why the recommended option, for a question that has options: the recommendation without the option number it
+    /// starts with ("3, the gaps are in the skipped areas." gives "The gaps are in the skipped areas.").
+    public var recommendationReason: String? {
+        guard recommendedIndex != nil, var r = recommendation?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        if let lead = r.firstMatch(of: /^\d+\s*[,.:;)\-–—]?\s*/) { r.removeSubrange(lead.range) }
+        guard let first = r.first else { return nil }
+        return first.uppercased() + r.dropFirst()
+    }
+
     /// What enter answers: the recommended option, else the recommendation in words.
     public var recommendedChoice: AnswerChoice? {
         if let i = recommendedIndex { return .option(i) }
