@@ -423,6 +423,10 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 		status, err := answerElicitation(q, option, words, by)
 		return status, false, err
 	}
+	if isAskUser(q) {
+		status, err := answerAskUser(q, option, words, by)
+		return status, false, err
+	}
 	if by == "desk" && q.From == "agent" {
 		return "", false, errors.New("the desk does not answer a track's own question: Emil does, in the pane, or the desk uses tracks desk answer")
 	}

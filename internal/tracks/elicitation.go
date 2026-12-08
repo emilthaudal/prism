@@ -40,8 +40,9 @@ func isElicitation(q store.Question) bool {
 }
 
 // isHookPrompt is a question a hook of a desk session waits on, which it passes on itself:
-// a permission prompt or an MCP approval. Its answer is never typed into the session.
-func isHookPrompt(q store.Question) bool { return isPermission(q) || isElicitation(q) }
+// a permission prompt, an MCP approval or an AskUserQuestion. Its answer is never typed into
+// the session.
+func isHookPrompt(q store.Question) bool { return isPermission(q) || isElicitation(q) || isAskUser(q) }
 
 // promptQuestionMax is the most of a prompt's text a decision keeps. Past it the question says it is cut and
 // by how much, so a decision never reads as whole when it is not (EMI-435).

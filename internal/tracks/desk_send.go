@@ -418,8 +418,16 @@ func permissionWait() time.Duration {
 // fails: Claude Code would show a failed hook.
 func permissionCmd(in io.Reader, out io.Writer) {
 	defer func() { recover() }()
+	if os.Getenv(streamSessionEnv) != "" {
+		return // a stream session's prompts come to its runner as control requests (stream_runner.go)
+	}
 	var h hookInput
 	if json.NewDecoder(in).Decode(&h) != nil || !claudeSessionID.MatchString(h.SessionID) || !storeOn() {
+		return
+	}
+	if h.ToolName == askUserTool {
+		// Before the rules: an allow without answers would leave its picker for claude attach.
+		askUserCmd(h, out)
 		return
 	}
 	if track, rule, ok := ruleAllowed(h); ok {
