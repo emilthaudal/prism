@@ -266,8 +266,32 @@ func TestTheDesksStartRefusesAFolderClaudeHasNotTrusted(t *testing.T) {
 	if out, code := do("start", "x y", "--dir", os.TempDir()); code == 0 || !strings.Contains(out, "has not trusted") {
 		t.Errorf("start: %d %q", code, out)
 	}
-	if exists(filepath.Join(bin, "claude.bgargs")) {
-		t.Error("claude --bg ran in a folder Claude has not trusted")
+	if recs := streamRecords(); len(recs) != 0 {
+		t.Errorf("a session started in a folder Claude has not trusted: %+v", recs)
+	}
+}
+
+// A start queued while the folder was trusted is refused, and leaves no card, if Claude no
+// longer trusts it when a slot frees.
+func TestTheQueueRefusesAFolderClaudeNoLongerTrusts(t *testing.T) {
+	th, bin := startHome(t)
+	asDeskInClaude(t, bin)
+	t.Setenv(maxDeskEnv, "1")
+	for _, n := range []string{"first", "q-three"} {
+		if out, code := do("start", "work on "+n, "--dir", th, "--name", n); code != 0 {
+			t.Fatal(out)
+		}
+	}
+	trustDirs(t)
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": fullID("aaaaaaa1"), "last_assistant_message": "done"})
+	if out := waitDesk(t); !strings.Contains(out, "q-three not started from the queue: refused: Claude has not trusted "+th) {
+		t.Fatalf("wait --desk:\n%s", out)
+	}
+	if recs := streamRecords(); len(recs) != 1 {
+		t.Errorf("a session started in a folder Claude no longer trusts: %+v", recs)
+	}
+	if _, ok := lsTracks(t)["q-three"]; ok {
+		t.Error("the refused start left its card")
 	}
 }
 

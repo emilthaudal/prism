@@ -311,7 +311,8 @@ func (h *streamHost) pullLocked(id string) error {
 	return nil
 }
 
-// closeProc ends session id's process, letting it finish its turn for streamCloseWait, and waits.
+// closeProc ends session id's process, letting it finish its turn for streamCloseWait, waits for
+// it to exit, and removes it from procs.
 func (h *streamHost) closeProc(id string) {
 	h.mu.Lock()
 	p := h.procs[id]
@@ -322,6 +323,12 @@ func (h *streamHost) closeProc(id string) {
 	p.b.setQuiet()
 	_ = p.sess.CloseWithin(streamCloseWait)
 	p.b.exited()
+	// The exit goroutine may not have run yet: Open in Rex and Hand Back must see no process.
+	h.mu.Lock()
+	if h.procs[id] == p {
+		delete(h.procs, id)
+	}
+	h.mu.Unlock()
 }
 
 // between is whether no session is in a turn, so a restart cuts none off.
@@ -740,8 +747,12 @@ func serveCall(path string, body, out any) error {
 }
 
 // launchDeskSession starts a desk session on the stream runner prism server hosts; with no
-// prism server running there is nothing to run it.
+// prism server running there is nothing to run it. claude -p skips the trust prompt, so a folder
+// Claude has not trusted is refused here, for starts from the queue and fresh sessions too.
 func launchDeskSession(s bgStart) (string, error) {
+	if why := noTrustedFolder(s.dir); why != "" {
+		return "", errors.New(why)
+	}
 	if streams != nil {
 		return streams.start(s.track, s.dir, s.model, s.parent, s.prompt)
 	}
