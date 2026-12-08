@@ -277,10 +277,10 @@ func sendAnswer(name, text, hint string, asks []int, ids []int64) answerMsg {
 		return no("no card for " + name)
 	}
 	sess := c.Meta["rex_session"]
-	if sess == "" {
-		if bg, ok := bgSession(name); ok {
-			return sendBgAnswer(name, bg, text, c.Meta["dir"], ids)
-		}
+	// A desk session goes first when the card names no Rex session, and always when it runs on
+	// the stream runner: a rex_session left on the card from before is stale then.
+	if bg, ok := bgSession(name); ok && (sess == "" || isStream(bg.ID)) {
+		return sendBgAnswer(name, bg, text, c.Meta["dir"], ids)
 	}
 	r, fail := typeIntoAgent(name, sess, hint, text)
 	if fail != nil {

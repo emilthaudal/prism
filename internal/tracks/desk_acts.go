@@ -80,7 +80,7 @@ func deskAnswer(args []string, out io.Writer) error {
 	sent := time.Now()
 	held := false
 	var failed error
-	if bg, ok := bgSession(track); ok && sess == "" {
+	if bg, ok := bgSession(track); ok && (sess == "" || isStream(bg.ID)) {
 		// A session the desk started runs as claude --bg with no Rex pane: the answer goes as a note.
 		if held, failed, err = noteAnswer(v.Track.Name, bg, "desk", text); err != nil {
 			return errors.New("refused: " + err.Error())
