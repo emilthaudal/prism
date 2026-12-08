@@ -148,13 +148,16 @@ type streamHost struct {
 	// running is whether a claude process other than the host's runs session id.
 	running   func(id string) bool
 	awaitExit func(id string) error
+	// resumeRunning says whether a claude --resume of the session runs anywhere (a Rex pane's).
+	resumeRunning func(id string) bool
 }
 
 func newStreamHost(logf func(string, ...any), notify func(string)) *streamHost {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &streamHost{ctx: ctx, cancel: cancel, logf: logf, notify: notify, procs: map[string]*streamProc{},
 		openPane: openRexPane, paneAlive: rexSessionAlive, closePane: killRexSession,
-		running: func(id string) bool { _, ok := runningAgent(id); return ok }, awaitExit: awaitExit}
+		running: func(id string) bool { _, ok := runningAgent(id); return ok }, awaitExit: awaitExit,
+		resumeRunning: resumeRunning}
 }
 
 // launch starts a process for rec: a new session with prompt, or rec's resumed. Callers hold h.mu.
@@ -469,14 +472,19 @@ func (h *streamHost) handBack(id string) error {
 	if rec.Rex == "" {
 		return errors.New("it is not open in Rex")
 	}
-	if h.running(id) {
-		if rec.Rex != rexTerminal && rec.Rex != rexOpening {
-			if err := h.closePane(rec.Rex); err != nil {
-				return fmt.Errorf("closing its Rex session: %w", err)
-			}
+	// The pane is closed whenever one is named: claude agents does not always list an
+	// interactive claude --resume, so h.running alone could resume beside it.
+	if rec.Rex != rexTerminal && rec.Rex != rexOpening {
+		if err := h.closePane(rec.Rex); err != nil {
+			return fmt.Errorf("closing its Rex session: %w", err)
 		}
+	}
+	if h.running(id) || h.resumeRunning(id) {
 		if err := h.awaitExit(id); err != nil {
 			return fmt.Errorf("end claude in its pane first: %w", err)
+		}
+		if h.resumeRunning(id) {
+			return errors.New("end claude in its pane first: a claude --resume of it still runs")
 		}
 	}
 	if err := withBareStore(func(st *store.Store) error { return st.SetOwner(id, "desk") }); err != nil {
@@ -521,6 +529,11 @@ func endOrphan(rec streamRecord) error {
 		return fmt.Errorf("its old process %d still runs", rec.PID)
 	}
 	return nil
+}
+
+// resumeRunning says whether any claude --resume ID process runs, whatever lists it.
+func resumeRunning(id string) bool {
+	return exec.Command("pgrep", "-f", "claude.*--resume "+id).Run() == nil
 }
 
 // releaseUnechoed holds again the notes written to session id that its process never echoed:
