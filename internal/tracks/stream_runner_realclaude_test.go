@@ -323,7 +323,18 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 		t.Errorf("the resumed session lost its conversation: %q", s.LastAnswer)
 	}
 
-	// 3. Open in Rex stops the process; claude --resume continues the same transcript.
+	// 3. A background command's end starts a turn of Claude Code's own: it is tracked, verified and reported.
+	if out, code := do("send", "fruit", "Run `sleep 6 && echo bgdone` with the Bash tool with run_in_background set to true. Then reply only STARTED and end your turn; don't wait for it."); code != 0 {
+		t.Fatal(out)
+	}
+	s = waitRow(id, "the STARTED turn", func(s store.Session) bool { return s.Status == "done" && strings.Contains(s.LastAnswer, "STARTED") }, 2*time.Minute)
+	t.Logf("%s turn ended with the command in the background: %q", at(), s.LastAnswer)
+	s = waitRow(id, "the turn Claude Code started itself", func(s store.Session) bool {
+		return s.Status == "done" && strings.Contains(s.LastAnswer, "bgdone")
+	}, 2*time.Minute)
+	t.Logf("%s its own turn, recorded: %q", at(), s.LastAnswer)
+
+	// 4. Open in Rex stops the process; claude --resume continues the same transcript.
 	cmd, err := h.openInRex(id)
 	if err != nil {
 		t.Fatal(err)

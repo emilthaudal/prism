@@ -15,8 +15,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
@@ -71,6 +73,8 @@ type streamRecord struct {
 	Parent string    `json:"parent,omitempty"`
 	Rex    string    `json:"rex,omitempty"`
 	RexAt  time.Time `json:"rex_at,omitzero"`
+	// PID is the process last started for it, ended on the next server start if it outlived a crash.
+	PID int `json:"pid,omitempty"`
 }
 
 func streamPath(id string) string { return filepath.Join(home(), "streams", id+".json") }
@@ -128,7 +132,9 @@ type streamHost struct {
 	// notify tells the desk something, as an event of its watch would.
 	notify func(string)
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// moving is held through Open in Rex and Hand Back, so neither runs twice at once.
+	moving  sync.Mutex
 	procs   map[string]*streamProc
 	closing bool
 	wg      sync.WaitGroup
@@ -156,6 +162,9 @@ func (h *streamHost) launch(rec streamRecord, prompt string, resume bool) (*stre
 	if h.closing {
 		return nil, errors.New("prism server is stopping")
 	}
+	if h.procs[rec.ID] != nil {
+		return nil, errors.New("its process already runs")
+	}
 	st := streamStart{Track: rec.Track, Dir: rec.Dir, Parent: rec.Parent, Model: rec.Model, Prompt: prompt, ID: rec.ID, Claude: h.claude, Args: h.args, Env: h.env}
 	if resume {
 		st.Resume = rec.ID
@@ -166,6 +175,12 @@ func (h *streamHost) launch(rec streamRecord, prompt string, resume bool) (*stre
 	}
 	p := &streamProc{sess, b}
 	h.procs[rec.ID] = p
+	if cur, ok := readStream(rec.ID); ok {
+		cur.PID = sess.PID()
+		if err := writeStream(cur); err != nil {
+			h.logf("recording %s's process: %v", shortID(rec.ID), err)
+		}
+	}
 	h.wg.Add(1)
 	go func() {
 		defer h.wg.Done()
@@ -270,10 +285,15 @@ func streamRow(id string) (s store.Session, ok bool) {
 	return list[i], true
 }
 
-// gone is whether the record's session is over: its row ended, or its track closed.
+// gone is whether the record's session is over: its row ended, or its track closed. A store that
+// can't be read (a migration running) says nothing is.
 func streamGone(rec streamRecord, closed []store.Session) bool {
-	row, ok := streamRow(rec.ID)
-	return !ok || row.Host == "stopped" || slices.ContainsFunc(closed, func(c store.Session) bool { return c.ID == rec.ID })
+	var list []store.Session
+	if withBareStore(func(st *store.Store) (err error) { list, err = st.DeskSessions(); return err }) != nil {
+		return false
+	}
+	i := slices.IndexFunc(list, func(x store.Session) bool { return x.ID == rec.ID })
+	return i < 0 || list[i].Host == "stopped" || slices.ContainsFunc(closed, func(c store.Session) bool { return c.ID == rec.ID })
 }
 
 func closedSessions() []store.Session {
@@ -294,6 +314,11 @@ func (h *streamHost) resumeAll() {
 			os.Remove(streamPath(rec.ID))
 			continue
 		}
+		if err := endOrphan(rec); err != nil {
+			h.logf("not resuming %s: %v", shortID(rec.ID), err)
+			continue
+		}
+		releaseUnechoed(rec.ID)
 		row, _ := streamRow(rec.ID)
 		if row.Owner != "desk" {
 			continue
@@ -395,6 +420,8 @@ func (h *streamHost) shutdown() {
 // its folder; the session becomes Emil's, so it stops reporting and its open prompts close. With
 // no Rex it answers the command for Emil to run himself.
 func (h *streamHost) openInRex(id string) (command string, err error) {
+	h.moving.Lock()
+	defer h.moving.Unlock()
 	rec, ok := readStream(id)
 	if !ok {
 		return "", errNotStream
@@ -433,6 +460,8 @@ func (h *streamHost) openInRex(id string) (command string, err error) {
 // handBack gives a session Emil had in Rex back to the desk: the pane's claude must be gone, so
 // the session never runs twice; it then resumes, idle, on the stream runner.
 func (h *streamHost) handBack(id string) error {
+	h.moving.Lock()
+	defer h.moving.Unlock()
 	rec, ok := readStream(id)
 	if !ok {
 		return errNotStream
@@ -465,6 +494,45 @@ func (h *streamHost) handBack(id string) error {
 	}
 	h.notify(sessionLabel(rec.Track, "", id) + " is yours again: Emil handed it back from Rex (" + shortID(id) + ")")
 	return nil
+}
+
+// endOrphan ends the process a crashed prism server left running for rec, so the resume never runs
+// beside it: its process group is stopped, and killed if it outlives streamCloseWait.
+func endOrphan(rec streamRecord) error {
+	if rec.PID <= 0 {
+		return nil
+	}
+	alive := func() bool {
+		out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(rec.PID)).Output()
+		return err == nil && strings.Contains(string(out), rec.ID)
+	}
+	if !alive() {
+		return nil
+	}
+	_ = syscall.Kill(-rec.PID, syscall.SIGTERM)
+	for end := time.Now().Add(streamCloseWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if !alive() {
+			return nil
+		}
+	}
+	_ = syscall.Kill(-rec.PID, syscall.SIGKILL)
+	time.Sleep(100 * time.Millisecond)
+	if alive() {
+		return fmt.Errorf("its old process %d still runs", rec.PID)
+	}
+	return nil
+}
+
+// releaseUnechoed holds again the notes written to session id that its process never echoed:
+// that process is gone, so the next delivery sends them.
+func releaseUnechoed(id string) {
+	var ids []int64
+	if err := withBareStore(func(st *store.Store) (err error) { ids, err = st.UnechoedNotes(id); return err }); err != nil {
+		return
+	}
+	for _, n := range ids {
+		_ = withBareStore(func(st *store.Store) error { return st.ReleaseNote(n) })
+	}
 }
 
 // openRexPane opens claude --resume ID in a new Rex session in dir and shows it; it answers the

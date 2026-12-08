@@ -22,7 +22,8 @@ import (
 
 // The test binary stands in for claude -p in stream-json mode when fakeStreamEnv is set: it
 // echoes each message (after fakeStreamDelayEnv) and answers it with a result, except a message
-// with HANG, whose turn never ends. It logs its starts, messages and exit to fakeStreamLogEnv.
+// with HANG, whose turn never ends. A message with BG starts a background task that ends a second
+// after the result, and Claude Code's own turn on it then answers "bg finished". It logs its starts, messages and exit to fakeStreamLogEnv.
 const (
 	fakeStreamEnv      = "TRACKS_FAKE_STREAM"
 	fakeStreamLogEnv   = "TRACKS_FAKE_STREAM_LOG"
@@ -67,7 +68,17 @@ func fakeSessionClaude() {
 		if strings.Contains(text, "HANG") {
 			continue
 		}
+		bg := strings.Contains(text, "BG")
+		if bg {
+			_ = out.Encode(map[string]any{"type": "system", "subtype": "task_started", "task_id": "t1", "session_id": id})
+		}
 		_ = out.Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "echo: " + text, "session_id": id})
+		if bg {
+			time.Sleep(time.Second)
+			_ = out.Encode(map[string]any{"type": "system", "subtype": "task_notification", "task_id": "t1", "status": "completed", "session_id": id})
+			_ = out.Encode(map[string]any{"type": "assistant", "session_id": id, "message": map[string]any{"content": []map[string]any{{"type": "text", "text": "bg finished"}}}})
+			_ = out.Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "bg finished", "session_id": id})
+		}
 	}
 	logf("exit %s", id)
 }
@@ -385,4 +396,138 @@ func questionByID(t *testing.T, id int64) store.Question {
 		t.Fatal(err)
 	}
 	return q
+}
+
+// A turn Claude Code starts itself, when a background task ends, is tracked like any other: it is
+// verified and reported, and the session does not count as idle while the task runs.
+func TestATurnClaudeStartsItselfIsVerifiedAndReported(t *testing.T) {
+	id, _, st := streamStarted(t)
+	var mu sync.Mutex
+	var verified []string
+	streamVerify = func(_, _, answer string, _ bool) (string, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		verified = append(verified, answer)
+		return "", false
+	}
+	if out, code := do("send", "cleanup", "BG job"); code != 0 {
+		t.Fatal(out)
+	}
+	eventually(t, "the turn's own end", func() bool { s, _ := deskSessionRow(t, id); return s.LastAnswer == "echo: BG job" })
+	st.h.mu.Lock()
+	p := st.h.procs[id]
+	st.h.mu.Unlock()
+	if d := p.b.idleFor(time.Now().Add(time.Hour)); d != 0 {
+		t.Errorf("idle for %v while its background task runs", d)
+	}
+	eventually(t, "the turn Claude Code started", func() bool {
+		s, _ := deskSessionRow(t, id)
+		return s.Status == "done" && s.LastAnswer == "bg finished"
+	})
+	eventually(t, "verify on that turn", func() bool { mu.Lock(); defer mu.Unlock(); return slices.Contains(verified, "bg finished") })
+	if p.b.idleFor(time.Now().Add(time.Hour)) == 0 {
+		t.Error("not idle once the background task and its turn ended")
+	}
+}
+
+// Two quick Open in Rex presses open one pane, and two hand backs (Emil's and the tick's) start one
+// process.
+func TestOpenInRexAndHandBackTwiceAtOnceStartOneOfEach(t *testing.T) {
+	id, _, st := streamStarted(t)
+	twice := func(f func() error) []error {
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i := range errs {
+			wg.Add(1)
+			go func() { defer wg.Done(); errs[i] = f() }()
+		}
+		wg.Wait()
+		return errs
+	}
+	twice(func() error { _, err := st.h.openInRex(id); return err })
+	if len(st.opened) != 1 {
+		t.Errorf("panes opened: %q", st.opened)
+	}
+	before := len(st.lines(t))
+	errs := twice(func() error { return st.h.handBack(id) })
+	if errs[0] != nil && errs[1] != nil || errs[0] == nil && errs[1] == nil {
+		t.Errorf("hand backs: %v", errs)
+	}
+	eventually(t, "the resume", func() bool { return st.running(id) })
+	time.Sleep(300 * time.Millisecond)
+	var resumes int
+	for _, l := range st.lines(t)[before:] {
+		if l == "start resume "+id {
+			resumes++
+		}
+	}
+	if resumes != 1 {
+		t.Errorf("%d processes resumed the session:\n%s", resumes, strings.Join(st.lines(t)[before:], "\n"))
+	}
+}
+
+// A process a crashed prism server left running is ended before the next start resumes its
+// session, and the note it never echoed is held again.
+func TestARestartAfterACrashEndsTheOrphanAndHoldsItsNoteAgain(t *testing.T) {
+	id, _, st := streamStarted(t)
+	st.h.shutdown()
+	crashed := newStreamTest(t, st.log)
+	crashed.h.env = append(slices.Clone(crashed.h.env), fakeStreamDelayEnv+"=30s")
+	if out, code := do("send", "cleanup", "late note"); code != 0 {
+		t.Fatal(out)
+	}
+	eventually(t, "the note to be sent", func() bool { return slices.Contains(st.lines(t), `in "late note"`) })
+	crashed.h.mu.Lock()
+	orphan := crashed.h.procs[id]
+	crashed.h.mu.Unlock()
+	orphan.b.mu.Lock()
+	orphan.b.notes = nil // the crashed server never releases it
+	orphan.b.mu.Unlock()
+	if n := noteRows(t, id); len(n) != 1 || n[0].Held || n[0].Delivered {
+		t.Fatalf("the note before the restart: %+v", n)
+	}
+
+	next := newStreamTest(t, st.log)
+	next.h.resumeAll()
+	ended := make(chan struct{})
+	go func() { _ = orphan.sess.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the orphan still runs after the resume")
+	}
+	if n := noteRows(t, id); len(n) != 1 || !n[0].Held {
+		t.Errorf("the note after the restart: %+v", n)
+	}
+	if !next.running(id) {
+		t.Error("the session was not resumed")
+	}
+}
+
+// A session never runs on API keys or another provider from prism server's environment.
+func TestAStreamSessionRunsWithoutAnthropicCredentials(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK"} {
+		t.Setenv(k, "x")
+	}
+	for _, kv := range streamEnv() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ANTHROPIC_") || slices.Contains(streamCredentials, k) {
+			t.Errorf("the session gets %s", k)
+		}
+	}
+}
+
+// A store that can't be read (tracks migrate holds it) closes no session and drops no record.
+func TestAnUnreadableStoreClosesNoStreamSession(t *testing.T) {
+	id, _, st := streamStarted(t)
+	if err := os.Chmod(dbPath(), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dbPath(), 0o644) })
+	if streamGone(streamRecord{ID: id}, nil) {
+		t.Error("an unreadable store reads as the session gone")
+	}
+	st.h.tick(time.Now())
+	if _, ok := readStream(id); !ok || !st.running(id) {
+		t.Errorf("the tick closed the session: record %v, running %v", ok, st.running(id))
+	}
 }

@@ -18,6 +18,27 @@ func (s *Store) NoteSent(id int64) error {
 	})
 }
 
+// UnechoedNotes are the notes NoteSent marked for session and no echo stamped.
+func (s *Store) UnechoedNotes(session string) ([]int64, error) {
+	if s.stale {
+		return nil, ErrStale
+	}
+	rows, err := s.db.Query(`SELECT id FROM messages WHERE session_id = ? AND kind = 'note' AND held = 0 AND delivered_at IS NULL ORDER BY id`, session)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // NoteEchoed stamps a sent note delivered: its session took it into the conversation.
 func (s *Store) NoteEchoed(id int64) error {
 	if s.stale {

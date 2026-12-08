@@ -101,12 +101,18 @@ func streamSettings(dir string) map[string]any {
 	return doc
 }
 
-// streamEnv is the process's environment: as the desk's, without the desk's token.
+// streamCredentials switch claude off Emil's plan sign-in; a session never runs on them.
+var streamCredentials = []string{"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+	"CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK"}
+
+// streamEnv is the process's environment: as the desk's, without the desk's token or any
+// Anthropic credentials.
 func streamEnv() []string {
 	exe, _ := os.Executable()
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(headlessEnvDrop, k) || k == "PATH" || k == "TRACKS_HOME"
+		return slices.Contains(headlessEnvDrop, k) || slices.Contains(streamCredentials, k) || strings.HasPrefix(k, "ANTHROPIC_") ||
+			k == "PATH" || k == "TRACKS_HOME"
 	})
 	return append(env, streamSessionEnv+"=1", "TRACKS_HOME="+home(), "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -282,10 +288,12 @@ func (b *streamBridge) busy() bool {
 }
 
 // idleFor is how long the session has been between turns with nothing in flight; 0 while it is not.
+// A background task in flight counts: its end starts a turn.
 func (b *streamBridge) idleFor(now time.Time) time.Duration {
+	bg := b.sess.Background()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.status == streamrun.Working || b.status == streamrun.Blocked || b.verifying || len(b.notes) > 0 {
+	if b.status == streamrun.Working || b.status == streamrun.Blocked || b.verifying || len(b.notes) > 0 || bg > 0 {
 		return 0
 	}
 	return now.Sub(b.active)

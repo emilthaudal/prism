@@ -94,8 +94,10 @@ type Session struct {
 	id      string
 	status  Status
 	pending int
-	done    chan struct{}
-	err     error
+	// tasks are the background tasks (shells, subagents) started and not yet ended, by task id.
+	tasks map[string]bool
+	done  chan struct{}
+	err   error
 }
 
 // Start starts the process. The session is Idle until the first Send.
@@ -146,6 +148,17 @@ func (s *Session) ID() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.id
+}
+
+// PID is the process's id.
+func (s *Session) PID() int { return s.cmd.Process.Pid }
+
+// Background is how many background tasks the session started that have not ended: Claude Code
+// starts a turn of its own when one ends.
+func (s *Session) Background() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.tasks)
 }
 
 // Status is the session's status now.
@@ -229,6 +242,14 @@ func (s *Session) setStatus(st Status) {
 	s.emit(Event{Kind: "status", Status: st})
 }
 
+// working marks a turn under way: Claude Code starts one of its own after a background task ends,
+// or for a message that came too late for the last turn; s.mu is held.
+func (s *Session) working() {
+	if s.status != Working && s.status != Blocked {
+		s.setStatus(Working)
+	}
+}
+
 // emit calls OnEvent; s.mu is held, so OnEvent must not call back into the session.
 func (s *Session) emit(e Event) {
 	if s.opts.OnEvent != nil {
@@ -247,6 +268,7 @@ type line struct {
 	Result    string          `json:"result"`
 	Parent    *string         `json:"parent_tool_use_id"`
 	RequestID string          `json:"request_id"`
+	TaskID    string          `json:"task_id"`
 	Request   json.RawMessage `json:"request"`
 	Message   struct {
 		Content json.RawMessage `json:"content"`
@@ -305,6 +327,7 @@ func (s *Session) handle(l line) {
 		if sub {
 			return
 		}
+		s.working()
 		var blocks []block
 		_ = json.Unmarshal(l.Message.Content, &blocks)
 		for _, b := range blocks {
@@ -320,7 +343,18 @@ func (s *Session) handle(l line) {
 		// conversation. Mid-turn that is after the next tool result.
 		var text string
 		if l.IsReplay && json.Unmarshal(l.Message.Content, &text) == nil {
+			s.working()
 			s.emit(Event{Kind: "replay", Text: text})
+		}
+	case "system":
+		switch l.Subtype {
+		case "task_started":
+			if s.tasks == nil {
+				s.tasks = map[string]bool{}
+			}
+			s.tasks[l.TaskID] = true
+		case "task_notification":
+			delete(s.tasks, l.TaskID)
 		}
 	case "result":
 		s.emit(Event{Kind: "result", Text: l.Result, IsError: l.IsError})
