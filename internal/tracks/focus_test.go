@@ -92,3 +92,30 @@ func TestServeAThirdFocusTrackAnswers409WithTheFocusTracks(t *testing.T) {
 		t.Errorf("swap: %d", code)
 	}
 }
+
+func TestStartInFocusOpensAnInteractiveSessionInRex(t *testing.T) {
+	th, bin := startHome(t)
+	asDeskInClaude(t, bin)
+	for _, n := range []string{"plain", "boss"} {
+		if out, code := do("mode", n, "background"); code != 0 {
+			t.Fatalf("mode: %d %q", code, out)
+		}
+	}
+	var got []string
+	was := openFocusPane
+	openFocusPane = func(name, dir, model, prompt string) (string, error) {
+		got = []string{name, dir, prompt}
+		return "rex-1", nil
+	}
+	t.Cleanup(func() { openFocusPane = was })
+	out, code := do("start", "work on d", "--dir", th, "--name", "d", "--mode", "focus")
+	if code != 0 || !strings.Contains(out, "interactive session in Rex") {
+		t.Fatalf("start in focus: %d %q", code, out)
+	}
+	if len(got) != 3 || got[0] != "d" || got[1] != th || got[2] != "/track d" {
+		t.Fatalf("pane opened with %q", got)
+	}
+	if _, ok := bgSession("d"); ok {
+		t.Error("a focus start also started a desk session")
+	}
+}

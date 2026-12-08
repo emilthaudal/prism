@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -218,6 +219,36 @@ func startBackground(s bgStart) (id string, err error) {
 	return id, nil
 }
 
+// openFocusPane opens an interactive claude on track name in a new Rex session in dir, starting
+// with prompt, and shows it; it answers the Rex session's id. A var so tests need no Rex.
+var openFocusPane = func(name, dir, model, prompt string) (string, error) {
+	claude, err := exec.LookPath("claude")
+	if err != nil {
+		return "", err
+	}
+	args := []string{"new", name, "--json", "--cwd", dir, "--", claude}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	args = append(args, "--", prompt)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	b, err := rexRun(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	var created struct {
+		ID        string `json:"id"`
+		SessionID string `json:"session_id"`
+	}
+	_ = json.Unmarshal(b, &created)
+	rex := cmp.Or(created.SessionID, created.ID)
+	if rex != "" {
+		_, _ = rexRun(ctx, "do", "session.select", "session_id="+rex)
+	}
+	return rex, nil
+}
+
 // trackPrompt is what a track's agent starts with.
 func trackPrompt(name string) string { return "/track " + name }
 
@@ -269,6 +300,17 @@ func deskStartAs(parent, goal, dir, model, named, mode string, loop *loopState, 
 			return takeBackStart(name, fmt.Errorf("could not write the loop's state: %w", err))
 		}
 		prompt = loopPrompt(name, *loop)
+	}
+	// A focus track is Emil's to work in: it opens as an interactive claude in Rex, not as a desk
+	// session, and takes no place in the desk's queue.
+	if mode == "focus" && loop == nil {
+		rex, err := openFocusPane(name, dir, model, prompt)
+		if err != nil {
+			fmt.Fprintf(out, "made %s in focus, but Rex did not open it (%v): run cd %s && claude %s\n", name, err, shellQuote(dir), shellQuote(prompt))
+			return nil
+		}
+		fmt.Fprintf(out, "opened %s in focus as an interactive session in Rex (%s)\n", name, rex)
+		return nil
 	}
 	if active >= max || len(queued) > 0 {
 		var ahead int
