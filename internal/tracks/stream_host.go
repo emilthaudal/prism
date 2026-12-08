@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,6 +172,11 @@ func (h *streamHost) launch(rec streamRecord, prompt string, resume bool) (*stre
 	st := streamStart{Track: rec.Track, Dir: rec.Dir, Parent: rec.Parent, Model: rec.Model, Prompt: prompt, ID: rec.ID, Claude: h.claude, Args: h.args, Env: h.env}
 	if resume {
 		st.Resume = rec.ID
+		// A session that moved into a worktree resumes there, where Claude Code keeps it.
+		if d := sessionDir(rec.ID); d != "" && d != rec.Dir {
+			rec.Dir, st.Dir = d, d
+			_ = writeStream(rec)
+		}
 	}
 	sess, b, err := startStreamSession(h.ctx, st)
 	if err != nil {
@@ -433,10 +439,7 @@ func (h *streamHost) openInRex(id string) (command string, err error) {
 		return "", nil
 	}
 	row, _ := streamRow(id)
-	dir := row.Cwd
-	if dir == "" {
-		dir = rec.Dir
-	}
+	dir := cmp.Or(sessionDir(id), row.Cwd, rec.Dir)
 	rec.Rex = rexOpening
 	if err := writeStream(rec); err != nil {
 		return "", err
@@ -530,6 +533,38 @@ func endOrphan(rec streamRecord) error {
 	}
 	return nil
 }
+
+// cwdField is a cwd as a session's transcript records it.
+var cwdField = regexp.MustCompile(`"cwd":"([^"]+)"`)
+
+// sessionDir is the folder Claude Code keeps session id under: of the folders its transcript
+// names, the one whose project folder holds the transcript (a worktree it moved into, say).
+// "" when there is no transcript or no such folder.
+func sessionDir(id string) string {
+	files, _ := filepath.Glob(filepath.Join(transcriptsDir(), "*", id+".jsonl"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		project := filepath.Base(filepath.Dir(f))
+		for _, m := range cwdField.FindAllSubmatch(b, -1) {
+			d := string(m[1])
+			if projectSlug(d) != project {
+				continue
+			}
+			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+				return d
+			}
+		}
+	}
+	return ""
+}
+
+// projectSlug is the name Claude Code gives a folder's project under ~/.claude/projects.
+func projectSlug(dir string) string { return nonSlug.ReplaceAllString(dir, "-") }
+
+var nonSlug = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // resumeRunning says whether any claude --resume ID process runs, whatever lists it.
 func resumeRunning(id string) bool {
