@@ -35,6 +35,12 @@ import Testing
         #expect(Landing.of(finished, sessions: [ready()]) == nil)
     }
 
+    @Test func aWhiteawayPRKnownOnlyFromTheTracksLinksIsInReview() {
+        let t = Track(id: "1", name: "as-2015", links: ["AS-2015", "https://github.com/whiteaway/order-service/pull/768"])
+        #expect(Landing.of(t, sessions: [ready()]) == .inReview(pr: "order-service#768", state: nil, url: URL(string: "https://github.com/whiteaway/order-service/pull/768"), changes: ready().changes))
+        #expect(Landing.of(t, sessions: []) == nil)
+    }
+
     @Test func aPRWithoutARepoTakesItsLinkOrNoButton() {
         #expect(Landing.url(pr: "#7", links: ["https://github.com/whiteaway/x/pull/7"]) == URL(string: "https://github.com/whiteaway/x/pull/7"))
         #expect(Landing.url(pr: "#7", links: []) == nil)

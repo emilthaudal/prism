@@ -21,9 +21,15 @@ public enum Landing: Equatable, Sendable {
             .filter { $0.state == .done && !$0.isLanded && $0.changes?.branch != nil }
             .max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
         if isWhiteaway(track) {
-            guard let next = track.nextMilestone, let pr = next.pr else { return nil }
             let open = sessions.filter { $0.changes != nil && !$0.isLanded }.max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
-            return .inReview(pr: pr, state: next.prState, url: url(pr: pr, links: track.links ?? []), changes: open?.changes)
+            if let next = track.nextMilestone, let pr = next.pr {
+                return .inReview(pr: pr, state: next.prState, url: url(pr: pr, links: track.links ?? []), changes: open?.changes)
+            }
+            // No milestone names the PR (as-2015): a finished branch and the track's newest pull link say it is in review.
+            guard let open, let link = (track.links ?? []).last(where: { $0.contains("/pull/") }), let target = URL(string: link) else { return nil }
+            let parts = target.pathComponents
+            let pr = parts.count >= 4 ? "\(parts[parts.count - 3])#\(parts[parts.count - 1])" : link
+            return .inReview(pr: pr, state: nil, url: target, changes: open.changes)
         }
         guard track.nextMilestone == nil, let changes = ready?.changes, let branch = changes.branch else { return nil }
         return .ready(branch: branch, changes: changes)
