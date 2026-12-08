@@ -41,9 +41,7 @@ struct DeskWindow: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
         .environment(\.windowSize, windowSize)
         .environment(model)
-        .tint(model.accent.color)
-        // Views that need the accent as a Color read Theme.accent, which a redraw of only the root wouldn't reach.
-        .id(model.accent)
+        .tint(Theme.accent)
     }
 
     @State private var windowSize: CGSize = .zero

@@ -72,9 +72,9 @@ enum Theme {
     static let queued = warn
     /// A usage limit from 75 %: amber, short of the magenta that asks for Emil.
     static let warn = dynamic(light: 0xB26A00, dark: 0xF5A524)
-    /// What acts or is chosen: a staged or recommended answer, a picked option, the selected card, a link. Which colour
-    /// is Emil's pick (Accent); until he picks, View > Accent switches it live.
-    static var accent: Color { Accent.current.color }
+    /// What acts or is chosen: a staged or recommended answer, a picked option, the selected card, a link. Ink, as the
+    /// Send button is: no hue of its own, so magenta stays the only loud colour on the glass (Emil's pick, Dec 2026).
+    static let accent = ink
     static let added = Color(nsColor: .systemGreen)
     static let removed = Color(nsColor: .systemRed)
     static let hairline = Color.primary.opacity(0.09)
@@ -213,35 +213,6 @@ enum Theme {
         let out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
         remember("m" + s, out)
         return out
-    }
-}
-
-/// The accent options Emil picks between by using them (taste pass, Dec 2026). The option he doesn't pick, this enum,
-/// the --accent flag and the View > Accent menu go in the slice that records his pick.
-enum Accent: String, CaseIterable {
-    /// The Mac's own accent colour, as before: blue for most.
-    case system
-    /// Ink, as the Send button is: no hue of its own, so magenta stays the only loud colour on the glass.
-    case ink
-    /// Magenta, the decision colour: what is chosen reads as part of the decision.
-    case magenta
-
-    nonisolated(unsafe) static var current: Accent = Accent(rawValue: UserDefaults.standard.string(forKey: "accent") ?? "") ?? .system
-
-    var title: String {
-        switch self {
-        case .system: "System"
-        case .ink: "Ink"
-        case .magenta: "Magenta"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .system: .accentColor
-        case .ink: Theme.ink
-        case .magenta: Theme.question
-        }
     }
 }
 
