@@ -220,3 +220,30 @@ func TestAHeldNoteOfAReplacedSessionGoesToItsReplacement(t *testing.T) {
 		t.Errorf("the fresh session's notes: %+v", n)
 	}
 }
+
+// The same watch that started a fresh session delivers the moved note at that session's first
+// stop. With one seen map across polls, as prism server keeps, the note used to stay held until
+// another send to the track pushed it (D929, D932 on 8 Dec).
+func TestOneWatchDeliversTheMovedNoteAtTheFreshSessionsFirstStop(t *testing.T) {
+	id, _ := deskStarted(t)
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
+	if out, code := do("send", "cleanup", "Emil's answer: ink"); code != 0 || !strings.HasPrefix(out, "held for cleanup") {
+		t.Fatalf("send to the stopped session: %d %q", code, out)
+	}
+	seen := map[string]deskSeen{}
+	lines, err := pollDesk(seen, false)
+	if err != nil || !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, freshStarted) }) {
+		t.Fatalf("first poll: %v %q", err, lines)
+	}
+	fresh := fullID("aaaaaaa2")
+	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": fresh, "last_assistant_message": "Bound to cleanup."})
+	lines, err = pollDesk(seen, false)
+	if err != nil || !slices.Contains(lines, "delivered note to cleanup") {
+		t.Fatalf("the fresh session's first stop: %v %q", err, lines)
+	}
+	if n := notes(t, fresh); len(n) != 1 || n[0].Held {
+		t.Errorf("the fresh session's note: %+v", n)
+	}
+}
