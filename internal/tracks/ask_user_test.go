@@ -50,8 +50,12 @@ func TestAskUserQuestionOfADeskSessionIsAnsweredFromTheQueue(t *testing.T) {
 	if len(qs) != 2 || qs[0].Question != "Which colour?" || qs[1].Question != "Which size?" || qs[0].Options[1].Description != "Cool" {
 		t.Fatalf("questions %+v", qs)
 	}
+	if _, err := answerQuestion(qs[0].ID, 1, "", "desk", ""); err == nil {
+		t.Error("the desk answered the session's question to Emil")
+	}
+	// Emil answers in the pane: the hook passes the answers on, and nothing is typed in.
 	for i, q := range qs {
-		if err := withBareStore(func(st *store.Store) error { _, err := st.Decide(q.ID, 2-i, "", "emil"); return err }); err != nil {
+		if _, err := answerQuestion(q.ID, 2-i, "", "emil", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,6 +64,9 @@ func TestAskUserQuestionOfADeskSessionIsAnsweredFromTheQueue(t *testing.T) {
 	answers, _ := in["answers"].(map[string]any)
 	if d["behavior"] != "allow" || answers["Which colour?"] != "Blue" || answers["Which size?"] != "S" || in["questions"] == nil {
 		t.Errorf("decision %v", d)
+	}
+	if n := notes(t, id); len(n) != 0 {
+		t.Errorf("the answers were also sent as notes: %+v", n)
 	}
 }
 

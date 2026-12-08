@@ -2,8 +2,10 @@ package tracks
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
@@ -13,6 +15,33 @@ import (
 // the desk owns it reaches tracks permission as a PermissionRequest; an allow that carries the
 // answers in updatedInput answers it, so the session goes on without claude attach.
 const askUserTool = "AskUserQuestion"
+
+// isAskUser is a question an AskUserQuestion of a desk session asked. Only a hook's prompt
+// comes from an agent's session with no card ask and no recommendation (every other question
+// needs one), and the others have their own first option.
+func isAskUser(q store.Question) bool {
+	return q.From == "agent" && q.SessionID != "" && q.AskID == 0 && q.Recommended == 0 && len(q.Options) > 0 &&
+		!isPermission(q) && !isElicitation(q)
+}
+
+// answerAskUser records Emil's answer to an AskUserQuestion's question; the waiting hook
+// passes it on. The desk doesn't answer it: it is the session asking Emil.
+func answerAskUser(q store.Question, option int, words, by string) (string, error) {
+	if by == "desk" {
+		return "", errors.New("the session asks Emil this: he answers it in the pane")
+	}
+	if option > len(q.Options) {
+		return "", fmt.Errorf("%d: %w", option, store.ErrBadOption)
+	}
+	if (option == 0) == (strings.TrimSpace(words) == "") {
+		return "", store.ErrEmptyAnswer
+	}
+	var got store.Question
+	if err := withBareStore(func(st *store.Store) (err error) { got, err = st.Decide(q.ID, option, words, by); return err }); err != nil {
+		return "", err
+	}
+	return "answered " + decisionLabel(q.ID) + ": " + oneLine(got.Answer()), nil
+}
 
 // askUserInput is the part of an AskUserQuestion's input tracks reads.
 type askUserInput struct {
