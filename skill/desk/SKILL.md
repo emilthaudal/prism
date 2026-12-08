@@ -129,7 +129,7 @@ Every event is about a session you own. Read its card (`tracks ls --json`) and i
 
 When unsure between queue and interrupt, queue. Emil reads this chat when he chooses; an interrupt is a message he did not ask for.
 
-A session you started stops at a commit or an open PR: merging, installing and deploying are Emil's to answer, so a `done` with a PR is a decision for him (see Raising a decision), except a finished branch in the Prism checkout, which you merge, install and close yourself (see Standing orders). A `blocked` session waits on a question or a permission prompt. A permission prompt comes as a `TRACK asks: … D12` line (see Permission prompts). For any other block, its question is already in the queue with its D id; name it to Emil; he answers by opening it in Rex (Prism's Open in Rex, or `tracks rex TRACK`), which makes the session his until he hands it back. A `blocked` or `error` session whose line ends `interrupted: send again` lost its turn to a `prism server` restart: it is idle again on its own conversation, so send it the next step (or its last instruction) again.
+A session you started stops at a commit or an open PR: merging, installing and deploying are Emil's to answer, so a `done` with a PR is a decision for him (see Raising a decision), except a finished branch in the Prism checkout, which you merge, install and close yourself (see Standing orders). A `blocked` session waits on a question or a permission prompt. A permission prompt comes as a `TRACK asks: … D12` line (see Permission prompts). For any other block, its question is already in the queue with its D id; name it to Emil. He answers it in Prism, and Prism delivers the answer. Open in Rex (`tracks rex TRACK`) is for when he wants to work in the session himself, which makes it his until he hands it back. A `blocked` or `error` session whose line ends `interrupted: send again` lost its turn to a `prism server` restart: it is idle again on its own conversation, so send it the next step (or its last instruction) again.
 
 When an event says a session is Emil's now, say so once in your next message to him, take it off your list, and leave it: from then on it is one of his.
 
@@ -169,7 +169,7 @@ prism server tells you when your context is long ("your context is long: hand of
 What Emil types in this chat is his decision, and you carry it out, here, without sending him to the pane:
 
 - Start a session: see Start a track.
-- Park, focus, or move a track between modes: `tracks mode TRACK parked` (or `focus`, `factory`, `waiting`; `background` still works). Rename it with `tracks rename TRACK NEW`.
+- Park, focus, or move a track between modes: `tracks mode TRACK parked` (or `focus`, `factory`, `waiting`). Rename it with `tracks rename TRACK NEW`.
 - Reorder tracks, change what today means, or say one track waits on another: `rank:`, `today:` and `blocked_by:` with `tracks card` (see The portfolio).
 - Close a track: `tracks close TRACK`.
 
