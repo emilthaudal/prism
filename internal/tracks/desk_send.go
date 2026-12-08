@@ -93,6 +93,9 @@ func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (h
 	if errors.Is(err, store.ErrEmils) {
 		return false, fmt.Errorf("refused: %s is Emil's", label)
 	}
+	if errors.Is(err, store.ErrParked) {
+		return false, fmt.Errorf("refused: %w", errParkedFor(s.Track, err))
+	}
 	if err != nil {
 		return false, err
 	}
@@ -173,7 +176,7 @@ func noteAnswer(name string, s store.Session, from, text string) (held bool, fai
 		return false, nil, fmt.Errorf("%s's session is Emil's now: answer it in claude attach %s", name, shortID(s.ID))
 	}
 	if err != nil {
-		return false, nil, err
+		return false, nil, errParkedFor(name, err)
 	}
 	if !n.Deliver {
 		return true, nil, nil

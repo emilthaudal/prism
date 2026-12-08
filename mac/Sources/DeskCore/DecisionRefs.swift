@@ -34,8 +34,9 @@ extension Question {
     /// One line for a chip: the answer when answered, else the options with their keys.
     public var chipSummary: String {
         if let answer {
-            if let n = answer.option, options.indices.contains(n) { return "answered: \(options[n].label)" }
-            if let t = answer.text, !t.isEmpty { return "answered: \(t)" }
+            let read = answer.readAs.map { " · read as: \($0)" } ?? ""
+            if let n = answer.option, options.indices.contains(n) { return "answered: \(options[n].label)\(read)" }
+            if let t = answer.text, !t.isEmpty { return "answered: \(t)\(read)" }
             return "closed"
         }
         if options.isEmpty { return recommendationText.map { "recommend: \($0)" } ?? "open" }

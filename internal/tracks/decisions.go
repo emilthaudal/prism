@@ -436,6 +436,10 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	if (option == 0) == (strings.TrimSpace(words) == "") {
 		return "", false, store.ErrEmptyAnswer
 	}
+	read := answerReading(q, option, words, by)
+	if isControl(read) {
+		return controlAnswer([]store.Question{q}, []store.Decision{{ID: id, Option: option, Text: words, Control: read}}, by, read)
+	}
 	// Words go out with the ask they answer quoted, as a picked option does: a bare "you close it"
 	// in a note that carries other answers names no ask (D900).
 	text := answerText(q, askNumber(q), option, strings.TrimSpace(words))
@@ -452,15 +456,7 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 			queued = true
 		}
 	}
-	var got store.Question
-	err = withBareStore(func(st *store.Store) (err error) {
-		if typed && !queued && !held {
-			got, err = st.DecideDelivered(id, option, words, by)
-		} else {
-			got, err = st.Decide(id, option, words, by)
-		}
-		return err
-	})
+	got, err := recordBatch([]store.Decision{{ID: id, Option: option, Text: words, Control: read}}, by, typed && !queued && !held)
 	if err != nil {
 		return "", false, fmt.Errorf("answered %s, but could not record it: %w", decisionLabel(id), err)
 	}
@@ -468,9 +464,26 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 		return queuedStatus(q), true, nil
 	}
 	if held {
-		return fmt.Sprintf("answered %s: %s; held for %s, delivered when it stops", decisionLabel(id), got.Answer(), q.Track), false, nil
+		return fmt.Sprintf("answered %s: %s; held for %s, delivered when it stops", decisionLabel(id), got[0].Answer(), q.Track), false, nil
 	}
-	return fmt.Sprintf("answered %s: %s", decisionLabel(id), got.Answer()), false, nil
+	return fmt.Sprintf("answered %s: %s", decisionLabel(id), got[0].Answer()), false, nil
+}
+
+// controlAnswer records the answers ds to qs, one asker's, as delivered, since what they ask for
+// is done in code: the track is parked and its session stopped. Nothing is typed to the agent.
+func controlAnswer(qs []store.Question, ds []store.Decision, by, read string) (string, bool, error) {
+	labels := make([]string, len(qs))
+	for i, q := range qs {
+		labels[i] = decisionLabel(q.ID)
+	}
+	if _, err := recordBatch(ds, by, true); err != nil {
+		return "", false, fmt.Errorf("answered %s, but could not record it: %w", strings.Join(labels, ", "), err)
+	}
+	did, err := parkForAnswer(qs[0].Track, qs[0].ID, read)
+	if err != nil {
+		return "", false, fmt.Errorf("answered %s, read as %s, but %w", strings.Join(labels, ", "), read, err)
+	}
+	return fmt.Sprintf("answered %s, read as %s: %s", strings.Join(labels, ", "), read, did), false, nil
 }
 
 func queuedStatus(q store.Question) string {

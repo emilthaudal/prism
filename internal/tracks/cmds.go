@@ -475,6 +475,10 @@ func modeCmd(args []string, out io.Writer) error {
 		return fmt.Errorf("no card for %s", args[0])
 	}
 	args[1] = store.CanonMode(args[1])
+	// Only Emil unparks: an agent's tracks mode, the desk's included, leaves a parked track parked.
+	if why := parkedRefusal(args[0]); why != "" && args[1] != "parked" && !emilsHand() {
+		return errors.New("refused: " + why)
+	}
 	if err := setModeChecked(args[0], args[1], swap); err != nil {
 		return err
 	}

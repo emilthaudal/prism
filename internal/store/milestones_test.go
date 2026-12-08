@@ -29,7 +29,7 @@ func TestAVersion15DatabaseGainsMilestonesAndKeepsItsRows(t *testing.T) {
 	}
 	s.Close()
 	s = openAt(t, path, testClock())
-	eq(t, "user_version", userVersion(t, s), 17)
+	eq(t, "user_version", userVersion(t, s), schemaVersion)
 	a := get(t, s, "a")
 	if a.Track.Where != "halfway" || len(a.Asks) != 1 {
 		t.Errorf("a after the upgrade: %+v", a.Track)
@@ -60,7 +60,7 @@ func TestAVersion16DatabaseGainsMilestonePRColumnsAndKeepsItsRows(t *testing.T) 
 	}
 	s.Close()
 	s = openAt(t, path, testClock())
-	eq(t, "user_version", userVersion(t, s), 17)
+	eq(t, "user_version", userVersion(t, s), schemaVersion)
 	after, err := s.Milestones("a")
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("milestones changed by the upgrade: %v -> %v, %v", before, after, err)

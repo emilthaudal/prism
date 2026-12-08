@@ -239,6 +239,9 @@ func (h *streamHost) ensure(id string) (*streamProc, error) {
 // send writes text to session id now, whatever it is doing; a note (id note) is stamped
 // delivered when the session echoes it.
 func (h *streamHost) send(id string, note int64, text string) error {
+	if why := parkedSessionRefusal(id); why != "" {
+		return errors.New(why)
+	}
 	p, err := h.ensure(id)
 	if err != nil {
 		return err
@@ -329,7 +332,7 @@ func (h *streamHost) resumeAll() {
 		}
 		releaseUnechoed(rec.ID)
 		row, _ := streamRow(rec.ID)
-		if row.Owner != "desk" {
+		if row.Owner != "desk" || parkedSessionRefusal(rec.ID) != "" {
 			continue
 		}
 		if row.Status == "working" || row.Status == "blocked" {

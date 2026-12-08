@@ -1,6 +1,6 @@
 package store
 
-const schemaVersion = milestonePRSchema
+const schemaVersion = controlSchema
 
 const schema = `
 CREATE TABLE IF NOT EXISTS tracks (
@@ -152,7 +152,8 @@ CREATE TABLE IF NOT EXISTS questions (
   answered_by   TEXT NOT NULL DEFAULT '',
   answered_at   TEXT,
   delivered_at  TEXT,
-  closed_at     TEXT
+  closed_at     TEXT,
+  control       TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS messages (
   id           INTEGER PRIMARY KEY,

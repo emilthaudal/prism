@@ -354,13 +354,16 @@ public struct AnswerRecord: Codable, Equatable, Sendable {
     public var by: String?
     public var at: Date?
     public var note: String?
+    /// How prism server read the answer: a control action such as "park", "words" or "unsure".
+    public var readAs: String?
 
-    public init(option: Int? = nil, text: String? = nil, by: String? = nil, at: Date? = nil, note: String? = nil) {
+    public init(option: Int? = nil, text: String? = nil, by: String? = nil, at: Date? = nil, note: String? = nil, readAs: String? = nil) {
         self.option = option
         self.text = text
         self.by = by
         self.at = at
         self.note = note
+        self.readAs = readAs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -373,7 +376,8 @@ public struct AnswerRecord: Codable, Equatable, Sendable {
             text: try? c.decodeIfPresent(String.self, forKey: .text),
             by: try? c.decodeIfPresent(String.self, forKey: .by),
             at: try? c.decodeIfPresent(Date.self, forKey: .at),
-            note: try? c.decodeIfPresent(String.self, forKey: .note)
+            note: try? c.decodeIfPresent(String.self, forKey: .note),
+            readAs: try? c.decodeIfPresent(String.self, forKey: .readAs)
         )
     }
 }
