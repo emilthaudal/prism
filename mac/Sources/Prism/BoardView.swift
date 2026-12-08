@@ -43,9 +43,9 @@ struct BoardView: View {
                 if let digest = Away.digest(lastLooked: model.away.since, now: now, snapshot: s) {
                     AwaySection(digest: digest, model: model, now: now).arrives("away")
                 }
-                // What a track card holds is in its card; this is the rest, but the count is every open question.
+                // What a track card holds is in its card; this is the rest, and counts only itself (the title line counts all).
                 if !loose.isEmpty {
-                    SectionHeading("Needs you", count: board.needsYou.count)
+                    SectionHeading("Needs you", count: loose.count)
                     ForEach(Array(Set(loose.map(\.dialog))).sorted(), id: \.self) { dialog in
                         StagedBar(store: store, dialog: dialog).padding(.leading, Space.m)
                     }
