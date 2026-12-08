@@ -43,7 +43,6 @@ public struct Board: Equatable, Sendable {
         for q in queued { out[q.id] = "queued" }
         for s in reports { out[s.id] = "reports" }
         for s in inFlight { out[s.id] = "inFlight" }
-        for s in readyToLand { out[s.id] = "readyToLand" }
         for s in landed { out[s.id] = "landed" }
         return out
     }
@@ -108,8 +107,6 @@ public struct SidebarTrack: Equatable, Sendable, Identifiable {
     public var track: Track
     /// The sessions listed under the track: only when two or more are live, else none.
     public var nested: [SidebarSession]
-    /// The dim line under the track's name, when its sessions aren't listed.
-    public var line: String? = nil
     /// The session the track row opens: the one live session, or the newest.
     public var primary: Session?
     /// The track's chip when its sessions are hidden.
@@ -219,21 +216,7 @@ public struct Sidebar: Equatable, Sendable {
         let shown = listed(sessions)
         let live = shown.filter { $0.state != .stopped }
         let branches = live.count > 1 || shown.contains { $0.subagents?.contains { !$0.isEmptyAndDone } == true }
-        var row = SidebarTrack(track: t, nested: branches ? shown.map { sessionRow($0, questions: all) } : [], primary: primary, chip: chip, ownedByEmil: ownedByEmil)
-        row.line = branches ? nil : line(t, primary: primary, chip: chip)
-        return row
-    }
-
-    /// The track row's second line: what its session does now, what the track waits on, its check and last
-    /// answer, else what it last said.
-    static func line(_ t: Track, primary: Session?, chip: StatusChip) -> String? {
-        // A loop's iteration and deadline are on its board card; the row says what it does now.
-        if let p = primary, p.loop?.isLive == true, let now = p.liveActivity.map(Activity.readable) ?? p.lastAnswerGist { return now }
-        if let a = primary?.liveActivity { return Activity.readable(a) }
-        // As written: notes start lowercase already, and a note can start with a name ("Alex").
-        if case .waitingOn(let who, _) = chip { return t.check?.blocker == who ? who : "Waits on " + who }
-        if let c = t.check, primary?.state != .working { return c.pickUpLine ?? "Check " + c.summary }
-        return primary?.lastAnswerGist
+        return SidebarTrack(track: t, nested: branches ? shown.map { sessionRow($0, questions: all) } : [], primary: primary, chip: chip, ownedByEmil: ownedByEmil)
     }
 
     /// A session's own chip.

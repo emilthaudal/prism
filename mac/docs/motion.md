@@ -48,8 +48,8 @@ their own then, such as a working session's activity), `tail` and timed `steps`.
 
 - `event`: `"event": {"op", "kind", "value"}` as `prism server` would send it (a report, a question, a track).
 - `pick`: loads `question` into the composer. `answer`: answers `question` with `option` N, or the recommendation.
-- `mode`: moves `track` to `mode`. `fold`: `"track:ID"` folds a track's sessions in the sidebar, `"handled"` the
-  board's Handled list.
+- `mode`: moves `track` to `mode`. `fold`: `"track:ID"` folds a track's sessions in the sidebar, `"landed"` the
+  board's Landed list.
 - `wait`: nothing; the step names what happens on its own (the countdown sending).
 
 Optional: `expect` (seconds the animation asks for), `continuous` (changes on its own, such as the countdown: its spells

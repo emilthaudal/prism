@@ -1,21 +1,4 @@
-import DeskCore
 import SwiftUI
-
-/// The board's quiet state: the day in one line. The tracks and the loops follow the reports in every state (BoardView).
-struct QuietBoard: View {
-    var plan: BoardPlan
-
-    var body: some View {
-        if let line = plan.digestLine {
-            // One line with dots; wrapped, commas, so no line ends on a dot.
-            ViewThatFits(in: .horizontal) {
-                Text(line).lineLimit(1)
-                Text("Today: " + plan.digest.joined(separator: ", "))
-            }
-            .font(.body).foregroundStyle(.secondary).boardText()
-        }
-    }
-}
 
 /// Buttons side by side that wrap to the next line instead of truncating.
 struct WrapLayout: Layout {

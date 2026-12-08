@@ -114,7 +114,6 @@ enum Theme {
     /// The lane mark on a track row, and the tree lines down to its sessions.
     static let laneChip = CGSize(width: 3, height: 16)
     /// The lane mark beside a track row's two lines.
-    static let laneChipTall: CGFloat = 28
     static let laneRail: CGFloat = 2
     /// How far a row's tree lines reach past its top and bottom: across the gap between sidebar rows.
     static let treeBleed = Space.m

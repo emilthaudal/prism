@@ -19,7 +19,9 @@ struct MilestoneSection: View {
             SectionHeading("Tracks", count: briefs.count)
             BoardGroup {
                 ForEach(briefs) { brief in
-                    MilestoneCard(brief: brief, open: opened.contains(brief.id), now: now) { toggle(brief.id) }
+                    MilestoneCard(brief: brief, open: opened.contains(brief.id), now: now, toggle: { toggle(brief.id) }) { branch in
+                        Task { await store.sendMessage(Landing.message(track: brief.track.name, branch: branch)) }
+                    }
                         .targetID("milestones:\(brief.id)")
                 }
             }
@@ -43,6 +45,8 @@ struct MilestoneCard: View {
     var open: Bool
     var now: Date
     var toggle: () -> Void
+    /// Lands the branch: sends the desk the message that merges it.
+    var land: (String) -> Void
 
     private var steps: [Milestone] { brief.track.milestones ?? [] }
     /// The rail's dots and the checklist's marks are the same marks: folding out moves each dot to its line.
@@ -70,14 +74,18 @@ struct MilestoneCard: View {
             if steps.isEmpty {
                 // No milestones written: today's plan is the nearest thing to "how far".
                 if let today = brief.today { labelled("Today", today) }
+                if let landing = brief.landing { landingLine(landing) }
             } else if open {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, step in row(i, step, next: i == brief.track.milestonesDone, lane: lane) }
                 }
                 .padding(.top, Space.xxs)
+                if let landing = brief.landing { landingLine(landing) }
             } else {
                 MilestoneRail(steps: steps, lane: lane, marks: marks).padding(.vertical, Space.xxs)
-                if let next = brief.track.nextMilestone {
+                if let landing = brief.landing {
+                    landingLine(landing)
+                } else if let next = brief.track.nextMilestone {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                         Text("Next").font(.body).foregroundStyle(.secondary)
                         nextTitle(next.title)
@@ -85,6 +93,13 @@ struct MilestoneCard: View {
                     }
                 } else {
                     labelled("Done", steps.last?.title ?? "")
+                }
+            }
+            if let live = brief.live {
+                HStack(spacing: Space.s) {
+                    MilestoneMark(state: .next, lane: lane, size: MilestoneMark.dot)
+                    Text(live).font(.prismMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
                 }
             }
             if open {
@@ -113,6 +128,51 @@ struct MilestoneCard: View {
     private func nextTitle(_ title: String) -> some View {
         Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
             .matchedGeometryEffect(id: "next", in: marks, properties: .position, anchor: .leading)
+    }
+
+    /// The card's last line: a PR in review, or a finished branch to land.
+    @ViewBuilder
+    private func landingLine(_ landing: Landing) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            switch landing {
+            case .inReview(let pr, let state, let url, let changes):
+                // The PR's name and its changes and button on one line when they fit, else the changes and button under it.
+                let name = Text([pr, state].compactMap { $0 }.joined(separator: " · ")).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                let actions = HStack(spacing: Space.s) {
+                    if let changes { DiffStat(changes: changes) }
+                    if let url {
+                        Button("Open PR") { NSWorkspace.shared.open(url) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help(url.absoluteString)
+                    }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        Text("In review").font(.body).foregroundStyle(.secondary)
+                        name.fixedSize()
+                        Spacer(minLength: Space.xs)
+                        actions
+                    }
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                            Text("In review").font(.body).foregroundStyle(.secondary)
+                            name
+                            Spacer(minLength: 0)
+                        }
+                        HStack { Spacer(minLength: 0); actions }
+                    }
+                }
+            case .ready(let branch, let changes):
+                Text("Ready").font(.body).foregroundStyle(.secondary)
+                Text(branch).font(.prismMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: Space.xs)
+                DiffStat(changes: changes)
+                Button("Land") { land(branch) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+        }
     }
 
     private func labelled(_ label: String, _ text: String) -> some View {

@@ -143,7 +143,7 @@ struct TrackRow: View {
         // A track whose one session has stopped, and that waits on nobody, reads quieter than one at work.
         let quiet = row.nested.isEmpty && [.stopped, .idle].contains(row.primary?.state) && row.track.waitingOnPerson == nil
         HStack(spacing: Space.s) {
-            LaneChip(color: lane, height: row.line == nil ? Theme.laneChip.height : Theme.laneChipTall)
+            LaneChip(color: lane, height: Theme.laneChip.height)
                 // The chip runs on down to its sessions' bar, which a row below can't reach up to.
                 .overlay(alignment: .top) {
                     if expanded, !row.nested.isEmpty {
@@ -153,21 +153,11 @@ struct TrackRow: View {
                     }
                 }
                 .frame(width: Space.l)
-            // The name always shows; the second line says what the track does, waits on or last said (Compact).
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(row.track.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .foregroundStyle(quiet ? .secondary : .primary)
-                if let line = row.line {
-                    Text(line)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
-            .layoutPriority(1)
+            Text(row.track.name)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .foregroundStyle(quiet ? .secondary : .primary)
+                .layoutPriority(1)
             Spacer(minLength: Space.xs)
             ChipView(chip: chip, mine: !expanded && row.ownedByEmil && row.primary != nil, now: now, lane: lane)
                 .fixedSize()
@@ -183,9 +173,8 @@ struct TrackRow: View {
                 .help(expanded ? "Hide sessions" : "Show sessions")
             }
         }
-        .padding(.vertical, row.line == nil ? 0 : Space.xxs)
         .opacity(row.track.shown == "waiting" || row.track.shown == "parked" ? 0.7 : 1)
-        .help([row.track.name, row.line].compactMap { $0 }.joined(separator: "\n"))
+        .help(row.track.name)
     }
 }
 
