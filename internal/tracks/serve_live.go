@@ -451,6 +451,10 @@ func (l *liveSource) act(ctx context.Context, kind, id, action string, body json
 
 		ShowOptions bool          `json:"show_options"`
 		Answers     []answerInput `json:"answers"`
+
+		// A stream session to start (track, dir, model, parent, prompt), or to write to or close.
+		Track, Dir, Model, Parent, Prompt, Session string
+		NoteID                                     int64 `json:"note_id"`
 	}
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &in); err != nil {
@@ -490,6 +494,8 @@ func (l *liveSource) act(ctx context.Context, kind, id, action string, body json
 		return l.track(ctx, id, action, in.Mode, in.Swap)
 	case "handled":
 		return l.undoHandled(id, action)
+	case "streams":
+		return streamAct(action, in.Track, in.Dir, in.Model, in.Parent, in.Prompt, in.Session, in.Text, in.NoteID)
 	}
 	return 0, nil, errorf(http.StatusNotFound, "no such action")
 }
@@ -614,6 +620,23 @@ func (l *liveSource) session(ctx context.Context, id, action string) (int, any, 
 	}
 	short := shortID(s.ID)
 	label := sessionLabel(s.Track, s.Name, s.ID)
+	if isStream(s.ID) {
+		// A stream session has no claude attach: taking it over opens it in Rex.
+		switch action {
+		case "takeover", "rex":
+			return streamRex(s.ID)
+		case "giveback", "handback":
+			return streamHandBack(s.ID)
+		case "stop":
+			return streamStop(s.ID)
+		}
+	}
+	switch action {
+	case "rex":
+		action = "takeover"
+	case "handback":
+		action = "giveback"
+	}
 	switch action {
 	case "takeover":
 		var deskID string
@@ -707,6 +730,9 @@ func (l *liveSource) track(ctx context.Context, id, action, mode, swap string) (
 		// A track the desk runs in the background has no Rex session of its own: opening it
 		// attaches to that session, which stays the desk's until Emil types into it.
 		if s, ok := bgSession(name); ok && s.Host != "stopped" {
+			if isStream(s.ID) {
+				return 0, nil, errorf(http.StatusConflict, "%s runs on prism server's stream runner: Open in Rex takes it over", name)
+			}
 			short := shortID(s.ID)
 			if err := attachInRex(ctx, name, s.Cwd, short); err != nil {
 				return http.StatusOK, map[string]string{"command": "claude attach " + short}, nil

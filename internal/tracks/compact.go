@@ -136,7 +136,8 @@ func holdForWatch(s store.Session) string {
 	case freshDue(s):
 		return "it goes on in a fresh session first"
 	}
-	if tokens, _ := transcriptContext(s.ID); !ended && tokens >= trackCompactAt {
+	// Claude Code compacts a stream session's context itself.
+	if tokens, _ := transcriptContext(s.ID); !ended && tokens >= trackCompactAt && !isStream(s.ID) {
 		return compactFirst
 	}
 	return ""

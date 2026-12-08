@@ -282,7 +282,7 @@ func deskStartAs(parent, goal, dir, model, named, mode string, loop *loopState, 
 		fmt.Fprintf(out, "queued %s (%d ahead)\n", name, ahead)
 		return logLoopStart(loop)
 	}
-	id, err := startBackground(bgStart{track: name, dir: dir, model: model, parent: parent, prompt: prompt})
+	id, err := launchDeskSession(bgStart{track: name, dir: dir, model: model, parent: parent, prompt: prompt})
 	if err != nil && id == "" {
 		return takeBackStart(name, err)
 	}
@@ -358,7 +358,7 @@ func drainQueue() []string {
 		if err := withBareStore(func(st *store.Store) (err error) { took, err = st.TakeDeskStart(q.ID); return err }); err != nil || !took {
 			continue
 		}
-		id, err := startBackground(bgStart{track: q.Track, dir: q.Dir, model: q.Model, parent: q.Parent, prompt: q.Prompt})
+		id, err := launchDeskSession(bgStart{track: q.Track, dir: q.Dir, model: q.Model, parent: q.Parent, prompt: q.Prompt})
 		if err != nil && id == "" {
 			lines = append(lines, q.Track+" not started from the queue: "+oneLine(takeBackStart(q.Track, err).Error()))
 			continue
@@ -479,7 +479,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 	var ids []int64
 	for _, r := range reports {
 		state := "reported"
-		if i := slices.IndexFunc(list, func(s store.Session) bool { return s.ID == r.From }); i >= 0 && (list[i].Status == "done" || list[i].Status == "blocked") {
+		if i := slices.IndexFunc(list, func(s store.Session) bool { return s.ID == r.From }); i >= 0 && (list[i].Status == "done" || list[i].Status == "blocked" || list[i].Status == "error") {
 			state = list[i].Status
 		}
 		text := oneLine(r.Text)

@@ -79,7 +79,8 @@ func readSessions(st *store.Store) (list []store.Session, liveness bool, err err
 	}
 	var gone []string
 	for _, s := range list {
-		if _, ok := live[s.ID]; s.Host != "stopped" && !ok {
+		// prism server hosts a stream session, which claude agents never lists.
+		if _, ok := live[s.ID]; s.Host != "stopped" && !ok && !isStream(s.ID) {
 			gone = append(gone, s.ID)
 		}
 	}

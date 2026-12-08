@@ -65,11 +65,11 @@ import Testing
             try await client.perform(.answer(question: "D14", .option(1)))
         }
         let scanner = "5d6e7f80-9a0b-4c1d-8e2f-4a5b6c7d8e94"
-        let reply = try await client.perform(.takeover(session: scanner))
+        let reply = try await client.perform(.rex(session: scanner))
         #expect(reply.command == "claude attach 5d6e7f80")
         s = await client.snapshot()
         #expect(s.session(scanner)?.owner == "emil")
-        try await client.perform(.giveback(session: scanner))
+        try await client.perform(.handback(session: scanner))
         s = await client.snapshot()
         #expect(s.session(scanner)?.owner == "desk")
     }

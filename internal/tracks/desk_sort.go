@@ -26,9 +26,11 @@ const (
 )
 
 var (
-	// deskSettle is how long an idle desk waits after an event before its turn, so a burst of
-	// events goes in as one turn. Emil's messages never wait.
-	deskSettle = 10 * time.Second
+	// deskSettle is how long an idle desk waits for the events to stop before its turn, and
+	// deskSettleMax how long at most after the first, so a burst goes in as one turn (Superego's
+	// report batching). Emil's messages never wait.
+	deskSettle    = 5 * time.Second
+	deskSettleMax = 30 * time.Second
 	// deskSortWait bounds one sorter call; past it the report goes to the desk.
 	deskSortWait = 20 * time.Second
 	// deskSorter is Haiku's verdict on one report; tests replace it.
