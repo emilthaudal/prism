@@ -108,7 +108,7 @@ func hookEvent(in io.Reader) (handled bool, err error) {
 	if se, ok := sessionEventOf(h); ok && storeOn() {
 		err = errors.Join(err, sessionHook(se, start))
 		if h.Event == "Notification" {
-			err = errors.Join(err, askUnseenPrompt(se))
+			err = errors.Join(err, askUnseenPrompt(h.NotificationType, se, start))
 		}
 		return true, err
 	}
