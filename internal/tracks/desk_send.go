@@ -85,7 +85,11 @@ func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (h
 		return false, fmt.Errorf("refused: %s is Emil's", label)
 	}
 	var n store.NoteSend
-	err = withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, from, text, replace, now); return err })
+	// A stream session takes a note mid-turn and beside a prompt, which the note can't answer.
+	err = withBareStore(func(st *store.Store) (err error) {
+		n, err = st.SendNote(s.ID, from, text, replace, now || isStream(s.ID))
+		return err
+	})
 	if errors.Is(err, store.ErrEmils) {
 		return false, fmt.Errorf("refused: %s is Emil's", label)
 	}
@@ -103,7 +107,7 @@ func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (h
 		fmt.Fprintf(out, "held for %s: %s, then the watch delivers it\n", label, why)
 		return true, nil
 	}
-	if err := deliverNote(s, n.Text); err != nil {
+	if err := deliverNote(s, n.ID, n.Text); err != nil {
 		rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 		return rerr == nil, fmt.Errorf("could not deliver to %s, so the note is held for the desk's watch: %w", label, errors.Join(err, rerr))
 	}
@@ -162,7 +166,7 @@ func noteAnswer(name string, s store.Session, from, text string) (held bool, fai
 		if s.Owner == "emil" && !emilsHand() {
 			return store.ErrEmils
 		}
-		n, err = st.SendNote(s.ID, from, text, false, false)
+		n, err = st.SendNote(s.ID, from, text, false, isStream(s.ID))
 		return err
 	})
 	if errors.Is(err, store.ErrEmils) {
@@ -177,7 +181,7 @@ func noteAnswer(name string, s store.Session, from, text string) (held bool, fai
 	if holdFor(s, n) != "" {
 		return true, nil, withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 	}
-	if err := deliverNote(s, n.Text); err != nil {
+	if err := deliverNote(s, n.ID, n.Text); err != nil {
 		if rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); rerr != nil {
 			return false, nil, fmt.Errorf("could not deliver to %s: %w", name, errors.Join(err, rerr))
 		}
@@ -195,13 +199,17 @@ func withoutDeskEnv() []string {
 	})
 }
 
-// deliverNote gives a background session text as its next prompt: typed into its running
+// deliverNote gives a background session text, note id note (0 for none), as its next prompt: a
+// stream session gets it on stdin at once (streamSend); a --bg one has it typed into its running
 // process, where a turn in progress queues it as Emil's typing would, so the session never stops
 // and its subagents run on; resumed once it stopped. A process that is idle but can't be typed
 // into is stopped and resumed as before. Each turn the desk gives a session carries the orders
 // in force now, which may have changed since its tracks bind printed them.
-func deliverNote(s store.Session, text string) error {
+func deliverNote(s store.Session, note int64, text string) error {
 	text = withOrders(text)
+	if isStream(s.ID) {
+		return streamSend(s.ID, note, text)
+	}
 	a, running := runningAgent(s.ID)
 	if !running {
 		return resumeWith(s, text)
@@ -249,6 +257,9 @@ func typeIntoPane(s store.Session, pid int, text string) error {
 // with no other flag, since any other flag starts a copy of the session; -- keeps a prompt that
 // starts with - from reading as a flag.
 func resumeWith(s store.Session, prompt string) error {
+	if isStream(s.ID) {
+		return streamSend(s.ID, 0, prompt)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), bgTimeout)
 	defer cancel()
 	run := func(args ...string) ([]byte, error) {
@@ -351,7 +362,7 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 			lines = append(lines, freshStart(n.Session, n.ID, n.Text))
 			continue
 		}
-		if tokens, _ := transcriptContext(n.Session.ID); n.Session.Owner != "emil" && !ended && tokens >= trackCompactAt {
+		if tokens, _ := transcriptContext(n.Session.ID); n.Session.Owner != "emil" && !ended && tokens >= trackCompactAt && !isStream(n.Session.ID) {
 			err := compactSession(n.Session)
 			if err == nil {
 				lines = append(lines, fmt.Sprintf("compacting %s's context (%dk tokens) before its note", label, tokens/1000))
@@ -363,7 +374,7 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 		if err := withBareStore(func(st *store.Store) (err error) { took, err = st.ClaimNote(n.ID); return err }); err != nil || !took {
 			continue
 		}
-		if err := deliverNote(n.Session, n.Text); err != nil {
+		if err := deliverNote(n.Session, n.ID, n.Text); err != nil {
 			seen[key] = deskSeen{status: "failed"}
 			rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
 			lines = append(lines, "could not deliver note to "+label+", it stays held: "+oneLine(errors.Join(err, rerr).Error()))

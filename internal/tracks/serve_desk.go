@@ -86,11 +86,12 @@ type deskRunner struct {
 	context    int
 	compacting bool
 	// held is the labels of events the server logged without waking the desk, since heldAt;
-	// heldWake after that, one line tells the desk about them. settling is a turn deskSettle
-	// will start.
-	held     []string
-	heldAt   time.Time
-	settling bool
+	// heldWake after that, one line tells the desk about them. settle is the timer that starts
+	// the desk's next turn once events stop coming (flushSoon), since settleFrom.
+	held       []string
+	heldAt     time.Time
+	settle     *time.Timer
+	settleFrom time.Time
 	// tries counts the resumes of each death of a desk session (resumeDead).
 	tries map[string]int
 }
@@ -250,23 +251,30 @@ func (r *deskRunner) event(line string) {
 	r.flushSoon()
 }
 
-// flushSoon starts the desk's next turn deskSettle from now, so the events that follow within
-// it share the turn; a turn that starts meanwhile takes them. Callers hold r.mu.
+// flushSoon starts the desk's next turn once no event came for deskSettle, and deskSettleMax
+// after the first at most, so a burst of events shares one turn; a turn that starts meanwhile
+// takes them. Callers hold r.mu.
 func (r *deskRunner) flushSoon() {
 	if deskSettle <= 0 {
 		r.flush()
 		return
 	}
-	if r.settling {
-		return
+	now := time.Now()
+	if r.settle == nil {
+		r.settleFrom = now
+	} else {
+		r.settle.Stop()
 	}
-	r.settling = true
-	time.AfterFunc(deskSettle, func() {
+	var t *time.Timer
+	t = time.AfterFunc(max(0, min(deskSettle, r.settleFrom.Add(deskSettleMax).Sub(now))), func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.settling = false
+		if r.settle == t {
+			r.settle = nil
+		}
 		r.flush()
 	})
+	r.settle = t
 }
 
 // batch is the next message for the desk: prism server's own notice, Emil's messages, then the

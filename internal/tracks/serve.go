@@ -357,6 +357,7 @@ func (h *hub) handler(token string) http.Handler {
 	mux.HandleFunc("POST /v1/tracks/{id}/{action}", act("tracks"))
 	mux.HandleFunc("POST /v1/tracks/{id}/loop/stop", act("tracks", "loop/stop"))
 	mux.HandleFunc("POST /v1/handled/{id}/{action}", act("handled"))
+	mux.HandleFunc("POST /v1/streams/{action}", act("streams"))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, errorf(http.StatusNotFound, "no route %s %s", r.Method, r.URL.Path))
 	})
@@ -690,13 +691,19 @@ func serveOnce(args []string, out, errw io.Writer, restart *bool) error {
 		go w.run(ctx, loadCards)
 	}
 	if desk != nil {
-		wg.Add(1)
+		streams = newStreamHost(desk.logf, desk.event)
+		defer func() { streams = nil }()
+		streams.resumeAll()
+		wg.Add(2)
+		go func() { defer wg.Done(); streams.run(ctx) }()
 		go func() { defer wg.Done(); desk.run(ctx) }()
 	}
+	// A restart cuts off a stream session's turn, so it waits for theirs as for the desk's.
+	between := func() bool { return desk.between() && streams.between() }
 	if exe, err := os.Executable(); err == nil {
 		go func() {
 			// A stop that came first (SIGTERM, Ctrl-C) stays a stop.
-			if watchBinary(ctx, exe, serveBinaryPoll, desk.between, serveRestartMaxWait) && ctx.Err() == nil {
+			if watchBinary(ctx, exe, serveBinaryPoll, between, serveRestartMaxWait) && ctx.Err() == nil {
 				fmt.Fprintf(errw, "prism server: %s was replaced; restarting on the new build\n", exe)
 				*restart = true
 				replaced()

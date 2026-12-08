@@ -35,7 +35,8 @@ func (r *deskRunner) resumeDead() []string {
 	}
 	var lines []string
 	for _, s := range list {
-		if s.Owner != "desk" || s.Track == "" || s.Status != "error" ||
+		// A turn a restart cut off waits for the desk to send again (stream_host.go).
+		if s.Owner != "desk" || s.Track == "" || s.Status != "error" || s.WaitingFor == interruptedWhy ||
 			slices.ContainsFunc(closed, func(c store.Session) bool { return c.ID == s.ID }) ||
 			slices.ContainsFunc(notes, func(n store.HeldNote) bool { return n.Session.ID == s.ID }) {
 			continue

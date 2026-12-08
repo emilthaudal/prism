@@ -95,7 +95,7 @@ echo "backgrounded · fork0001 · copy"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := deliverNote(store.Session{ID: reapCut, Host: "background"}, "note")
+	err := deliverNote(store.Session{ID: reapCut, Host: "background"}, 0, "note")
 	if err == nil || !strings.Contains(err.Error(), "copy fork0001") {
 		t.Fatalf("err %v", err)
 	}
@@ -120,7 +120,7 @@ echo "backgrounded · 22222222 · cut"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := deliverNote(store.Session{ID: reapCut, Host: "background"}, "note"); err != nil {
+	if err := deliverNote(store.Session{ID: reapCut, Host: "background"}, 0, "note"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(bin, "calls"))

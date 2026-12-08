@@ -55,15 +55,19 @@ func freshStart(s store.Session, id int64, text string) string {
 		}
 		return "could not end " + label + " for a fresh session, its note stays held: " + oneLine(why.Error())
 	}
-	if err := runClaude("stop", shortID(s.ID)); err != nil && s.Host != "stopped" {
-		return release(err)
+	// A stream session's process ends once the fresh one runs, so the note can still go to it.
+	stream := isStream(s.ID)
+	if !stream {
+		if err := runClaude("stop", shortID(s.ID)); err != nil && s.Host != "stopped" {
+			return release(err)
+		}
+		if err := awaitExit(s.ID); err != nil {
+			return release(err)
+		}
 	}
-	if err := awaitExit(s.ID); err != nil {
-		return release(err)
-	}
-	fresh, err := startBackground(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: trackPrompt(s.Track)})
+	fresh, err := launchDeskSession(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: trackPrompt(s.Track)})
 	if fresh == "" {
-		if derr := deliverNote(s, text); derr != nil {
+		if derr := deliverNote(s, id, text); derr != nil {
 			return release(errors.Join(err, derr))
 		}
 		return "could not start " + label + " in a fresh session, so its note went to its session: " + oneLine(err.Error())
@@ -71,6 +75,11 @@ func freshStart(s store.Session, id int64, text string) string {
 	line := label + freshStarted + shortID(fresh)
 	if err != nil {
 		line += ", but: " + oneLine(err.Error())
+	}
+	if stream {
+		if cerr := streamClose(s.ID); cerr != nil {
+			line += "; its old session's process: " + oneLine(cerr.Error())
+		}
 	}
 	if merr := withBareStore(func(st *store.Store) error { return st.MoveNote(id, fresh) }); merr != nil {
 		line += "; its note could not move to it: " + oneLine(merr.Error())

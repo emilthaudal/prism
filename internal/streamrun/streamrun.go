@@ -189,6 +189,20 @@ func (s *Session) Close() error {
 	return s.Wait()
 }
 
+// CloseWithin closes stdin and waits up to d for the process to end its turn and exit, then
+// stops it.
+func (s *Session) CloseWithin(d time.Duration) error {
+	s.mu.Lock()
+	_ = s.stdin.Close()
+	s.mu.Unlock()
+	select {
+	case <-s.done:
+		return s.err
+	case <-time.After(d):
+		return s.Stop()
+	}
+}
+
 // write sends one line; s.mu is held.
 func (s *Session) write(v any) error {
 	b, err := json.Marshal(v)

@@ -20,6 +20,10 @@ import (
 const storeModeEnv = "TRACKS_TEST_STORE"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(fakeStreamEnv) == "1" {
+		fakeSessionClaude()
+		os.Exit(0)
+	}
 	if os.Getenv(fakePaneEnv) == "1" {
 		// A stand-in pane process: it waits for its stdin to close.
 		io.Copy(io.Discard, os.Stdin)
