@@ -12,7 +12,8 @@ public struct Board: Equatable, Sendable {
     public var waitingOnYou: Int
     public var landed: [Session]
 
-    public init(_ s: Snapshot) {
+    /// `dismissed` are the landed sessions Emil cleared from the Landed fold.
+    public init(_ s: Snapshot, dismissed: Set<String> = []) {
         let rank = Dictionary(s.tracks.map { ($0.id, $0.rank ?? Int.max) }, uniquingKeysWith: { a, _ in a })
         // A dialog's questions sit together, where its oldest question would, in merge, install, close order.
         var first: [String: Date] = [:]
@@ -33,7 +34,7 @@ public struct Board: Equatable, Sendable {
         reports = work.filter(\.isUnseenDone).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
         readyToLand = work.filter { $0.state == .done && $0.changes != nil && !$0.isLanded && !$0.isUnseenDone }
         waitingOnYou = s.waitingOnYou
-        landed = work.filter(\.isLanded)
+        landed = work.filter { $0.isLanded && !dismissed.contains($0.id) }
     }
 
     /// Where each question and session sits, by id. A change in it is a card arriving, leaving or moving section.
@@ -68,6 +69,10 @@ public enum StatusChip: Equatable, Sendable {
     case idle
     case stopped
     case waitingOn(String, since: Date?)
+    /// A finished branch of the track is ready to land.
+    case ready
+    /// The track's next milestone follows a PR.
+    case inReview
     case sessions(Int)
     case none
 }
@@ -204,6 +209,11 @@ public struct Sidebar: Equatable, Sendable {
             chip = .error
         } else if let person = t.blocker, sessions.allSatisfy({ $0.state != .working }) {
             chip = .waitingOn(person, since: t.updatedAt)
+        } else if sessions.allSatisfy({ $0.state != .working }), let landing = Landing.of(t, sessions: sessions) {
+            switch landing {
+            case .ready: chip = .ready
+            case .inReview: chip = .inReview
+            }
         } else if listed(sessions).count > 1 {
             chip = .sessions(listed(sessions).count)
         } else if let p = primary {

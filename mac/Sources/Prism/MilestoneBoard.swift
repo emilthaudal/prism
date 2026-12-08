@@ -6,6 +6,12 @@ import SwiftUI
 struct MilestoneSection: View {
     var store: DeskStore
     var model: WindowModel
+    /// The cards, the ones with an open question first.
+    var briefs: [TrackBrief]
+    var snapshot: Snapshot
+    var needsYou: [Question]
+    /// The question the composer has.
+    var active: String?
     var now: Date
     /// The cards folded out to their checklist. A click folds a card out and back; it never changes what the
     /// conversation shows, which only the sidebar does (Emil, 27 Nov).
@@ -14,21 +20,42 @@ struct MilestoneSection: View {
 
     var body: some View {
         let _ = BodyProbe.hit("milestones")
-        let briefs = BoardPlan.openBriefs(store.work)
         if !briefs.isEmpty {
             SectionHeading("Tracks", count: briefs.count)
             BoardGroup {
-                ForEach(briefs) { brief in
-                    MilestoneCard(brief: brief, open: opened.contains(brief.id), now: now, toggle: { toggle(brief.id) }) { branch in
-                        Task { await store.sendMessage(Landing.message(track: brief.track.name, branch: branch)) }
-                    }
-                        .targetID("milestones:\(brief.id)")
-                }
+                ForEach(briefs) { brief in track(brief) }
             }
             // A demo script folds a card with `milestones:ID`.
             .onChange(of: model.foldRequest) { _, request in
                 if let target = request?.target, target.hasPrefix("milestones:") { toggle(String(target.dropFirst("milestones:".count))) }
             }
+        }
+    }
+
+    /// One surface per track: the card, and under it what the track asks of Emil.
+    private func track(_ brief: TrackBrief) -> some View {
+        let asks = needsYou.filter { $0.track == brief.id }
+        return VStack(alignment: .leading, spacing: Space.none) {
+            // The asks sit beside the fold button, not in it: no button inside a button.
+            MilestoneCard(brief: brief, open: opened.contains(brief.id), now: now, toggle: { toggle(brief.id) }) { branch in
+                Task { await store.sendMessage(Landing.message(track: brief.track.name, branch: branch)) }
+            }
+            .targetID("milestones:\(brief.id)")
+            ForEach(Array(Set(asks.map(\.dialog))).sorted(), id: \.self) { dialog in
+                StagedBar(store: store, dialog: dialog).padding(.horizontal, Theme.boardCardPadding).padding(.bottom, Space.s)
+            }
+            ForEach(asks) { q in
+                QuestionCard(store: store, question: q, track: snapshot.track(q.track), session: snapshot.session(q.session), selected: q.id == active, now: now, inline: true) { model.pick(q.id) }
+                    .arrives(q.id)
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .strokeBorder(.tint, lineWidth: 1.5)
+                .opacity(asks.contains { $0.id == active } ? 1 : 0)
+                .animation(Motion.fades(Motion.settle, reduce: reduce), value: active)
+                .geometryGroup()
+                .allowsHitTesting(false)
         }
     }
 

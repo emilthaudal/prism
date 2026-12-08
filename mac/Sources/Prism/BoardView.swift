@@ -32,7 +32,9 @@ struct BoardView: View {
         let s = store.work
         let now = store.now
         let active = model.activeQuestion(in: s)?.id
-        let placements = board.placements
+        let cards = BoardPlan.cards(s)
+        let loose = BoardPlan.loose(board.needsYou, cards: cards)
+        let placements = BoardPlan.placements(board, cards: cards)
         let motion = motion(from: before, to: placements)
         let loops = LoopBrief.all(s)
         ScrollView {
@@ -41,12 +43,13 @@ struct BoardView: View {
                 if let digest = Away.digest(lastLooked: model.away.since, now: now, snapshot: s) {
                     AwaySection(digest: digest, model: model, now: now).arrives("away")
                 }
-                if !board.needsYou.isEmpty {
-                    SectionHeading("Needs you", count: board.needsYou.count)
-                    ForEach(Array(Set(board.needsYou.map(\.dialog))).sorted(), id: \.self) { dialog in
+                // What a track card holds is in its card; this is the rest, and counts only itself (the title line counts all).
+                if !loose.isEmpty {
+                    SectionHeading("Needs you", count: loose.count)
+                    ForEach(Array(Set(loose.map(\.dialog))).sorted(), id: \.self) { dialog in
                         StagedBar(store: store, dialog: dialog).padding(.leading, Space.m)
                     }
-                    ForEach(board.needsYou) { q in
+                    ForEach(loose) { q in
                         QuestionCard(store: store, question: q, track: s.track(q.track), session: s.session(q.session), selected: q.id == active, now: now) { model.pick(q.id) }
                             .arrives(q.id)
                     }
@@ -70,14 +73,17 @@ struct BoardView: View {
                 KeptSection(store: store, model: model)
                 // A card per open track with its goal and milestones, then the loops. What a session does now is the
                 // sidebar's to say, so the board has no In flight list (EMI-481).
-                MilestoneSection(store: store, model: model, now: now)
+                MilestoneSection(store: store, model: model, briefs: cards, snapshot: s, needsYou: board.needsYou, active: active, now: now)
                 LoopsSection(store: store, model: model, loops: loops, now: now)
                 if !board.landed.isEmpty {
-                    FoldHeading(title: "Landed", count: board.landed.count, open: landedOpen, target: "landed", toggle: toggleLanded)
+                    FoldHeading(title: "Landed", count: board.landed.count, open: landedOpen, target: "landed", toggle: toggleLanded, trailing: "Clear") {
+                        store.dismissLanded(board.landed.map(\.id))
+                    }
                     if landedOpen {
                         VStack(spacing: Space.xs) {
                             ForEach(board.landed) { session in
-                                LaneRow(session: session, detail: session.changes?.branch ?? "merged")
+                                LaneRow(session: session, detail: session.changes?.branch ?? "merged", dismiss: { store.dismissLanded([session.id]) })
+                                    .arrives(session.id)
                             }
                         }
                         .padding(.top, Space.xs)
@@ -184,8 +190,24 @@ struct FoldHeading: View {
     /// The demo scripts' name for it (`hover`, `fold`), and the id the board scrolls to.
     var target: String
     var toggle: () -> Void
+    /// A plain button at the trailing edge, such as "Clear".
+    var trailing: String? = nil
+    var trailingAction: () -> Void = {}
 
     var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            fold
+            if let trailing {
+                Spacer(minLength: Space.s)
+                Button(trailing, action: trailingAction).buttonStyle(.link).font(.prismMeta)
+            }
+        }
+        .padding(.horizontal, Space.m - Space.s)
+        .padding(.top, Space.m - Space.xs)
+        .padding(.trailing, trailing == nil ? 0 : Space.s)
+    }
+
+    private var fold: some View {
         Button(action: toggle) {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Image(systemName: "chevron.right")
@@ -201,8 +223,6 @@ struct FoldHeading: View {
         .buttonStyle(RowButtonStyle())
         .targetID(target)
         .id(target)
-        .padding(.horizontal, Space.m - Space.s)
-        .padding(.top, Space.m - Space.xs)
     }
 }
 
@@ -337,12 +357,14 @@ struct QuestionCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(WindowModel.self) private var model: WindowModel?
     var now: Date
+    /// Inside its track's card: no surface or ring of its own, and no track name to repeat.
+    var inline = false
     var pick: () -> Void
 
     var body: some View {
         let _ = BodyProbe.hit("question-card")
         Button(action: pick) { card }
-            .buttonStyle(RowButtonStyle(fill: Theme.cardFill, radius: Theme.cardRadius, card: true, decides: true))
+            .buttonStyle(RowButtonStyle(fill: inline ? .clear : Theme.cardFill, radius: Theme.cardRadius, card: true, informs: inline, decides: !inline))
             .targetID("card:\(question.id)")
     }
 
@@ -355,8 +377,10 @@ struct QuestionCard: View {
                 // The same diamond as a session's row that needs Emil, at the card's size.
                 StatusDiamond(color: permission ? Theme.alert : Theme.question, size: Theme.spinnerSize)
                 Text(question.id).font(.prismID).foregroundStyle(.secondary).fixedSize()
-                if let lane = Theme.lane(of: track?.id) { LaneChip(color: lane) }
-                Text(track?.name ?? session?.displayName ?? "Prism").font(.body.weight(.semibold)).lineLimit(1).layoutPriority(1)
+                if !inline {
+                    if let lane = Theme.lane(of: track?.id) { LaneChip(color: lane) }
+                    Text(track?.name ?? session?.displayName ?? "Prism").font(.body.weight(.semibold)).lineLimit(1).layoutPriority(1)
+                }
                 Spacer(minLength: Space.xs)
                 Text([question.from.map { $0 == "agent" ? "agent" : "from \($0)" }, Theme.ago(question.createdAt, now: now)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.prismMeta)
@@ -415,11 +439,11 @@ struct QuestionCard: View {
         }
         .animation(Motion.moves(Motion.answer, reduce: reduce), value: counting)
         .animation(Motion.moves(Motion.settle, reduce: reduce), value: selected)
-        .padding(Theme.boardCardPadding)
+        .padding(inline ? EdgeInsets(top: Space.none, leading: Theme.boardCardPadding, bottom: Theme.boardCardPadding, trailing: Theme.boardCardPadding) : EdgeInsets(top: Theme.boardCardPadding, leading: Theme.boardCardPadding, bottom: Theme.boardCardPadding, trailing: Theme.boardCardPadding))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                 .strokeBorder(.tint, lineWidth: 1.5)
-                .opacity(selected ? 1 : 0)
+                .opacity(selected && !inline ? 1 : 0)
                 .animation(Motion.fades(Motion.settle, reduce: reduce), value: selected)
                 // Only the opacity animates: the ring's size follows the card, which jumps under Reduce Motion.
                 .geometryGroup()
@@ -489,6 +513,8 @@ struct LaneRow: View {
     var detail: String
     /// Opens the session; a row with nothing to open is plain.
     var open: (() -> Void)?
+    /// Clears the row from the board.
+    var dismiss: (() -> Void)? = nil
 
     var body: some View {
         if let open {
@@ -508,6 +534,7 @@ struct LaneRow: View {
             }
             Spacer(minLength: Space.s)
             if let changes = session.changes { DiffStat(changes: changes) }
+            if let dismiss { Button("Dismiss", action: dismiss).buttonStyle(.link).font(.prismMeta) }
         }
         .padding(.vertical, Space.xs)
         .padding(.horizontal, Space.m)

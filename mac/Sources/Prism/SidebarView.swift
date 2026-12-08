@@ -255,7 +255,8 @@ struct ChipIcon: View {
         ZStack {
             switch chip {
             case .working: Spinner(color: lane).transition(Motion.fadeTransition)
-            case .doneUnseen: Dot(color: Theme.done).transition(Motion.fadeTransition)
+            case .doneUnseen, .ready: Dot(color: Theme.done).transition(Motion.fadeTransition)
+            case .inReview: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
             case .done: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
             case .idle: StatusDash(color: Theme.queued).transition(Motion.fadeTransition)
             case .stopped: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
@@ -307,6 +308,8 @@ struct ChipLabel: View {
             case .error: Pill(text: "Error", color: Theme.alert).transition(Motion.needsYouTransition(reduce: reduce))
             case .working: meta(Theme.ago(updated, now: now))
             case .doneUnseen, .done: meta("done")
+            case .ready: meta("ready")
+            case .inReview: meta("in review")
             case .idle: meta("idle")
             case .stopped: meta("stopped")
             // A short name ("Alex · 3h") fits beside the row's name; a longer note goes on the row's second line.
@@ -342,7 +345,11 @@ struct ChipView: View {
             }
         default:
             HStack(spacing: Space.xs) {
-                if case .doneUnseen = chip { Dot(color: Theme.done) }
+                switch chip {
+                case .doneUnseen, .ready: Dot(color: Theme.done)
+                case .inReview: Dot(color: .secondary, hollow: true)
+                default: EmptyView()
+                }
                 Text(mine ? "yours · \(word)" : word).font(.prismMeta).foregroundStyle(.secondary)
             }
         }
@@ -351,6 +358,8 @@ struct ChipView: View {
     private var word: String {
         switch chip {
         case .doneUnseen, .done: "done"
+        case .ready: "ready"
+        case .inReview: "in review"
         case .idle: "idle"
         case .stopped: "stopped"
         default: ""
