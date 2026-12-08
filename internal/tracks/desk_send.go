@@ -396,6 +396,11 @@ func permissionCmd(in io.Reader, out io.Writer) {
 	if json.NewDecoder(in).Decode(&h) != nil || !claudeSessionID.MatchString(h.SessionID) || !storeOn() {
 		return
 	}
+	if h.ToolName == askUserTool {
+		// Before the rules: an allow without answers would leave its picker for claude attach.
+		askUserCmd(h, out)
+		return
+	}
 	if track, rule, ok := ruleAllowed(h); ok {
 		allowByRule(out, track, rule, permissionQuestion(h.ToolName, h.ToolInput))
 		return

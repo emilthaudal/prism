@@ -170,46 +170,13 @@ func (b *streamBridge) decide(ctx context.Context, r streamrun.Request) streamru
 	return streamrun.Decision{Allow: d.Behavior == "allow", Message: d.Message, UpdatedPermissions: d.UpdatedPermissions}
 }
 
-// askUser puts each question of an AskUserQuestion in the decision queue, with its options,
-// and gives the tool the answers as data.
+// askUser answers an AskUserQuestion from the decision queue, as tracks permission does for a
+// --bg session.
 func (b *streamBridge) askUser(r streamrun.Request) streamrun.Decision {
-	var in map[string]any
-	var qs struct {
-		Questions []struct {
-			Question string `json:"question"`
-			Header   string `json:"header"`
-			Options  []struct {
-				Label string `json:"label"`
-			} `json:"options"`
-		} `json:"questions"`
+	updated, ok := askUserAnswers(b.session, r.Input, permissionWait(), "timed out")
+	if !ok {
+		return streamrun.Decision{Message: "Nobody answered the question. Stop and wait for a note."}
 	}
-	if json.Unmarshal(r.Input, &in) != nil || json.Unmarshal(r.Input, &qs) != nil {
-		return streamrun.Decision{Message: "could not read the question"}
-	}
-	answers := map[string]string{}
-	for _, q := range qs.Questions {
-		var labels []string
-		for _, o := range q.Options {
-			labels = append(labels, o.Label)
-		}
-		var id int64
-		var ok bool
-		err := withBareStore(func(st *store.Store) (err error) {
-			id, ok, err = st.AddPromptQuestion(b.session, q.Question, labels, nil)
-			return err
-		})
-		if err != nil || !ok {
-			return streamrun.Decision{Message: "could not ask: " + q.Question}
-		}
-		answer, ok := awaitPromptAnswer(b.session, id, permissionWait())
-		if !ok {
-			return streamrun.Decision{Message: "Nobody answered " + q.Question + " Stop and wait for a note."}
-		}
-		_ = withBareStore(func(st *store.Store) error { return st.MarkDelivered([]int64{id}) })
-		answers[q.Question] = answer.Answer()
-	}
-	in["answers"] = answers
-	updated, _ := json.Marshal(in)
 	return streamrun.Decision{Allow: true, UpdatedInput: updated}
 }
 

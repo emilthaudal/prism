@@ -20,12 +20,18 @@ const promptShareWindow = 5 * time.Second
 // AddPromptQuestion is AddPermissionQuestion with links, such as the page an MCP server's
 // approval prompt asks Emil to open.
 func (s *Store) AddPromptQuestion(session, question string, options, links []string) (id int64, ok bool, err error) {
-	if s.stale {
-		return 0, false, nil
-	}
 	opts := make([]QOption, len(options))
 	for i, l := range options {
 		opts[i].Label = l
+	}
+	return s.AddPromptOptions(session, question, opts, links)
+}
+
+// AddPromptOptions is AddPromptQuestion with whole options, descriptions too, such as an
+// AskUserQuestion's.
+func (s *Store) AddPromptOptions(session, question string, opts []QOption, links []string) (id int64, ok bool, err error) {
+	if s.stale {
+		return 0, false, nil
 	}
 	err = s.tx(func(tx *wtx) error {
 		var owner string
