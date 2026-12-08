@@ -22,7 +22,12 @@
 
 ### 1. Every answer reaches its session exactly once
 
-An answer to a track agent's question, older than 10 minutes, breaks the rule when:
+An answer to a track agent's question, older than 10 minutes, is judged by the cursor model when a row carries it (`questions.message_id`, schema 19 on). It breaks the rule when:
+
+- its row is past its session's cursor: the session never took it in;
+- it was answered after the first answer that went out as a row, has `delivered_at` and no row: it was typed into a Rex pane outside the cursor (Emil's answer to a session he runs in Rex), so nothing shows it was taken in once.
+
+A row can't be taken in twice: the cursor only moves forward. Older answers, with no row, are judged as before. They break the rule when:
 
 - it has no `delivered_at` (never stamped delivered);
 - it has `delivered_at` but the note that carries it was never delivered (still held). Both stamps exist on D951: the question says delivered at 19:26, while note #2648 with "park" stayed held;

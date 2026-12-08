@@ -1,12 +1,9 @@
 package tracks
 
 import (
-	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -25,109 +22,99 @@ func milestonesFor(t *testing.T, track string, n int, titles ...string) {
 	}
 }
 
-func startCount(t *testing.T, bin string) string {
+// freshHome is the desk's start of cleanup on a runner whose claude ends each turn, as a
+// session between turns does; its first turn is over.
+func freshHome(t *testing.T) (id, bin string) {
 	t.Helper()
-	return strings.TrimSpace(fileText(t, filepath.Join(bin, "claude.n")))
+	th, bin := startHome(t)
+	asDeskInClaude(t, bin)
+	streams.env = append(streams.env, fakeStreamSilentEnv+"=0")
+	if out, code := do("start", "clean up", "--dir", th, "--name", "cleanup"); code != 0 {
+		t.Fatal(out)
+	}
+	id = fullID("aaaaaaa1")
+	eventually(t, "the start's turn to end", func() bool { s, _ := deskSessionRow(t, id); return s.Status == "done" })
+	return id, bin
 }
 
-// A desk session that reached a milestone with more left takes a note at once while it works,
-// typed in. Stopped, it is ended before the next note it would get, and its track goes on in a
-// fresh session from its card, which gets the note at its first stop.
-func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
-	id, bin := deskStarted(t)
-	calls := filepath.Join(bin, "claude.calls")
+// A desk session between turns that reached a milestone with more left is ended when a row
+// comes for it, and its track goes on in a fresh session from its card, which takes the row in:
+// nothing is held or moved by hand, the row goes with the track (D929, D932, EMI-527).
+func TestARowForASessionPastAMilestoneGoesToItsFreshSession(t *testing.T) {
+	id, bin := freshHome(t)
 	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
-
-	if out, code := do("send", "cleanup", "CI is red"); code != 0 || out != "delivered to cleanup\n" {
-		t.Fatalf("send to the working session: %d %q", code, out)
-	}
-	if c := fileText(t, calls); c != "attach aaaaaaa1\n" {
-		t.Fatalf("a working session was not typed into: %q", c)
-	}
-	os.Remove(calls)
-
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
-	if out, code := do("send", "cleanup", "review found two things"); code != 0 || !strings.HasPrefix(out, "held for cleanup: it goes on in a fresh session first") {
-		t.Fatalf("send to the stopped session: %d %q", code, out)
-	}
-	if out := waitDesk(t); !strings.Contains(out, "cleanup"+freshStarted+"aaaaaaa2\n") || strings.Contains(out, "delivered") {
-		t.Fatalf("wait --desk at the stop:\n%s", out)
-	}
-	if c := fileText(t, calls); c != "stop aaaaaaa1\n" {
-		t.Errorf("claude calls: %q", c)
-	}
-	if args := fileText(t, filepath.Join(bin, "claude.bgargs")); !strings.HasPrefix(args, "--bg\n-n\ncleanup\n") || !strings.HasSuffix(args, "\n/track cleanup\n") {
-		t.Errorf("the fresh session started with:\n%s", args)
+	if out, code := seenDo("send", "cleanup", "review found two things"); code != 0 || out != "sent to cleanup\n" {
+		t.Fatalf("send: %d %q", code, out)
 	}
 	fresh := fullID("aaaaaaa2")
 	if s, ok := deskSessionRow(t, fresh); !ok || s.Owner != "desk" || s.Track != "cleanup" || s.ParentID != deskClaude {
 		t.Fatalf("the fresh session's row: %+v %v", s, ok)
 	}
-	// The ended session is stopped before its SessionEnd hook comes, so the fresh one can bind
-	// the track (as-1865: bb43be73's bind was refused while 440cead3 still looked alive).
+	// The ended session is stopped before the fresh one binds the track (as-1865).
 	if s, _ := deskSessionRow(t, id); s.Host != "stopped" {
 		t.Errorf("the ended session's host: %q", s.Host)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].Text != "CI is red" {
-		t.Errorf("the held note stayed on the ended session: %+v", n)
+	if n := notes(t, id); len(n) != 0 {
+		t.Errorf("the row stayed on the ended session: %+v", n)
 	}
-	if n := notes(t, fresh); len(n) != 1 || !n[0].Held || n[0].Text != "review found two things" {
-		t.Fatalf("the fresh session's note: %+v", n)
+	if n := notes(t, fresh); len(n) != 1 || n[0].Text != "review found two things" || !n[0].Delivered {
+		t.Fatalf("the fresh session's rows: %+v", n)
 	}
-
-	// The ended session's stop is no news, and the fresh one is not ended again for the same milestone.
-	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": fresh, "last_assistant_message": "Bound to cleanup."})
-	if out := waitDesk(t); strings.Contains(out, "stopped") || strings.Contains(out, freshStarted) || !strings.Contains(out, "delivered note to cleanup\n") {
-		t.Fatalf("after the fresh session's first stop:\n%s", out)
-	}
-	if c := fileText(t, calls); !strings.HasSuffix(c, "attach aaaaaaa2\n") {
-		t.Errorf("claude calls:\n%s", c)
-	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.Contains(n, "review found two things") {
+	if n := delivered(t, bin); n != "review found two things\n<end>\n" {
 		t.Errorf("delivered %q", n)
 	}
-	if got := heldLine("cleanup" + freshStarted + "aaaaaaa2"); got != "cleanup went on in a fresh session" {
-		t.Errorf("the sorter reads the line as %q", got)
+	// A row written later for the ended session goes to the fresh one, which takes it in.
+	var sb strings.Builder
+	if got := wakeCheck("cleanup", id, "[milestone] 2. store done: merged", &sb); got != "woke its session" {
+		t.Fatalf("wake: %q %s", got, sb.String())
+	}
+	if n := notes(t, fresh); len(n) != 2 || n[1].Text != "[milestone] 2. store done: merged" || !n[1].Delivered {
+		t.Errorf("the fresh session's rows: %+v", n)
+	}
+	if recs := streamRecords(); len(recs) != 1 || recs[0].ID != fresh {
+		t.Errorf("stream sessions: %+v", recs)
 	}
 }
 
-// tracks send to an idle desk session past a milestone holds the note for the watch.
-func TestSendHoldsANoteForASessionPastAMilestone(t *testing.T) {
-	id, bin := deskStarted(t)
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
-	if out, code := do("send", "cleanup", "next"); code != 0 || out != "held for cleanup: it goes on in a fresh session first, then the watch delivers it\n" {
+// A session in a turn is never ended for a milestone: the row goes in at once.
+func TestARowGoesIntoAWorkingSessionPastAMilestone(t *testing.T) {
+	id, bin := freshHome(t)
+	if out, code := seenDo("send", "cleanup", "HANG on the review"); code != 0 {
 		t.Fatalf("send: %d %q", code, out)
 	}
-	if exists(filepath.Join(bin, "claude.calls")) {
-		t.Errorf("send touched the session: %s", fileText(t, filepath.Join(bin, "claude.calls")))
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	if out, code := seenDo("send", "cleanup", "CI is red"); code != 0 || out != "sent to cleanup\n" {
+		t.Fatalf("send: %d %q", code, out)
+	}
+	if n := notes(t, id); len(n) != 2 || !n[1].Delivered {
+		t.Errorf("rows %+v", n)
+	}
+	if n := delivered(t, bin); !strings.HasSuffix(n, "CI is red\n<end>\n") {
+		t.Errorf("delivered %q", n)
+	}
+	if recs := streamRecords(); len(recs) != 1 {
+		t.Errorf("a fresh session started: %+v", recs)
 	}
 }
 
-// A session Emil took over is never ended, whatever its milestones say: his note goes in as it is.
-func TestTheWatchNeverEndsEmilsSessionAtAMilestone(t *testing.T) {
-	id, bin := deskStarted(t)
+// A session Emil took over is never ended, whatever its milestones say: his row goes in as it is.
+func TestEmilsSessionIsNeverEndedAtAMilestone(t *testing.T) {
+	id, bin := freshHome(t)
 	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "delivered to cleanup\n" {
+	asEmil(t)
+	if out, code := do("send", "cleanup", "go with 1"); code != 0 || out != "sent to cleanup\n" {
 		t.Fatalf("Emil's send: %d %q", code, out)
 	}
-	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	if out := waitDesk(t); strings.Contains(out, freshStarted) {
-		t.Fatalf("wait --desk:\n%s", out)
+	if n := delivered(t, bin); n != "go with 1\n<end>\n" {
+		t.Errorf("delivered %q", n)
 	}
-	if n := startCount(t, bin); n != "1" {
-		t.Errorf("started %s sessions", n)
-	}
-	if c := fileText(t, filepath.Join(bin, "claude.calls")); c != "attach aaaaaaa1\n" {
-		t.Errorf("Emil's note did not go to his session:\n%s", c)
+	if recs := streamRecords(); len(recs) != 1 {
+		t.Errorf("a fresh session started: %+v", recs)
 	}
 }
 
-// With TRACKS_FRESH_SESSION=off, or no milestone left, the note goes to the session as before.
+// With TRACKS_FRESH_SESSION=off, or no milestone left, the row goes to the session as it is.
 func TestNoFreshSessionWhenSwitchedOffOrTheLastMilestoneIsReached(t *testing.T) {
 	for _, tc := range []struct {
 		name, env string
@@ -135,17 +122,16 @@ func TestNoFreshSessionWhenSwitchedOffOrTheLastMilestoneIsReached(t *testing.T) 
 	}{{"switched off", "off", 1}, {"last milestone", "", 2}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(freshEnv, tc.env)
-			id, bin := deskStarted(t)
+			_, bin := freshHome(t)
 			milestonesFor(t, "cleanup", tc.ticked, "design agreed", "store done")
-			bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-			if out, code := do("send", "cleanup", "next"); code != 0 || out != "delivered to cleanup\n" {
+			if out, code := seenDo("send", "cleanup", "next"); code != 0 || out != "sent to cleanup\n" {
 				t.Fatalf("send: %q", out)
 			}
-			if out := waitDesk(t); strings.Contains(out, freshStarted) {
-				t.Fatalf("wait --desk:\n%s", out)
+			if n := delivered(t, bin); n != "next\n<end>\n" {
+				t.Errorf("delivered %q", n)
 			}
-			if n := startCount(t, bin); n != "1" {
-				t.Errorf("started %s sessions", n)
+			if recs := streamRecords(); len(recs) != 1 {
+				t.Errorf("a fresh session started: %+v", recs)
 			}
 		})
 	}
@@ -188,67 +174,5 @@ func TestSnapshotCarriesTheContextHint(t *testing.T) {
 	s := raw.Sessions[i]
 	if s["owner"] != "emil" || s["context_tokens"] != float64(trackCompactAt+30_000) || s["context_hint"] != "context 280k · /clear or /compact at the next break" {
 		t.Errorf("owner %v, context %v, hint %v", s["owner"], s["context_tokens"], s["context_hint"])
-	}
-}
-
-// A note held for a session after its track went on in a fresh one moves to the fresh session:
-// the watch never resumes the ended one beside it (EMI-527).
-func TestAHeldNoteOfAReplacedSessionGoesToItsReplacement(t *testing.T) {
-	id, bin := deskStarted(t)
-	calls := filepath.Join(bin, "claude.calls")
-	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
-	if out, code := do("send", "cleanup", "first"); code != 0 {
-		t.Fatalf("send: %d %q", code, out)
-	}
-	waitDesk(t)
-	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
-	fresh := fullID("aaaaaaa2")
-	before := fileText(t, calls)
-
-	db, err := sql.Open("sqlite", "file:"+dbPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`INSERT INTO messages (session_id, from_kind, kind, text, created_at, held) VALUES (?, 'system', 'note', 'milestone 4', '2026-12-01T10:23:30', 1)`, id); err != nil {
-		t.Fatal(err)
-	}
-	waitDesk(t)
-	if c := fileText(t, calls); c != before {
-		t.Errorf("the watch touched the ended session:\n%s", c)
-	}
-	if n := notes(t, id); len(n) != 0 {
-		t.Errorf("the note stayed on the ended session: %+v", n)
-	}
-	if n := notes(t, fresh); !slices.ContainsFunc(n, func(x noteRow) bool { return x.Text == "milestone 4" && x.Held }) {
-		t.Errorf("the fresh session's notes: %+v", n)
-	}
-}
-
-// The same watch that started a fresh session delivers the moved note at that session's first
-// stop. With one seen map across polls, as prism server keeps, the note used to stay held until
-// another send to the track pushed it (D929, D932 on 8 Dec).
-func TestOneWatchDeliversTheMovedNoteAtTheFreshSessionsFirstStop(t *testing.T) {
-	id, _ := deskStarted(t)
-	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Design agreed, ticked 1."})
-	if out, code := do("send", "cleanup", "Emil's answer: ink"); code != 0 || !strings.HasPrefix(out, "held for cleanup") {
-		t.Fatalf("send to the stopped session: %d %q", code, out)
-	}
-	seen := map[string]deskSeen{}
-	lines, err := pollDesk(seen, false)
-	if err != nil || !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, freshStarted) }) {
-		t.Fatalf("first poll: %v %q", err, lines)
-	}
-	fresh := fullID("aaaaaaa2")
-	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": fresh, "last_assistant_message": "Bound to cleanup."})
-	lines, err = pollDesk(seen, false)
-	if err != nil || !slices.Contains(lines, "delivered note to cleanup") {
-		t.Fatalf("the fresh session's first stop: %v %q", err, lines)
-	}
-	if n := notes(t, fresh); len(n) != 1 || n[0].Held {
-		t.Errorf("the fresh session's note: %+v", n)
 	}
 }

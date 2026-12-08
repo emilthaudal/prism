@@ -361,9 +361,16 @@ func (s *Store) DecideMany(ds []Decision, by string, delivered bool) ([]Question
 			if delivered {
 				deliveredAt = now
 			}
-			if _, err := tx.Exec(`UPDATE questions SET answer_option = ?, answer_text = ?, answered_by = ?, answered_at = ?, delivered_at = ?, closed_at = ?, control = ? WHERE id = ?`,
+			// A row that carries the answer may have reached its session already (Advance).
+			if _, err := tx.Exec(`UPDATE questions SET answer_option = ?, answer_text = ?, answered_by = ?, answered_at = ?, delivered_at = COALESCE(?, delivered_at), closed_at = ?, control = ? WHERE id = ?`,
 				opt, text, by, now, deliveredAt, now, d.Control, d.ID); err != nil {
 				return err
+			}
+			if by == "emil" && q.TrackID != 0 {
+				// len holds the question's id: tracks send's freshness check quotes the answer.
+				if err := logEvent(tx, Event{At: s.now(), Event: "decide", Kind: "emil", TrackID: q.TrackID, Len: int(q.ID)}); err != nil {
+					return err
+				}
 			}
 			got, err := questionByID(tx, d.ID)
 			if err != nil {
@@ -388,14 +395,14 @@ func (s *Store) UndeliveredAnswers() ([]Question, error) {
 }
 
 // QueuedAnswers are the answers to a track agent's questions that are recorded and not typed
-// into the agent yet, oldest answer first. An answer that waits in a desk session's held note is
-// not queued here: the note carries it, and delivering the note stamps it. It includes a permission prompt's answer, which a
+// into the agent yet, oldest answer first. An answer a messages row carries is not queued here:
+// the row reaches the session through its cursor, which stamps it. It includes a permission prompt's answer, which a
 // hook passes on and nothing types; the caller leaves those out.
 func (s *Store) QueuedAnswers() ([]Question, error) {
 	var out []Question
 	err := s.read(func(q querier) (err error) {
 		out, err = queryQuestions(q, `q.from_kind = 'agent' AND q.track_id IS NOT NULL AND q.answered_at IS NOT NULL AND q.delivered_at IS NULL
-			AND NOT `+heldAnswers)
+			AND q.message_id IS NULL`)
 		return err
 	})
 	slices.SortStableFunc(out, func(a, b Question) int { return a.AnsweredAt.Compare(b.AnsweredAt) })

@@ -93,14 +93,14 @@ func parkForAnswer(track string, id int64, kind string) (string, error) {
 	return track + " parked", nil
 }
 
-// stopTrackSession stops the session the desk runs for track and drops its held note, which would
-// otherwise reach it once Emil unparks. A session Emil runs himself is his to stop.
+// stopTrackSession stops the session the desk runs for track and drops the rows from the desk it
+// has not taken in, which would otherwise reach it once Emil unparks. A session Emil runs himself is his to stop.
 func stopTrackSession(track, why string) (bool, error) {
 	s, ok := bgSession(track)
 	if !ok || s.Host == "stopped" || s.Owner != "desk" {
 		return false, nil
 	}
-	if _, err := withBareStoreErr(func(st *store.Store) (int, error) { return st.DropNote(s.ID) }); err != nil {
+	if _, err := withBareStoreErr(func(st *store.Store) (int, error) { return st.DropPending(s.ID, "park") }); err != nil {
 		return false, err
 	}
 	if isStream(s.ID) {

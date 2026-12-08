@@ -34,8 +34,6 @@ import (
 // and hands it back when that claude ends.
 
 const (
-	// runnerEnv set to bg starts the desk's sessions as claude --bg, as before the stream runner.
-	runnerEnv = "TRACKS_RUNNER"
 	// interruptedWhy is a session whose turn a prism server restart cut off.
 	interruptedWhy = "interrupted: send again"
 	// rexTerminal is a session Emil opened when Rex was not there: he runs claude --resume himself.
@@ -61,8 +59,6 @@ var errNoServe = errors.New("prism server is not running")
 
 // errNotStream is a session the stream runner does not host.
 var errNotStream = errors.New("not a stream session")
-
-func streamDefault() bool { return os.Getenv(runnerEnv) != "bg" }
 
 // streamRecord is what the host keeps of a session across restarts: how to resume it, and the
 // Rex session Emil has it open in.
@@ -125,6 +121,9 @@ type streamProc struct {
 	b    *streamBridge
 }
 
+// newStreamID is a new stream session's id (tests number them).
+var newStreamID = newUUID
+
 // streamHost runs the stream sessions of prism server.
 type streamHost struct {
 	ctx    context.Context
@@ -134,8 +133,10 @@ type streamHost struct {
 	notify func(string)
 
 	mu sync.Mutex
-	// moving is held through Open in Rex and Hand Back, so neither runs twice at once.
+	// moving is held through Open in Rex and Hand Back, so neither runs twice at once; pulling
+	// through a pull, so no row goes out twice.
 	moving  sync.Mutex
+	pulling sync.Mutex
 	procs   map[string]*streamProc
 	closing bool
 	wg      sync.WaitGroup
@@ -204,9 +205,10 @@ func (h *streamHost) launch(rec streamRecord, prompt string, resume bool) (*stre
 	return p, nil
 }
 
-// start starts a new session on track, owned by the desk session parent.
+// start starts a new session on track, owned by the desk session parent. The rows the track's
+// earlier sessions never took in are its own now (store.StartDeskSession); the next pull sends them.
 func (h *streamHost) start(track, dir, model, parent, prompt string) (string, error) {
-	rec := streamRecord{ID: newUUID(), Track: track, Dir: dir, Model: model, Parent: parent}
+	rec := streamRecord{ID: newStreamID(), Track: track, Dir: dir, Model: model, Parent: parent}
 	if err := writeStream(rec); err != nil {
 		return "", err
 	}
@@ -217,6 +219,21 @@ func (h *streamHost) start(track, dir, model, parent, prompt string) (string, er
 		return "", err
 	}
 	return rec.ID, nil
+}
+
+// writing is whether a row written to one of the host's sessions waits for its echo.
+func (h *streamHost) writing() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range h.procs {
+		p.b.mu.Lock()
+		n := len(p.b.notes)
+		p.b.mu.Unlock()
+		if n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ensure is session id's running process, resumed when it has none.
@@ -236,27 +253,60 @@ func (h *streamHost) ensure(id string) (*streamProc, error) {
 	return h.launch(rec, "", true)
 }
 
-// send writes text to session id now, whatever it is doing; a note (id note) is stamped
-// delivered when the session echoes it.
-func (h *streamHost) send(id string, note int64, text string) error {
-	if why := parkedSessionRefusal(id); why != "" {
-		return errors.New(why)
+// pull is the one way anything reaches a session the desk runs: it sends the rows past the
+// session's cursor that are not on their way yet, whatever the session is doing, resuming its
+// process when it has none. The cursor moves when the session echoes a row (streamBridge.echoed),
+// so a row cut off by a restart goes out again and an echoed one never does. A session between
+// turns that reached a milestone goes on in a fresh session instead, which takes the rows over.
+func (h *streamHost) pull(id string) error {
+	h.pulling.Lock()
+	defer h.pulling.Unlock()
+	return h.pullLocked(id)
+}
+
+// pullLocked is pull for a caller that holds h.pulling.
+func (h *streamHost) pullLocked(id string) error {
+	rec, ok := readStream(id)
+	switch {
+	case !ok:
+		return errNotStream
+	case rec.Rex != "":
+		return nil // Emil has it in Rex; its rows wait for him to hand it back
+	}
+	var rows []store.Message
+	if err := withBareStore(func(st *store.Store) (err error) { rows, err = st.Pending(id); return err }); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	p := h.procs[id]
+	h.mu.Unlock()
+	if p != nil {
+		rows = slices.DeleteFunc(rows, func(m store.Message) bool { return p.b.inFlight(m.ID) })
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	if p == nil || !p.b.busy() {
+		if row, ok := streamRow(id); ok && freshDue(row) {
+			line, fresh := freshStart(row)
+			h.logf("%s", line)
+			if fresh == "" {
+				return nil
+			}
+			return h.pullLocked(fresh)
+		}
 	}
 	p, err := h.ensure(id)
 	if err != nil {
 		return err
 	}
-	if note > 0 {
-		if err := withBareStore(func(st *store.Store) error { return st.NoteSent(note) }); err != nil {
+	for _, m := range rows {
+		text := withOrders(m.Text)
+		p.b.expect(m.ID, text)
+		if err := p.sess.Send(text); err != nil {
+			p.b.unexpect(m.ID)
 			return err
 		}
-		p.b.expect(note, text)
-	}
-	if err := p.sess.Send(text); err != nil {
-		if note > 0 {
-			p.b.unexpect(note)
-		}
-		return err
 	}
 	return nil
 }
@@ -330,7 +380,6 @@ func (h *streamHost) resumeAll() {
 			h.logf("not resuming %s: %v", shortID(rec.ID), err)
 			continue
 		}
-		releaseUnechoed(rec.ID)
 		row, _ := streamRow(rec.ID)
 		if row.Owner != "desk" || parkedSessionRefusal(rec.ID) != "" {
 			continue
@@ -348,6 +397,10 @@ func (h *streamHost) resumeAll() {
 		h.mu.Unlock()
 		if err != nil {
 			h.logf("resuming %s: %v", shortID(rec.ID), err)
+			continue
+		}
+		if err := h.pull(rec.ID); err != nil {
+			h.logf("pulling for %s: %v", shortID(rec.ID), err)
 		}
 	}
 }
@@ -398,6 +451,10 @@ func (h *streamHost) tick(now time.Time) {
 		case streamGone(rec, closed):
 			h.closeProc(rec.ID)
 			os.Remove(streamPath(rec.ID))
+		default:
+			if err := h.pull(rec.ID); err != nil {
+				h.logf("pulling for %s: %v", shortID(rec.ID), err)
+			}
 		}
 	}
 }
@@ -569,21 +626,23 @@ func projectSlug(dir string) string { return nonSlug.ReplaceAllString(dir, "-") 
 
 var nonSlug = regexp.MustCompile(`[^A-Za-z0-9]`)
 
+// runningAgent is the background session id as claude agents lists it, ok only while its
+// process runs: a stopped session is listed with no pid.
+func runningAgent(id string) (a claudeAgent, ok bool) {
+	list, err := claudeAgents()
+	if err != nil {
+		return a, false
+	}
+	i := slices.IndexFunc(list, func(a claudeAgent) bool { return a.SessionID == id && a.PID != 0 })
+	if i < 0 {
+		return a, false
+	}
+	return list[i], true
+}
+
 // resumeRunning says whether any claude --resume ID process runs, whatever lists it.
 func resumeRunning(id string) bool {
 	return exec.Command("pgrep", "-f", "claude.*--resume "+id).Run() == nil
-}
-
-// releaseUnechoed holds again the notes written to session id that its process never echoed:
-// that process is gone, so the next delivery sends them.
-func releaseUnechoed(id string) {
-	var ids []int64
-	if err := withBareStore(func(st *store.Store) (err error) { ids, err = st.UnechoedNotes(id); return err }); err != nil {
-		return
-	}
-	for _, n := range ids {
-		_ = withBareStore(func(st *store.Store) error { return st.ReleaseNote(n) })
-	}
 }
 
 // openRexPane opens claude --resume ID in a new Rex session in dir and shows it; it answers the
@@ -680,34 +739,29 @@ func serveCall(path string, body, out any) error {
 	return nil
 }
 
-// launchDeskSession starts a desk session on the stream runner prism server hosts, or as claude --bg
-// when TRACKS_RUNNER is bg or no prism server runs.
+// launchDeskSession starts a desk session on the stream runner prism server hosts; with no
+// prism server running there is nothing to run it.
 func launchDeskSession(s bgStart) (string, error) {
-	if streamDefault() {
-		var id string
-		var err error
-		if streams != nil {
-			id, err = streams.start(s.track, s.dir, s.model, s.parent, s.prompt)
-		} else {
-			var r struct {
-				ID string `json:"id"`
-			}
-			err = serveCall("/v1/streams/start", map[string]string{"track": s.track, "dir": s.dir, "model": s.model, "parent": s.parent, "prompt": s.prompt}, &r)
-			id = r.ID
-		}
-		if !errors.Is(err, errNoServe) {
-			return id, err
-		}
+	if streams != nil {
+		return streams.start(s.track, s.dir, s.model, s.parent, s.prompt)
 	}
-	return startBackground(s)
+	var r struct {
+		ID string `json:"id"`
+	}
+	err := serveCall("/v1/streams/start", map[string]string{"track": s.track, "dir": s.dir, "model": s.model, "parent": s.parent, "prompt": s.prompt}, &r)
+	return r.ID, err
 }
 
-// streamSend writes text to stream session id now; note, when not 0, is the note it carries.
-func streamSend(id string, note int64, text string) error {
+// streamPull has prism server send stream session id the rows waiting for it now. With no
+// prism server running they wait: its start pulls for every session it resumes.
+func streamPull(id string) error {
 	if streams != nil {
-		return streams.send(id, note, text)
+		return streams.pull(id)
 	}
-	return serveCall("/v1/streams/send", map[string]any{"session": id, "note_id": note, "text": text}, nil)
+	if err := serveCall("/v1/streams/pull", map[string]any{"session": id}, nil); err != nil && !errors.Is(err, errNoServe) {
+		return err
+	}
+	return nil
 }
 
 // streamClose ends stream session id's process and forgets it: the track goes on without it.
@@ -724,7 +778,7 @@ func streamClose(id string) error {
 const stoppedWhy = "stopped by Emil: send again"
 
 // streamAct is the stream host's API for tracks commands outside prism server.
-func streamAct(action, track, dir, model, parent, prompt, session, text string, note int64) (int, any, error) {
+func streamAct(action, track, dir, model, parent, prompt, session string) (int, any, error) {
 	if streams == nil {
 		return 0, nil, errorf(http.StatusConflict, "prism server runs no stream sessions")
 	}
@@ -735,8 +789,8 @@ func streamAct(action, track, dir, model, parent, prompt, session, text string, 
 			return 0, nil, err
 		}
 		return http.StatusOK, map[string]string{"id": id}, nil
-	case "send":
-		if err := streams.send(session, note, text); err != nil {
+	case "pull":
+		if err := streams.pull(session); err != nil {
 			return 0, nil, err
 		}
 	case "close":

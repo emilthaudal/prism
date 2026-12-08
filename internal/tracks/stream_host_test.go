@@ -28,6 +28,12 @@ const (
 	fakeStreamEnv      = "TRACKS_FAKE_STREAM"
 	fakeStreamLogEnv   = "TRACKS_FAKE_STREAM_LOG"
 	fakeStreamDelayEnv = "TRACKS_FAKE_STREAM_DELAY"
+	// fakeStreamNotesEnv names a file each message after the start prompt is appended to, with
+	// an <end> line, as tests of what reached a session read it.
+	fakeStreamNotesEnv = "TRACKS_FAKE_STREAM_NOTES"
+	// fakeStreamSilentEnv set to 1 echoes every message and ends no turn: the session's state is
+	// what the test's hooks make it, as for a session in a real claude.
+	fakeStreamSilentEnv = "TRACKS_FAKE_STREAM_SILENT"
 )
 
 func fakeSessionClaude() {
@@ -63,9 +69,15 @@ func fakeSessionClaude() {
 		}
 		text := m.Message.Content
 		logf("in %s", strconv.Quote(text))
+		if p := os.Getenv(fakeStreamNotesEnv); p != "" && !strings.HasPrefix(text, "/track ") {
+			if f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				fmt.Fprintf(f, "%s\n<end>\n", text)
+				f.Close()
+			}
+		}
 		time.Sleep(delay)
 		_ = out.Encode(map[string]any{"type": "user", "isReplay": true, "session_id": id, "message": map[string]any{"role": "user", "content": text}})
-		if strings.Contains(text, "HANG") {
+		if strings.Contains(text, "HANG") || os.Getenv(fakeStreamSilentEnv) == "1" {
 			continue
 		}
 		bg := strings.Contains(text, "BG")
@@ -95,10 +107,60 @@ type streamTest struct {
 
 func newStreamTest(t *testing.T, log string) *streamTest {
 	t.Helper()
+	return newStreamTestDelay(t, log, "200ms")
+}
+
+// trackRunner is the stream runner of a prism server for tests of what the desk starts: the fake
+// claude echoes at once and ends no turn of its own, and its sessions are numbered as fullID("aaaaaaa1"), fullID("aaaaaaa2")…
+// What its sessions take in after their start prompt goes to claude.notes in bin (delivered).
+func trackRunner(t *testing.T, bin string) *streamTest {
+	t.Helper()
+	n := 0
+	old := newStreamID
+	newStreamID = func() string { n++; return fullID("aaaaaaa" + strconv.Itoa(n)) }
+	t.Cleanup(func() { newStreamID = old })
+	// Its turns end without tracks verify, which a test runs itself where it matters.
+	oldVerify := streamVerify
+	streamVerify = func(string, string, string, bool) (string, bool) { return "", false }
+	t.Cleanup(func() { streamVerify = oldVerify })
+	st := newStreamTestDelay(t, filepath.Join(t.TempDir(), "claude.log"), "0s")
+	st.h.env = append(st.h.env, fakeStreamNotesEnv+"="+filepath.Join(bin, "claude.notes"), fakeStreamSilentEnv+"=1")
+	return st
+}
+
+// delivered is what the sessions of trackRunner took in, once every row written to them is echoed.
+func delivered(t *testing.T, bin string) string {
+	t.Helper()
+	settleStreams()
+	b, _ := os.ReadFile(filepath.Join(bin, "claude.notes"))
+	return string(b)
+}
+
+// settleStreams waits, up to 3s, until every row the stream runner wrote is echoed.
+func settleStreams() {
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if streams == nil || !streams.writing() {
+			return
+		}
+	}
+}
+
+// streamRuns is whether the stream runner has a process for session id.
+func streamRuns(id string) bool {
+	if streams == nil {
+		return false
+	}
+	streams.mu.Lock()
+	defer streams.mu.Unlock()
+	return streams.procs[id] != nil
+}
+
+func newStreamTestDelay(t *testing.T, log, delay string) *streamTest {
+	t.Helper()
 	st := &streamTest{log: log, alive: true}
 	h := newStreamHost(func(string, ...any) {}, func(l string) { st.mu.Lock(); st.notified = append(st.notified, l); st.mu.Unlock() })
 	h.claude = os.Args[0]
-	h.env = []string{fakeStreamEnv + "=1", fakeStreamLogEnv + "=" + log, fakeStreamDelayEnv + "=200ms"}
+	h.env = []string{fakeStreamEnv + "=1", fakeStreamLogEnv + "=" + log, fakeStreamDelayEnv + "=" + delay}
 	h.openPane = func(label, dir, id string) (string, error) {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -149,9 +211,9 @@ func streamStarted(t *testing.T) (id, th string, st *streamTest) {
 	return id, th, st
 }
 
-// New desk starts run on the stream runner prism server hosts; TRACKS_RUNNER=bg keeps claude --bg.
+// New desk starts run on the stream runner prism server hosts.
 func TestADeskStartRunsOnTheStreamRunnerByDefault(t *testing.T) {
-	id, th, st := streamStarted(t)
+	id, _, st := streamStarted(t)
 	s, _ := deskSessionRow(t, id)
 	if s.Owner != "desk" || s.ParentID != deskClaude || s.Track != "cleanup" || s.LastAnswer != "echo: /track cleanup" {
 		t.Errorf("the row: %+v", s)
@@ -166,17 +228,6 @@ func TestADeskStartRunsOnTheStreamRunnerByDefault(t *testing.T) {
 	if s, _ := deskSessionRow(t, id); s.Host == "stopped" {
 		t.Errorf("tracks sessions marked the stream session stopped: %+v", s)
 	}
-
-	t.Setenv(runnerEnv, "bg")
-	if out, code := do("start", "tidy up", "--dir", th, "--name", "tidy"); code != 0 {
-		t.Fatal(out)
-	}
-	if n := len(streamRecords()); n != 1 {
-		t.Errorf("TRACKS_RUNNER=bg started a stream session (%d records)", n)
-	}
-	if _, err := os.Stat(filepath.Join(os.Getenv("PATH")[:strings.Index(os.Getenv("PATH"), ":")], "claude.bgargs")); err != nil {
-		t.Errorf("TRACKS_RUNNER=bg did not run claude --bg: %v", err)
-	}
 }
 
 // noteRows are the notes sent to session after its start prompt, read while the runner writes.
@@ -188,7 +239,7 @@ func noteRows(t *testing.T, session string) []noteRow {
 	}
 	defer db.Close()
 	rows, err := db.Query(`SELECT from_kind, text, held, delivered_at IS NOT NULL FROM messages
-		WHERE session_id = ? AND kind = 'note' AND text NOT LIKE '/track %' ORDER BY id`, session)
+		WHERE session_id = ? AND kind IN ('note', 'answer') AND text NOT LIKE '/track %' ORDER BY id`, session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +264,7 @@ func TestANoteToAStreamSessionIsDeliveredOnItsEcho(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := do("send", "cleanup", "check the logs"); code != 0 || !strings.Contains(out, "delivered to cleanup") {
+	if out, code := seenDo("send", "cleanup", "check the logs"); code != 0 || !strings.Contains(out, "sent to cleanup") {
 		t.Fatalf("send: %d %q", code, out)
 	}
 	n := noteRows(t, id)
@@ -230,10 +281,11 @@ func TestANoteToAStreamSessionIsDeliveredOnItsEcho(t *testing.T) {
 // reported interrupted, and nothing is sent to it again.
 func TestARestartMarksTheCutTurnInterruptedAndResumesIdle(t *testing.T) {
 	id, _, st := streamStarted(t)
-	if out, code := do("send", "cleanup", "HANG on this"); code != 0 {
+	if out, code := seenDo("send", "cleanup", "HANG on this"); code != 0 {
 		t.Fatal(out)
 	}
 	eventually(t, "the turn to run", func() bool { s, _ := deskSessionRow(t, id); return s.Status == "working" })
+	eventually(t, "the session to take the row in", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
 	if st.h.between() {
 		t.Error("a restart would not wait for the stream session's turn")
 	}
@@ -278,7 +330,7 @@ func TestAnIdleStreamSessionClosesAndTheNextNoteResumesIt(t *testing.T) {
 	if l := st.lines(t); l[len(l)-1] != "exit "+id {
 		t.Errorf("claude did not exit: %q", l)
 	}
-	if out, code := do("send", "cleanup", "next step"); code != 0 {
+	if out, code := seenDo("send", "cleanup", "next step"); code != 0 {
 		t.Fatal(out)
 	}
 	eventually(t, "the note to be delivered", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
@@ -353,7 +405,7 @@ func TestOpenInRexAndHandBack(t *testing.T) {
 		t.Errorf("Rex opened %q, want %q", st.opened, want)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", deskClaude)
-	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "Emil's") {
+	if out, code := seenDo("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "Emil's") {
 		t.Errorf("the desk's note went to Emil's session: %d %q", code, out)
 	}
 
@@ -410,7 +462,7 @@ func TestATurnClaudeStartsItselfIsVerifiedAndReported(t *testing.T) {
 		verified = append(verified, answer)
 		return "", false
 	}
-	if out, code := do("send", "cleanup", "BG job"); code != 0 {
+	if out, code := seenDo("send", "cleanup", "BG job"); code != 0 {
 		t.Fatal(out)
 	}
 	eventually(t, "the turn's own end", func() bool { s, _ := deskSessionRow(t, id); return s.LastAnswer == "echo: BG job" })
@@ -479,13 +531,13 @@ func TestOpenInRexAndHandBackTwiceAtOnceStartOneOfEach(t *testing.T) {
 }
 
 // A process a crashed prism server left running is ended before the next start resumes its
-// session, and the note it never echoed is held again.
-func TestARestartAfterACrashEndsTheOrphanAndHoldsItsNoteAgain(t *testing.T) {
+// session, and the row it never echoed goes to the resumed session: the cursor never passed it.
+func TestARestartAfterACrashEndsTheOrphanAndSendsItsRowAgain(t *testing.T) {
 	id, _, st := streamStarted(t)
 	st.h.shutdown()
 	crashed := newStreamTest(t, st.log)
 	crashed.h.env = append(slices.Clone(crashed.h.env), fakeStreamDelayEnv+"=30s")
-	if out, code := do("send", "cleanup", "late note"); code != 0 {
+	if out, code := seenDo("send", "cleanup", "late note"); code != 0 {
 		t.Fatal(out)
 	}
 	eventually(t, "the note to be sent", func() bool { return slices.Contains(st.lines(t), `in "late note"`) })
@@ -508,12 +560,60 @@ func TestARestartAfterACrashEndsTheOrphanAndHoldsItsNoteAgain(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the orphan still runs after the resume")
 	}
-	if n := noteRows(t, id); len(n) != 1 || !n[0].Held {
-		t.Errorf("the note after the restart: %+v", n)
-	}
+	eventually(t, "the resumed session to take the row in", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
 	if !next.running(id) {
 		t.Error("the session was not resumed")
 	}
+	if n := countLines(st.lines(t), `in "late note"`); n != 2 {
+		t.Errorf("claude got the row %d times, want once from the orphan and once after the restart", n)
+	}
+}
+
+// An answer the session took in is never sent again: its cursor survives prism server's
+// restart, so the resumed session gets nothing it had, and the answer is delivered once.
+func TestAnAnswerIsDeliveredExactlyOnceAcrossARestart(t *testing.T) {
+	id, _, st := streamStarted(t)
+	if out, code := cardIn("where: PR 12 is open\nasks:\nMerge PR 12? Recommend: yes\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("card: %d %s", code, out)
+	}
+	asEmil(t)
+	if out, code := do("decide", "D1", "1"); code != 0 {
+		t.Fatalf("decide: %d %q", code, out)
+	}
+	eventually(t, "the answer to be taken in", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
+	var cursor int64
+	if err := withBareStore(func(s *store.Store) (err error) { cursor, err = s.Cursor(id); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if q := question(t, 1); q.DeliveredAt.IsZero() {
+		t.Fatal("D1 is not stamped delivered")
+	}
+	eventually(t, "the turn to end", func() bool { return st.h.between() })
+	st.h.shutdown()
+
+	next := newStreamTest(t, st.log)
+	next.h.resumeAll()
+	eventually(t, "the session to be resumed", func() bool { return next.running(id) })
+	if err := next.h.pull(id); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Merge PR 12?\": Yes."`); n != 1 {
+		t.Errorf("claude got the answer %d times:\n%s", n, strings.Join(st.lines(t), "\n"))
+	}
+	var after int64
+	if err := withBareStore(func(s *store.Store) (err error) { after, err = s.Cursor(id); return err }); err != nil || after != cursor {
+		t.Errorf("cursor %d after the restart, %d before (%v)", after, cursor, err)
+	}
+}
+
+func countLines(lines []string, want string) (n int) {
+	for _, l := range lines {
+		if l == want {
+			n++
+		}
+	}
+	return n
 }
 
 // A session never runs on API keys or another provider from prism server's environment.

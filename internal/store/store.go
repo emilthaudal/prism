@@ -188,6 +188,11 @@ func (s *Store) migrate() error {
 				return err
 			}
 		}
+		if v < cursorSchema {
+			if _, err := tx.Exec(backfillCursors); err != nil {
+				return err
+			}
+		}
 		_, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
 		return err
 	})
@@ -212,6 +217,8 @@ var addedColumns = []struct{ table, name, def string }{
 	{"milestones", "pr", "TEXT"},
 	{"milestones", "pr_state", "TEXT"},
 	{"questions", "control", "TEXT NOT NULL DEFAULT ''"},
+	{"sessions", "cursor", "INTEGER NOT NULL DEFAULT 0"},
+	{"questions", "message_id", "INTEGER"},
 }
 
 func ensureColumn(tx *wtx, col struct{ table, name, def string }) error {

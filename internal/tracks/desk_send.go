@@ -1,13 +1,11 @@
 package tracks
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,8 +20,6 @@ const (
 	// sit on it: a prompt that times out leaves its session blocked, answerable only by claude
 	// attach.
 	defaultPermissionWait = 55 * time.Minute
-	// permissionHookTimeout is the seconds Claude Code gives tracks permission: past the wait.
-	permissionHookTimeout = 3600
 	// notedQuiet is how long after a note's delivery the watch says nothing of its session
 	// stopping: delivering to a stopped session, or compacting one, resumes it.
 	notedQuiet = time.Minute
@@ -65,81 +61,60 @@ func deskTarget(target string) (s store.Session, ok bool, err error) {
 	return s, false, nil
 }
 
-// deskSendCmd is tracks send to a session the desk started: the text joins the session's held
-// note, which is delivered now unless the session waits on a prompt, where a working session
-// queues it as typed input, or with now (--now) at once, for a session confirmed stuck.
-func deskSendCmd(s store.Session, text string, replace, now bool, out io.Writer) error {
-	_, err := deskSend(s, text, replace, now, out)
-	return err
-}
-
-// deskSend is deskSendCmd that also says whether the text was held for the session's stop or
-// the desk's watch rather than delivered now.
-func deskSend(s store.Session, text string, replace, now bool, out io.Writer) (held bool, err error) {
-	label := sessionLabel(s.Track, s.Name, s.ID)
-	from := "emil"
-	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
-		from = "desk"
-	}
-	if s.Owner == "emil" && !emilsHand() {
-		return false, fmt.Errorf("refused: %s is Emil's", label)
-	}
-	var n store.NoteSend
-	// A stream session takes a note mid-turn and beside a prompt, which the note can't answer.
-	err = withBareStore(func(st *store.Store) (err error) {
-		n, err = st.SendNote(s.ID, from, text, replace, now || isStream(s.ID))
-		return err
-	})
-	if errors.Is(err, store.ErrEmils) {
-		return false, fmt.Errorf("refused: %s is Emil's", label)
-	}
-	if errors.Is(err, store.ErrParked) {
-		return false, fmt.Errorf("refused: %w", errParkedFor(s.Track, err))
-	}
-	if err != nil {
-		return false, err
-	}
-	if !n.Deliver {
-		fmt.Fprintf(out, "held for %s: it waits on a prompt, so the note goes in when it stops\n", label)
-		return true, nil
-	}
-	if why := holdFor(s, n); !now && why != "" {
-		if err := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); err != nil {
-			return false, err
-		}
-		fmt.Fprintf(out, "held for %s: %s, then the watch delivers it\n", label, why)
-		return true, nil
-	}
-	if err := deliverNote(s, n.ID, n.Text); err != nil {
-		rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
-		return rerr == nil, fmt.Errorf("could not deliver to %s, so the note is held for the desk's watch: %w", label, errors.Join(err, rerr))
-	}
-	fmt.Fprintf(out, "delivered to %s\n", label)
-	return false, nil
-}
-
-// deskDropCmd is tracks send --drop: it deletes the session's held note, which a closed or
-// gone track leaves failing at every stop.
-func deskDropCmd(s store.Session, out io.Writer) error {
-	label := sessionLabel(s.Track, s.Name, s.ID)
-	var n int
-	err := withBareStore(func(st *store.Store) (err error) { n, err = st.DropNote(s.ID); return err })
-	if errors.Is(err, store.ErrEmils) {
-		return fmt.Errorf("refused: %s is Emil's", label)
-	}
+// deskSend is tracks send to a session the desk started: the text is a row for the session,
+// which the stream runner sends it at once, also mid-turn (postTo).
+func deskSend(s store.Session, text string, out io.Writer) error {
+	m, err := postTo(s, senderFor(s), "note", text, nil)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		fmt.Fprintf(out, "no held note for %s\n", label)
-		return nil
-	}
-	fmt.Fprintf(out, "dropped the held note for %s\n", label)
+	fmt.Fprintf(out, "sent to %s\n", sessionLabel(s.Track, s.Name, m.Session))
 	return nil
 }
 
-// bgSession is the session the desk started for track, which runs as claude --bg with no Rex
-// pane: an answer reaches it as a note, the way tracks send does. ok is false when the desk
+// senderFor is who a send from this process to the desk's session s is from: the desk when its
+// own session runs it, else Emil.
+func senderFor(s store.Session) string {
+	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
+		return "desk"
+	}
+	return "emil"
+}
+
+// postTo writes text for the desk's session s as a row from from, a note or an answer that carries
+// the answers to questions, and has the stream runner pull it now. A row is the one way anything
+// reaches a session the desk runs: it is delivered when the session's cursor passes it.
+func postTo(s store.Session, from, kind, text string, questions []int64) (store.Message, error) {
+	label := sessionLabel(s.Track, s.Name, s.ID)
+	if s.Owner == "emil" && !emilsHand() {
+		return store.Message{}, fmt.Errorf("refused: %s is Emil's", label)
+	}
+	// A row for a session a fresh one replaced goes to the fresh one (store.Post).
+	target := s.ID
+	if next, ok := replacement(s); ok {
+		target = next
+	}
+	if !isStream(target) {
+		return store.Message{}, fmt.Errorf("refused: %s does not run on the stream runner, so nothing can reach it: open it in Rex or start the track again", label)
+	}
+	var m store.Message
+	err := withBareStore(func(st *store.Store) (err error) { m, err = st.Post(s.ID, from, kind, text, questions); return err })
+	switch {
+	case errors.Is(err, store.ErrEmils):
+		return m, fmt.Errorf("refused: %s is Emil's", label)
+	case errors.Is(err, store.ErrParked):
+		return m, fmt.Errorf("refused: %w", errParkedFor(s.Track, err))
+	case err != nil:
+		return m, err
+	}
+	if err := streamPull(m.Session); err != nil {
+		return m, fmt.Errorf("wrote row %d for %s, which the runner sends at its next look: %w", m.ID, label, err)
+	}
+	return m, nil
+}
+
+// bgSession is the session the desk started for track, which runs on the stream runner with no
+// Rex pane: an answer reaches it as a row, the way tracks send does. ok is false when the desk
 // started none for track.
 func bgSession(track string) (s store.Session, ok bool) {
 	if !storeOn() {
@@ -157,146 +132,6 @@ func bgSession(track string) (s store.Session, ok bool) {
 // over (EMI-510); an agent's tracks send to it stays refused.
 func emilsHand() bool {
 	return os.Getenv("CLAUDE_CODE_SESSION_ID") == "" && os.Getenv(deskTokenEnv) == ""
-}
-
-// noteAnswer gives text to the background session s of track name as tracks send does:
-// delivered now, typed into a working session, unless it waits on a prompt, held until it stops then.
-// held is true when the text waits; a delivery that failed leaves it held for the desk's watch,
-// and failed says why, so the caller can tell that apart from a session that is still working.
-func noteAnswer(name string, s store.Session, from, text string) (held bool, failed, err error) {
-	var n store.NoteSend
-	err = withBareStore(func(st *store.Store) (err error) {
-		if s.Owner == "emil" && !emilsHand() {
-			return store.ErrEmils
-		}
-		n, err = st.SendNote(s.ID, from, text, false, isStream(s.ID))
-		return err
-	})
-	if errors.Is(err, store.ErrEmils) {
-		return false, nil, fmt.Errorf("%s's session is Emil's now: answer it in claude attach %s", name, shortID(s.ID))
-	}
-	if err != nil {
-		return false, nil, errParkedFor(name, err)
-	}
-	if !n.Deliver {
-		return true, nil, nil
-	}
-	if holdFor(s, n) != "" {
-		return true, nil, withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
-	}
-	if err := deliverNote(s, n.ID, n.Text); err != nil {
-		if rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) }); rerr != nil {
-			return false, nil, fmt.Errorf("could not deliver to %s: %w", name, errors.Join(err, rerr))
-		}
-		return true, err, nil
-	}
-	return false, nil, nil
-}
-
-// withoutDeskEnv is this process's environment without what would make claude, or the
-// background service it starts, look like the desk's own session.
-func withoutDeskEnv() []string {
-	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(deskOnlyEnv, k)
-	})
-}
-
-// deliverNote gives a background session text, note id note (0 for none), as its next prompt: a
-// stream session gets it on stdin at once (streamSend); a --bg one has it typed into its running
-// process, where a turn in progress queues it as Emil's typing would, so the session never stops
-// and its subagents run on; resumed once it stopped. A process that is idle but can't be typed
-// into is stopped and resumed as before. Each turn the desk gives a session carries the orders
-// in force now, which may have changed since its tracks bind printed them.
-func deliverNote(s store.Session, note int64, text string) error {
-	text = withOrders(text)
-	if isStream(s.ID) {
-		return streamSend(s.ID, note, text)
-	}
-	a, running := runningAgent(s.ID)
-	if !running {
-		return resumeWith(s, text)
-	}
-	if a.Kind == "interactive" {
-		return typeIntoPane(s, a.PID, text)
-	}
-	err := typeIntoBg(s, text)
-	if err != nil && !errors.Is(err, errDialog) && a.Status == "idle" {
-		if rerr := resumeWith(s, text); rerr != nil {
-			return errors.Join(err, rerr)
-		}
-		return nil
-	}
-	return err
-}
-
-// typeIntoPane gives text to a session whose process runs in a terminal, such as a Rex pane
-// that resumed it: claude attach can't open it and claude stop can't end it, so the text is
-// pasted into the pane of its track's rex_session and Enter pressed, as the pane's answers are.
-// A turn in progress queues it; a prompt, an error or an exited agent refuses it, and the
-// note stays held for the watch, as it does when the pane's agent is not pid, the session's own
-// process: the card's pane may run another Claude, such as Emil's.
-func typeIntoPane(s store.Session, pid int, text string) error {
-	c, err := loadCard(s.Track)
-	if err != nil {
-		return fmt.Errorf("it runs in a terminal and %s has no card to find its Rex pane in", s.Track)
-	}
-	refuse := func(name string, st agentState) string {
-		if st.Owner != pid {
-			return fmt.Sprintf("%s's Rex pane runs another Claude than session %s", name, shortID(s.ID))
-		}
-		if st.State == "working" && st.Owner != 0 && !st.Exited {
-			return ""
-		}
-		return refusal(name, st)
-	}
-	if _, fail := typeInto(s.Track, c.Meta["rex_session"], "", "\x1b[200~"+cleanText(text)+"\x1b[201~", refuse); fail != nil {
-		return errors.New(strings.TrimPrefix(fail.status, "Not sent: "))
-	}
-	return nil
-}
-
-// resumeWith wakes a background session with prompt: claude stop, then claude --bg --resume
-// with no other flag, since any other flag starts a copy of the session; -- keeps a prompt that
-// starts with - from reading as a flag.
-func resumeWith(s store.Session, prompt string) error {
-	if isStream(s.ID) {
-		return streamSend(s.ID, 0, prompt)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), bgTimeout)
-	defer cancel()
-	run := func(args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "claude", args...)
-		if s.Cwd != "" {
-			cmd.Dir = s.Cwd
-		}
-		cmd.Env = withoutDeskEnv()
-		b, err := cmd.CombinedOutput()
-		if err != nil {
-			if msg := oneLine(string(b)); msg != "" {
-				return b, fmt.Errorf("claude %s: %s", args[0], msg)
-			}
-			return b, fmt.Errorf("claude %s: %w", args[0], err)
-		}
-		return b, nil
-	}
-	if _, err := run("stop", shortID(s.ID)); err != nil && s.Host != "stopped" {
-		return err
-	}
-	// claude --resume of a session whose process still runs starts a copy of it under a new
-	// id, which gets the note instead (EMI-426: as-1701's 15:08 note went to a copy).
-	if err := awaitExit(s.ID); err != nil {
-		return err
-	}
-	b, err := run("--bg", "--resume", s.ID, "--", prompt)
-	if err != nil {
-		return err
-	}
-	if m := backgrounded.FindSubmatch(b); m != nil && string(m[1]) != shortID(s.ID) {
-		_, _ = run("stop", string(m[1]))
-		return fmt.Errorf("claude resumed a copy %s instead of the session, so it was stopped", m[1])
-	}
-	return nil
 }
 
 // exitWait is how long a delivery waits for a stopped session's process to exit.
@@ -320,74 +155,13 @@ func awaitExit(id string) error {
 	}
 }
 
-// deliverHeld delivers the held notes of the desk's sessions that stopped working, once per
-// note per watch: a note whose delivery failed stays held for the next watch or send. A
-// session that reached a milestone with more left goes on in a fresh session, which gets the
-// note at its first stop (freshDue); one past trackCompactAt is compacted first, and its note
-// waits until that is done.
-func deliverHeld(seen map[string]deskSeen) ([]string, error) {
-	var lines []string
-	var dropped int
-	if err := withBareStore(func(st *store.Store) (err error) { dropped, err = st.DropClosedNotes(); return err }); err != nil {
-		return nil, err
-	}
-	if dropped > 0 {
-		lines = append(lines, fmt.Sprintf("dropped %d held note(s) of closed tracks", dropped))
-	}
-	var notes []store.HeldNote
-	if err := withBareStore(func(st *store.Store) (err error) { notes, err = st.DeliverableNotes(); return err }); err != nil {
-		return nil, err
-	}
-	for _, n := range notes {
-		// Keyed on the session too: a note freshStart moved to a fresh session is a new delivery
-		// there, not one this watch already tried (it sat held until another send pushed it).
-		key := "note:" + strconv.FormatInt(n.ID, 10) + ":" + n.Session.ID
-		if _, tried := seen[key]; tried {
-			continue
-		}
-		label := sessionLabel(n.Session.Track, n.Session.Name, n.Session.ID)
-		running, ended := compactState(n.Session.ID)
-		if running {
-			continue
-		}
-		if next, ok := replacement(n.Session); ok {
-			// The track went on in a fresh session: resuming this one would put a second
-			// session on the track (EMI-527), so its note goes to the new one.
-			if err := withBareStore(func(st *store.Store) error { return st.MoveNote(n.ID, next) }); err == nil {
-				lines = append(lines, "moved a note of "+label+" to its fresh session "+shortID(next))
-			}
-			continue
-		}
-		if freshDue(n.Session) {
-			var took bool
-			if err := withBareStore(func(st *store.Store) (err error) { took, err = st.ClaimNote(n.ID); return err }); err != nil || !took {
-				continue
-			}
-			seen[key] = deskSeen{status: "fresh"}
-			lines = append(lines, freshStart(n.Session, n.ID, n.Text))
-			continue
-		}
-		if tokens, _ := transcriptContext(n.Session.ID); n.Session.Owner != "emil" && !ended && tokens >= trackCompactAt && !isStream(n.Session.ID) {
-			err := compactSession(n.Session)
-			if err == nil {
-				lines = append(lines, fmt.Sprintf("compacting %s's context (%dk tokens) before its note", label, tokens/1000))
-				continue
-			}
-			lines = append(lines, "could not compact "+label+"'s context, so its note goes in as it is: "+oneLine(err.Error()))
-		}
-		var took bool
-		if err := withBareStore(func(st *store.Store) (err error) { took, err = st.ClaimNote(n.ID); return err }); err != nil || !took {
-			continue
-		}
-		if err := deliverNote(n.Session, n.ID, n.Text); err != nil {
-			seen[key] = deskSeen{status: "failed"}
-			rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
-			lines = append(lines, "could not deliver note to "+label+", it stays held: "+oneLine(errors.Join(err, rerr).Error()))
-			continue
-		}
-		lines = append(lines, deliveredNote+label)
-	}
-	return lines, nil
+// withoutDeskEnv is this process's environment without what would make claude, or the
+// background service it starts, look like the desk's own session.
+func withoutDeskEnv() []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(deskOnlyEnv, k)
+	})
 }
 
 // questionLines prints each open question of the desk's sessions once per watch, and a

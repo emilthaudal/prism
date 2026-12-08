@@ -32,6 +32,30 @@ func actsHome(t *testing.T, tier string, asks ...string) (th, bin string) {
 	return th, bin
 }
 
+// deskRunsSolo makes solo a track the desk runs: a session on the stream runner, which takes in
+// what the desk writes to it (delivered).
+func deskRunsSolo(t *testing.T, th, bin string) string {
+	t.Helper()
+	trackRunner(t, bin)
+	id := fullID("bbbbbbb1")
+	if err := writeStream(streamRecord{ID: id, Track: "solo", Dir: th, Parent: deskClaude}); err != nil {
+		t.Fatal(err)
+	}
+	if err := withStore(func(st *store.Store) error {
+		return st.StartDeskSession(store.DeskStart{ID: id, Parent: deskClaude, Track: "solo", Name: "solo", Cwd: th, Prompt: "/track solo"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// deskSent is the last text a session of trackRunner took in.
+func deskSent(t *testing.T, bin string) string {
+	t.Helper()
+	parts := strings.Split(strings.TrimSuffix(delivered(t, bin), "\n<end>\n"), "\n<end>\n")
+	return parts[len(parts)-1]
+}
+
 func soloAsks(t *testing.T) []string {
 	t.Helper()
 	v, err := getView("solo")
@@ -51,14 +75,15 @@ const (
 )
 
 func TestTheDeskAnswersAQuestionThatIsNotEmilsAndLogsIt(t *testing.T) {
-	_, bin := actsHome(t, "2: product code", versionAsk, mergeAsk)
+	th, bin := actsHome(t, "2: product code", versionAsk, mergeAsk)
+	deskRunsSolo(t, th, bin)
 	asDesk(t)
-	out, code := do("desk", "answer", "solo", "1", "4.6.0, the version shop-api runs")
+	out, code := seenDo("desk", "answer", "solo", "1", "4.6.0, the version shop-api runs")
 	if code != 0 || out != "answered ask 1 on solo\n" {
 		t.Fatalf("desk answer: %d %q", code, out)
 	}
 	want := `[desk] answer to your ask 1 ("Which template-ci orb version? Recommend: 4.6.0"): 4.6.0, the version shop-api runs`
-	if got := sentText(bin); got != want {
+	if got := deskSent(t, bin); got != want {
 		t.Errorf("typed %q\nwant  %q", got, want)
 	}
 	h := readDesk(t).Handled
@@ -82,12 +107,13 @@ func TestTheDeskAnswersAnyAskOnAnyTier(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, bin := actsHome(t, c.tier, c.ask)
+			th, bin := actsHome(t, c.tier, c.ask)
+			deskRunsSolo(t, th, bin)
 			asDesk(t)
-			if out, code := do("desk", "answer", "solo", "1", c.answer); code != 0 || out != "answered ask 1 on solo\n" {
+			if out, code := seenDo("desk", "answer", "solo", "1", c.answer); code != 0 || out != "answered ask 1 on solo\n" {
 				t.Fatalf("exit %d, output %q", code, out)
 			}
-			if got := sentText(bin); !strings.HasPrefix(got, "[desk] answer to your ask 1 (") || !strings.HasSuffix(got, "): "+c.answer) {
+			if got := deskSent(t, bin); !strings.HasPrefix(got, "[desk] answer to your ask 1 (") || !strings.HasSuffix(got, "): "+c.answer) {
 				t.Errorf("typed %q", got)
 			}
 			if h := readDesk(t).Handled; len(h) != 1 || h[0].Kind != "answered" || h[0].Asked != c.ask || h[0].Did != c.answer {
@@ -98,9 +124,10 @@ func TestTheDeskAnswersAnyAskOnAnyTier(t *testing.T) {
 }
 
 func TestTheDeskCannotAnswerAnAskThatIsNotThere(t *testing.T) {
-	_, bin := actsHome(t, "2: product code", versionAsk)
+	th, bin := actsHome(t, "2: product code", versionAsk)
+	deskRunsSolo(t, th, bin)
 	asDesk(t)
-	if out, code := do("desk", "answer", "solo", "3", "4.6.0"); code == 0 || !strings.Contains(out, "solo has no ask 3") {
+	if out, code := seenDo("desk", "answer", "solo", "3", "4.6.0"); code == 0 || !strings.Contains(out, "solo has no ask 3") {
 		t.Errorf("exit %d, output %q", code, out)
 	}
 	nothingTyped(t, bin)
@@ -142,7 +169,7 @@ func TestTheDeskCannotAnswerACheckAsk(t *testing.T) {
 		t.Fatalf("no check ask on solo: %+v", v.Asks)
 	}
 	asDesk(t)
-	if out, code := do("desk", "answer", "solo", strconv.Itoa(n), "yes"); code == 0 || !strings.Contains(out, "check ask") {
+	if out, code := seenDo("desk", "answer", "solo", strconv.Itoa(n), "yes"); code == 0 || !strings.Contains(out, "check ask") {
 		t.Errorf("exit %d, output %q", code, out)
 	}
 	nothingTyped(t, bin)
@@ -151,54 +178,15 @@ func TestTheDeskCannotAnswerACheckAsk(t *testing.T) {
 	}
 }
 
-// The desk answers a kid track's ask too, but types nothing while Emil's own prompt is in flight.
-func TestTheDeskAnswersAKidsAskButNotWhileEmilAnswers(t *testing.T) {
-	_, bin := actsHome(t, "2: product code", versionAsk)
-	trackIn(t, "kid")
-	if out, code := cardIn("tier: 2: product code\nasks:\n"+versionAsk+"\n", "card", "kid"); code != 0 {
-		t.Fatal(out)
-	}
-	asDesk(t)
-	if out, code := do("desk", "answer", "kid", "1", "4.6.0"); code != 0 {
-		t.Errorf("answering kid: %d %s", code, out)
-	}
-	os.Remove(filepath.Join(bin, "rex.sent"))
-	os.Remove(filepath.Join(bin, "rex.calls"))
-	if err := withStore(func(st *store.Store) error {
-		return st.SetMeta("solo", map[string]string{"answered": time.Now().UTC().Format(time.RFC3339)})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if out, code := do("desk", "answer", "solo", "1", "4.6.0"); code == 0 || !strings.Contains(out, "Emil is answering solo's asks") {
-		t.Errorf("answering while Emil answers: %d %s", code, out)
-	}
-	nothingTyped(t, bin)
-}
-
 func TestOnlyTheDesksAgentAnswersAsTheDesk(t *testing.T) {
-	_, bin := actsHome(t, "2: product code", versionAsk)
+	th, bin := actsHome(t, "2: product code", versionAsk)
+	deskRunsSolo(t, th, bin)
 	asDesk(t)
 	deskAgentIs(t, 999999, nil)
-	if out, code := do("desk", "answer", "solo", "1", "4.6.0"); code == 0 || !strings.Contains(out, "does not run under the desk's agent") {
+	if out, code := seenDo("desk", "answer", "solo", "1", "4.6.0"); code == 0 || !strings.Contains(out, "does not run under the desk's agent") {
 		t.Errorf("%d %s", code, out)
 	}
 	nothingTyped(t, bin)
-}
-
-// The desk may tell a track that waits on its asks the fact it waits on; the [desk] mark keeps
-// that from reading as Emil's answer.
-func TestTheDeskSendsAFactToATrackThatWaitsOnAsks(t *testing.T) {
-	_, bin := actsHome(t, "3: sends text to agents", mergeAsk)
-	asDesk(t)
-	if out, code := do("send", "solo", "v3.16.0 already exists"); code != 0 || out != "sent to solo\n" {
-		t.Fatalf("send to a track with asks: %d %s", code, out)
-	}
-	if got := sentText(bin); got != "[desk] v3.16.0 already exists" {
-		t.Errorf("typed %q", got)
-	}
-	if got := soloAsks(t); len(got) != 1 || got[0] != mergeAsk {
-		t.Errorf("the send changed solo's asks: %q", got)
-	}
 }
 
 // TestTheDeskWritesATracksCard: on Emil's word the desk writes a track's card like any session,
@@ -281,27 +269,16 @@ func TestModeRefusals(t *testing.T) {
 func TestTheDeskPassesOnAGoAhead(t *testing.T) {
 	for _, answer := range []string{"yes", "Yes, merge it", "ok", "1. yes", "approve"} {
 		t.Run(answer, func(t *testing.T) {
-			_, bin := actsHome(t, "2: product code", mergeAsk)
+			th, bin := actsHome(t, "2: product code", mergeAsk)
+			deskRunsSolo(t, th, bin)
 			asDesk(t)
-			if out, code := do("desk", "answer", "solo", "1", answer); code != 0 {
+			if out, code := seenDo("desk", "answer", "solo", "1", answer); code != 0 {
 				t.Fatalf("exit %d, output %q", code, out)
 			}
-			if got := sentText(bin); !strings.HasSuffix(got, "): "+answer) {
+			if got := deskSent(t, bin); !strings.HasSuffix(got, "): "+answer) {
 				t.Errorf("typed %q", got)
 			}
 		})
-	}
-}
-
-// tracks send from the desk types any text, one shaped like an answer included.
-func TestTheDeskSendsTextShapedLikeAnAnswer(t *testing.T) {
-	_, bin := actsHome(t, "3: sends text to agents", versionAsk)
-	asDesk(t)
-	if out, code := do("send", "solo", "answer to your ask 1: 4.6.0, Emil says"); code != 0 {
-		t.Fatalf("exit %d, output %q", code, out)
-	}
-	if got := sentText(bin); got != "[desk] answer to your ask 1: 4.6.0, Emil says" {
-		t.Errorf("typed %q", got)
 	}
 }
 
@@ -314,10 +291,10 @@ func TestATakeBackLeavesNoLock(t *testing.T) {
 	os.Remove(filepath.Join(bin, "rex.sent"))
 	os.Remove(filepath.Join(bin, "rex.calls"))
 	asDesk(t)
-	if out, code := do("send", "solo", "lint is red on #212"); code != 0 {
+	if out, code := seenDo("send", "solo", "lint is red on #212"); code != 0 {
 		t.Errorf("send after the take-back: %d %q", code, out)
 	}
-	if out, code := do("desk", "answer", "solo", "1", "4.5.0, as Emil said"); code != 0 {
+	if out, code := seenDo("desk", "answer", "solo", "1", "4.5.0, as Emil said"); code != 0 {
 		t.Errorf("answering again after the take-back: %d %q", code, out)
 	}
 }
@@ -327,6 +304,7 @@ func startHome(t *testing.T) (th, bin string) {
 	t.Helper()
 	th, bin = actsHome(t, "2: product code")
 	trustDirs(t, th)
+	trackRunner(t, bin)
 	return th, bin
 }
 
@@ -434,12 +412,15 @@ func TestTheDeskMayRunTracksStartAndNothingWider(t *testing.T) {
 // answeredHome is actsHome after the desk answered solo's version ask; it returns the entry.
 func answeredHome(t *testing.T) (bin string, e store.DeskLogEntry) {
 	t.Helper()
-	_, bin = actsHome(t, "2: product code", versionAsk)
+	th, bin := actsHome(t, "2: product code", versionAsk)
+	deskRunsSolo(t, th, bin)
 	asDesk(t)
-	if out, code := do("desk", "answer", "solo", "1", "4.6.0"); code != 0 {
+	if out, code := seenDo("desk", "answer", "solo", "1", "4.6.0"); code != 0 {
 		t.Fatalf("desk answer: %d %s", code, out)
 	}
 	t.Setenv("REX_SESSION", "")
+	delivered(t, bin)
+	os.Remove(filepath.Join(bin, "claude.notes"))
 	os.Remove(filepath.Join(bin, "rex.sent"))
 	os.Remove(filepath.Join(bin, "rex.calls"))
 	return bin, lastEntry(t)
@@ -470,7 +451,7 @@ func TestUndoTakesBackAnAnswerTheTrackHasNotActedOn(t *testing.T) {
 				t.Fatalf("undo: %q", got)
 			}
 			want := `[desk] disregard my answer to your ask "Which template-ci orb version? Recommend: 4.6.0" (I said: 4.6.0). Emil answers it himself: keep the ask on your card and undo anything you did on my answer.`
-			if s := sentText(bin); s != want {
+			if s := deskSent(t, bin); s != want {
 				t.Errorf("typed %q", s)
 			}
 			if asks := readDesk(t).Asks; len(asks) != 0 {
@@ -527,30 +508,20 @@ func TestUndoLeavesAnAnswerTheTrackActedOn(t *testing.T) {
 		})
 	}
 	t.Run("its turn before the answer does not count", func(t *testing.T) {
-		_, bin := actsHome(t, "2: product code", versionAsk)
+		th, bin := actsHome(t, "2: product code", versionAsk)
 		t.Setenv("REX_SESSION", ansSess)
 		hook(t, `{"hook_event_name":"Stop","cwd":"/c"}`)
+		deskRunsSolo(t, th, bin)
 		asDesk(t)
-		if out, code := do("desk", "answer", "solo", "1", "4.6.0"); code != 0 {
+		if out, code := seenDo("desk", "answer", "solo", "1", "4.6.0"); code != 0 {
 			t.Fatal(out)
 		}
 		t.Setenv("REX_SESSION", "")
 		if got := undoEntry(lastEntry(t), ""); !strings.HasPrefix(got, "Took back") {
 			t.Errorf("undo: %q", got)
 		}
-		if !strings.Contains(sentText(bin), "disregard my answer") {
+		if !strings.Contains(deskSent(t, bin), "disregard my answer") {
 			t.Error("nothing typed")
-		}
-	})
-	t.Run("its agent waits on a prompt", func(t *testing.T) {
-		bin, e := answeredHome(t)
-		agentIs(t, bin, "blocked", "permission")
-		if got := undoEntry(e, ""); !strings.Contains(got, "Not sent: solo is waiting on a permission prompt") {
-			t.Errorf("undo: %q", got)
-		}
-		nothingTyped(t, bin)
-		if e := lastEntry(t); !e.UndoneAt.IsZero() {
-			t.Error("an undo that was not sent marked the entry")
 		}
 	})
 }

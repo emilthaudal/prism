@@ -2,7 +2,6 @@ package tracks
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,6 +25,13 @@ func (m milestoneStates) eval(_ string, c check) (string, error) {
 func milestoneTrack(t *testing.T) (id, bin string) {
 	t.Helper()
 	id, bin = deskStarted(t)
+	milestonePRs(t)
+	return id, bin
+}
+
+// milestonePRs gives cleanup three milestones, each with its PR.
+func milestonePRs(t *testing.T) {
+	t.Helper()
 	if out, code := do("milestones", "cleanup", "set", "api change", "client change", "docs"); code != 0 {
 		t.Fatal(out)
 	}
@@ -34,7 +40,6 @@ func milestoneTrack(t *testing.T) (id, bin string) {
 			t.Fatal(out)
 		}
 	}
-	return id, bin
 }
 
 func milestoneList(t *testing.T) []store.Milestone {
@@ -80,7 +85,7 @@ func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
 
 	// First look records open silently.
 	out, errs := checks(t, false, gh.eval)
-	if errs != "" || strings.Contains(out, "woke") || exists(filepath.Join(bin, "claude.notes")) {
+	if errs != "" || strings.Contains(out, "woke") || delivered(t, bin) != "" {
 		t.Fatalf("first look: %q %q", out, errs)
 	}
 	if l := milestoneList(t); l[0].PRState != "open" || l[0].Done() {
@@ -89,14 +94,14 @@ func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
 
 	// Unchanged wakes nobody.
 	out, _ = checks(t, false, gh.eval)
-	if strings.Count(out, "unchanged") != 3 || exists(filepath.Join(bin, "claude.notes")) {
+	if strings.Count(out, "unchanged") != 3 || delivered(t, bin) != "" {
 		t.Fatalf("unchanged: %q", out)
 	}
 
 	// A gh error ticks nothing and leaves the state.
 	gh["acme/api#4"] = "error"
 	out, errs = checks(t, false, gh.eval)
-	if !strings.Contains(errs, "acme/api#4") || milestoneList(t)[0].Done() || milestoneList(t)[0].PRState != "open" || exists(filepath.Join(bin, "claude.notes")) {
+	if !strings.Contains(errs, "acme/api#4") || milestoneList(t)[0].Done() || milestoneList(t)[0].PRState != "open" || delivered(t, bin) != "" {
 		t.Fatalf("gh error: %q %q %+v", out, errs, milestoneList(t))
 	}
 
@@ -107,7 +112,7 @@ func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
 	if errs != "" || !strings.Contains(out, "acme/api#4 is merged, woke its session") || !l[0].Done() || l[0].PRState != "merged" || l[1].Done() {
 		t.Fatalf("merged: %q %q %+v", out, errs, l)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "[milestone] 1. api change: acme/api#4 merged, ticked\n<end>\n" {
+	if n := delivered(t, bin); n != "[milestone] 1. api change: acme/api#4 merged, ticked\n<end>\n" {
 		t.Errorf("delivered %q", n)
 	}
 
@@ -121,20 +126,21 @@ func TestCheckRefreshesMilestonePRsTicksMergedAndWakesOnChange(t *testing.T) {
 	}
 }
 
-// A merged milestone PR with milestones left ticks it, and the wake note goes to the track's
-// fresh session, which the watch starts at the old one's quiet moment.
+// A merged milestone PR with milestones left ticks it, and the wake row goes to the track's
+// fresh session, which starts when the row comes for the old one between its turns.
 func TestAMergedMilestonePRStartsAFreshSession(t *testing.T) {
-	id, bin := milestoneTrack(t)
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "PRs are up."})
+	_, bin := freshHome(t)
+	milestonePRs(t)
 	gh := milestoneStates{"acme/api#4": "merged", "acme/api#9": "open", "acme/web#2": "open"}
-	if out, errs := checks(t, false, gh.eval); errs != "" || !milestoneList(t)[0].Done() || exists(filepath.Join(bin, "claude.notes")) {
+	if out, errs := checks(t, false, gh.eval); errs != "" || !milestoneList(t)[0].Done() {
 		t.Fatalf("merged: %q %q", out, errs)
 	}
-	if out := waitDesk(t); !strings.Contains(out, "cleanup"+freshStarted+"aaaaaaa2") {
-		t.Fatalf("wait --desk:\n%s", out)
+	fresh := fullID("aaaaaaa2")
+	if n := notes(t, fresh); len(n) != 1 || !n[0].Delivered || !strings.Contains(n[0].Text, "acme/api#4 merged") {
+		t.Errorf("the fresh session's rows: %+v", n)
 	}
-	if n := notes(t, fullID("aaaaaaa2")); len(n) != 1 || !n[0].Held || !strings.Contains(n[0].Text, "acme/api#4 merged") {
-		t.Errorf("the fresh session's note: %+v", n)
+	if n := delivered(t, bin); !strings.Contains(n, "acme/api#4 merged") {
+		t.Errorf("delivered %q", n)
 	}
 }
 

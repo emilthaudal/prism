@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/emilthaudal/prism/internal/store"
 )
 
 // deskSendHome is stubHome with a desk running: kid and solo are tracks, and both agents run idle in ansSess.
@@ -21,69 +19,14 @@ func deskSendHome(t *testing.T) (bin string) {
 	return bin
 }
 
-func TestTheDeskSendsToAnyOpenTrack(t *testing.T) {
+// The desk writes only to the sessions it runs: a track whose agent runs in a Rex pane gets
+// nothing typed into it.
+func TestTheDeskDoesNotTypeIntoATrackItDoesNotRun(t *testing.T) {
 	bin := deskSendHome(t)
-	for _, c := range []struct{ track, text, typed string }{
-		{"solo", "lint is red on #212\nlog attached", "[desk] lint is red on #212 log attached"},
-		{"kid", "idle 40m with no ask: what is next?", "[desk] idle 40m with no ask: what is next?"},
-		{"solo", "[desk] merge it", "[desk] [desk] merge it"},
-	} {
-		out, code := do("send", c.track, c.text)
-		if code != 0 || out != "sent to "+c.track+"\n" {
-			t.Fatalf("send %s: %d %q", c.track, code, out)
+	for _, track := range []string{"solo", "kid"} {
+		if out, code := seenDo("send", track, "lint is red on #212"); code == 0 || !strings.Contains(out, track+" has no session the desk runs") {
+			t.Errorf("send %s: %d %q", track, code, out)
 		}
-		typed, _ := os.ReadFile(filepath.Join(bin, "rex.sent"))
-		if string(typed) != c.typed {
-			t.Errorf("typed %q, want %q", typed, c.typed)
-		}
-	}
-}
-
-func TestOnlyTheDesksAgentSendsAsTheDesk(t *testing.T) {
-	cases := []struct {
-		name string
-		prep func(t *testing.T)
-		args []string
-		want string
-	}{
-		{"a process in the desk's session that does not run under its agent", func(t *testing.T) { deskAgentIs(t, 999999, nil) },
-			[]string{"send", "solo", "x"}, "does not run under the desk's agent"},
-		{"Rex reports no desk agent", func(t *testing.T) { deskAgentIs(t, 0, os.ErrNotExist) },
-			[]string{"send", "solo", "x"}, "could not confirm the desk's agent"},
-		{"a closed track", func(t *testing.T) {
-			if err := withStore(func(st *store.Store) error { return st.CloseTrack("solo") }); err != nil {
-				t.Fatal(err)
-			}
-		}, []string{"send", "solo", "x"}, "solo is closed"},
-		{"no such track", nil, []string{"send", "ghost", "x"}, "no card for ghost"},
-		{"a track in the desk's own session", func(t *testing.T) {
-			if err := setMeta("solo", "rex_session", deskSess); err != nil {
-				t.Fatal(err)
-			}
-		}, []string{"send", "solo", "x"}, "runs in the desk's own session"},
-		{"another session claims nothing", func(t *testing.T) { t.Setenv("REX_SESSION", "session:nobody") },
-			[]string{"send", "solo", "x"}, "only the desk may send to a track"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			bin := deskSendHome(t)
-			if c.prep != nil {
-				c.prep(t)
-			}
-			out, code := do(c.args...)
-			if code == 0 || !strings.Contains(out, "refused: ") || !strings.Contains(out, c.want) {
-				t.Errorf("exit %d, output %q, want a refusal with %q", code, out, c.want)
-			}
-			nothingTyped(t, bin)
-		})
-	}
-}
-
-func TestAnotherSessionCannotSendWithADeskRunning(t *testing.T) {
-	bin := deskSendHome(t)
-	t.Setenv("REX_SESSION", bossSess)
-	if out, code := do("send", "kid", "go on"); code == 0 || !strings.Contains(out, "only the desk may send to a track") {
-		t.Errorf("send from a session that is not the desk's: %d %s", code, out)
 	}
 	nothingTyped(t, bin)
 }

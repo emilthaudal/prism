@@ -13,16 +13,15 @@ func TestTheWatchResumesADeskSessionThatDiedOnAnOpenTrack(t *testing.T) {
 	desk.watchOnce()
 	bgHook(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": id})
 	lines, _ := desk.watchOnce()
-	calls := fileText(t, filepath.Join(bin, "claude.calls"))
-	if !strings.Contains(calls, "resume "+id) {
-		t.Fatalf("the dead session was not resumed:\n%s", calls)
+	if n := delivered(t, bin); !strings.Contains(n, "Your session ended early") {
+		t.Fatalf("the dead session was not resumed: %q", n)
 	}
 	if !strings.Contains(strings.Join(lines, "\n"), "resumed it") {
 		t.Errorf("no desk event: %q", lines)
 	}
 	// A death that was resumed is not resumed again.
 	desk.watchOnce()
-	if n := strings.Count(fileText(t, filepath.Join(bin, "claude.calls")), "resume "+id); n != 1 {
+	if n := strings.Count(delivered(t, bin), "Your session ended early"); n != 1 {
 		t.Errorf("resumed %d times", n)
 	}
 }

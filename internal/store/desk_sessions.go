@@ -13,7 +13,8 @@ type DeskStart struct {
 
 // StartDeskSession records a session the desk started: owner desk, host background, its parent
 // the desk's own session, its track, and the prompt it started with as a message delivered to
-// it, so the hook does not read that prompt as Emil's. The session's hooks may have written its
+// it, so the hook does not read that prompt as Emil's; its cursor starts there. The rows the
+// track's earlier sessions never took in follow the prompt (carryOver). The session's hooks may have written its
 // row already: one they made knowing its parent keeps the owner they left, since Emil may have
 // typed into it by now. A session that already stopped or blocked gets its report here.
 func (s *Store) StartDeskSession(d DeskStart) error {
@@ -40,8 +41,19 @@ func (s *Store) StartDeskSession(d DeskStart) error {
 			d.ID, r.Track.ID, d.Parent, d.Name, d.Cwd, d.Model, at, at); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO messages (session_id, from_kind, kind, text, created_at, delivered_at) VALUES (?, 'desk', 'note', ?, ?, ?)`,
-			d.ID, d.Prompt, at, at); err != nil {
+		res, err := tx.Exec(`INSERT INTO messages (session_id, from_kind, kind, text, created_at, delivered_at) VALUES (?, 'desk', 'note', ?, ?, ?)`,
+			d.ID, d.Prompt, at, at)
+		if err != nil {
+			return err
+		}
+		prompt, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE sessions SET cursor = ? WHERE id = ?`, prompt, d.ID); err != nil {
+			return err
+		}
+		if err := carryOver(tx, r.Track.ID, d.ID); err != nil {
 			return err
 		}
 		var status, answer, waiting string

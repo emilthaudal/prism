@@ -179,7 +179,11 @@ type auditIndex struct {
 	track        map[int64]store.AuditTrack
 	sessionTrack map[string]int64
 	sessions     map[int64][]store.AuditSession
-	questions    map[int64]store.Question
+	cursor       map[string]int64
+	message      map[int64]store.AuditMessage
+	// cursorFrom is when the first answer went out as a row, the start of the cursor model.
+	cursorFrom time.Time
+	questions  map[int64]store.Question
 	// emilAnswers are Emil's answers to questions on a track, oldest first.
 	emilAnswers map[int64][]store.Question
 	// states are each track's parked and closed spans.
@@ -188,6 +192,7 @@ type auditIndex struct {
 
 func indexAudit(log store.AuditLog) *auditIndex {
 	x := &auditIndex{log: log, track: map[int64]store.AuditTrack{}, sessionTrack: map[string]int64{},
+		cursor: map[string]int64{}, message: map[int64]store.AuditMessage{},
 		sessions: map[int64][]store.AuditSession{}, questions: map[int64]store.Question{}, emilAnswers: map[int64][]store.Question{}}
 	for _, t := range log.Tracks {
 		x.track[t.ID] = t
@@ -195,9 +200,16 @@ func indexAudit(log store.AuditLog) *auditIndex {
 	for _, s := range log.Sessions {
 		x.sessionTrack[s.ID] = s.TrackID
 		x.sessions[s.TrackID] = append(x.sessions[s.TrackID], s)
+		x.cursor[s.ID] = s.Cursor
+	}
+	for _, m := range log.Messages {
+		x.message[m.ID] = m
 	}
 	for _, q := range log.Questions {
 		x.questions[q.ID] = q
+		if _, ok := log.QuestionRow[q.ID]; ok && !q.AnsweredAt.IsZero() && (x.cursorFrom.IsZero() || q.AnsweredAt.Before(x.cursorFrom)) {
+			x.cursorFrom = q.AnsweredAt
+		}
 		if q.TrackID != 0 && q.AnsweredBy == "emil" && !q.AnsweredAt.IsZero() {
 			x.emilAnswers[q.TrackID] = append(x.emilAnswers[q.TrackID], q)
 		}
@@ -266,7 +278,8 @@ func absDur(d time.Duration) time.Duration {
 var relayRe = regexp.MustCompile(`(?i)\banswered (D\d+)\b`)
 
 // ruleDelivery is rule 1: an answer to a track's question that never reached its session, or
-// reached it twice.
+// reached it twice. An answer carried by a row is judged by its session's cursor; one from before
+// the cursor model by its stamps and notes, as before.
 func (x *auditIndex) ruleDelivery(to time.Time) []auditFinding {
 	var out []auditFinding
 	for _, q := range x.log.Questions {
@@ -274,6 +287,20 @@ func (x *auditIndex) ruleDelivery(to time.Time) []auditFinding {
 			continue
 		}
 		f := auditFinding{Rule: 1, At: q.AnsweredAt, Track: x.trackName(q.TrackID), D: q.ID, Session: q.SessionID}
+		if id, ok := x.log.QuestionRow[q.ID]; ok {
+			m := x.message[id]
+			f.Messages, f.Session = []int64{id}, m.Session
+			if c := x.cursor[m.Session]; c < id {
+				f.Why = fmt.Sprintf("answered by %s at %s; row #%d that carries it is past its session's cursor (%d): never taken in", q.AnsweredBy, clock(q.AnsweredAt), id, c)
+				out = append(out, f)
+			}
+			continue
+		}
+		if !x.cursorFrom.IsZero() && !q.AnsweredAt.Before(x.cursorFrom) && !q.DeliveredAt.IsZero() {
+			f.Why = fmt.Sprintf("answered by %s at %s and typed into a Rex pane, outside the cursor: no row shows it was taken in once", q.AnsweredBy, clock(q.AnsweredAt))
+			out = append(out, f)
+			continue
+		}
 		note, carried := x.carrier(q)
 		if carried {
 			f.Messages, f.Session = []int64{note.ID}, note.Session

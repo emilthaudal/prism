@@ -2,11 +2,11 @@ package tracks
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -92,10 +92,25 @@ func markError(t *testing.T, id string) {
 	}
 }
 
-// lastNote is the last note claude --bg --resume got, and marks it submitted as the session's prompt.
+// startPrompt is the first message the desk's session id got.
+func startPrompt(t *testing.T, id string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+dbPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var p string
+	if err := db.QueryRow(`SELECT text FROM messages WHERE session_id = ? ORDER BY id LIMIT 1`, id).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// lastNote is the last row the session took in, and marks it submitted as the session's prompt.
 func lastNote(t *testing.T, id, bin string) string {
 	t.Helper()
-	parts := strings.Split(strings.TrimSuffix(fileText(t, filepath.Join(bin, "claude.notes")), "\n<end>\n"), "\n<end>\n")
+	parts := strings.Split(strings.TrimSuffix(delivered(t, bin), "\n<end>\n"), "\n<end>\n")
 	n := parts[len(parts)-1]
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": n})
 	return n
@@ -103,9 +118,12 @@ func lastNote(t *testing.T, id, bin string) string {
 
 func TestALoopContinuesWithoutTheDeskAndReportsOnceWhenItEnds(t *testing.T) {
 	id, bin := loopStarted(t, "--turns", "5", "--for", "6h")
-	args := fileText(t, filepath.Join(bin, "claude.bgargs"))
-	if !strings.Contains(args, "--model\nsonnet\n") || !strings.Contains(args, "/track tuner\n\nThis track runs as an unattended loop") || !strings.Contains(args, "`LOOP: done - <why nothing worth doing is left>`") {
-		t.Errorf("start args:\n%s", args)
+	recs := streamRecords()
+	if len(recs) != 1 || recs[0].Model != "sonnet" {
+		t.Errorf("stream records: %+v", recs)
+	}
+	if p := startPrompt(t, id); !strings.Contains(p, "/track tuner\n\nThis track runs as an unattended loop") || !strings.Contains(p, "`LOOP: done - <why nothing worth doing is left>`") {
+		t.Errorf("start prompt:\n%s", p)
 	}
 	if lines := loopTurn(t, id, "Parse is 4% faster.\nLOOP: continue - cache the tokens"); len(lines) != 0 {
 		t.Errorf("a continuing loop reported to the desk: %q", lines)
@@ -121,7 +139,7 @@ func TestALoopContinuesWithoutTheDeskAndReportsOnceWhenItEnds(t *testing.T) {
 	if len(lines) != 1 || lines[0] != want {
 		t.Errorf("end lines:\n%q\nwant\n%q", lines, want)
 	}
-	if n := strings.Count(fileText(t, filepath.Join(bin, "claude.notes")), "<end>"); n != 1 {
+	if n := strings.Count(delivered(t, bin), "<end>"); n != 1 {
 		t.Errorf("%d notes delivered, want 1", n)
 	}
 	var loopLines []string
@@ -171,7 +189,7 @@ func TestALoopOverBudgetPausesUntilTheReset(t *testing.T) {
 	if l := mustLoop(t, "tuner"); l.State != loopPaused || l.PausedUntil == nil || !l.PausedUntil.Equal(reset) || l.Turn != 1 {
 		t.Errorf("loop: %+v", l)
 	}
-	if exists(filepath.Join(bin, "claude.notes")) {
+	if delivered(t, bin) != "" {
 		t.Error("a paused loop got a note")
 	}
 	if out, _ := do("loop"); out != "tuner  turn 1/20  until "+loopClock(mustLoop(t, "tuner").Until, now)+"  paused until "+loopClock(reset, now)+"\n" {
@@ -203,7 +221,7 @@ func TestALoopRetriesAnErrorThreeTimesThenEnds(t *testing.T) {
 			t.Fatalf("fourth error: %q", lines)
 		}
 		if i < 3 {
-			if n := strings.Count(fileText(t, filepath.Join(bin, "claude.notes")), "<end>"); n != i+1 {
+			if n := strings.Count(delivered(t, bin), "<end>"); n != i+1 {
 				t.Fatalf("error %d: %d notes delivered", i+1, n)
 			}
 			if n := lastNote(t, id, bin); !strings.HasPrefix(n, "Your last turn was cut off. Continue the loop: iteration 1 of 20") {
@@ -441,7 +459,7 @@ func TestALoopFileOnlyAppliesToTheSessionItStarted(t *testing.T) {
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "tuner done: Did something.") {
 		t.Errorf("the second session's stop: %q", lines)
 	}
-	if exists(filepath.Join(bin, "claude.notes")) {
+	if delivered(t, bin) != "" {
 		t.Error("another session's loop file continued the second session")
 	}
 	if l := mustLoop(t, "tuner"); l.Turn != 1 || l.State != loopRunning {

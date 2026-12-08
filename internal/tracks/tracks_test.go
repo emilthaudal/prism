@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emilthaudal/prism/internal/store"
 )
 
 func setup(t *testing.T) (th, bin string) {
@@ -44,6 +47,14 @@ func card(t *testing.T, th, name, mode, sess, where, needs string) {
 	if err := writeAtomic(cardPath(name), []byte(txt)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// seenDo runs a desk-to-track write naming the newest event as read, as the desk does after
+// reading tracks decisions --json.
+func seenDo(args ...string) (string, int) {
+	var seq int64
+	_ = withBareStore(func(st *store.Store) (err error) { seq, err = st.Seq(); return err })
+	return do(append(args, "--seen", strconv.FormatInt(seq, 10))...)
 }
 
 func do(args ...string) (string, int) {

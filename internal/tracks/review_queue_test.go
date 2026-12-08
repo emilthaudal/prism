@@ -54,7 +54,7 @@ func TestGreenPRNotQueuedWakesTheTrack(t *testing.T) {
 	if errs != "" || !strings.Contains(out, "woke its session") {
 		t.Fatalf("check: %q %q", out, errs)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "[check] pr acme/api#4 ready, not queued\n<end>\n" {
+	if n := delivered(t, bin); n != "[check] pr acme/api#4 ready, not queued\n<end>\n" {
 		t.Errorf("delivered %q", n)
 	}
 }
@@ -65,7 +65,7 @@ func TestGreenPRInTheQueueOrWithAReviewerKeepsTheMilestoneNote(t *testing.T) {
 			_, bin := greenPRTrack(t)
 			queueScript(t, tc.code)
 			checks(t, false, readyGH{tc.unreviewed}.eval)
-			if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.HasPrefix(n, "[milestone] 1. api change: acme/api#4 is now green") {
+			if n := delivered(t, bin); !strings.HasPrefix(n, "[milestone] 1. api change: acme/api#4 is now green") {
 				t.Errorf("delivered %q", n)
 			}
 		})
@@ -76,7 +76,7 @@ func TestGreenPRInTheQueueOrWithAReviewerKeepsTheMilestoneNote(t *testing.T) {
 func TestReadyRuleIsOffWithoutAQueueSetting(t *testing.T) {
 	_, bin := greenPRTrack(t)
 	checks(t, false, readyGH{yes}.eval)
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.HasPrefix(n, "[milestone]") {
+	if n := delivered(t, bin); !strings.HasPrefix(n, "[milestone]") {
 		t.Errorf("delivered %q", n)
 	}
 }
@@ -92,7 +92,7 @@ func TestGreenPRNotQueuedOnEmilsTrackAsksEmil(t *testing.T) {
 	if a := cleanupAsks(t); len(a) != 1 || !strings.Contains(a[0].Text, "acme/api#4") || !strings.Contains(a[0].Text, "not in the review queue") {
 		t.Errorf("asks %+v", a)
 	}
-	if exists(filepath.Join(bin, "claude.notes")) {
+	if delivered(t, bin) != "" {
 		t.Errorf("sent a note to Emil's session")
 	}
 }

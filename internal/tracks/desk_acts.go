@@ -36,9 +36,10 @@ func quoteAsk(s string) string {
 }
 
 // deskAnswer is tracks desk answer TRACK N "answer": the desk answers ask N on the track's card
-// in the track's session, as [desk] text, and logs the ask and its answer, so u can take it back.
+// as a [desk] row for the session the desk runs on it, and logs the ask and its answer, so u can take it back.
 func deskAnswer(args []string, out io.Writer) error {
-	if len(args) != 3 || strings.HasPrefix(args[1], "-") {
+	args, fl, err := valueFlags(args, "--seen")
+	if err != nil || len(args) != 3 || strings.HasPrefix(args[1], "-") {
 		return errors.New(deskUsage)
 	}
 	track, answer := args[0], sanitizeAnswer(args[2])
@@ -54,13 +55,12 @@ func deskAnswer(args []string, out io.Writer) error {
 	if err := deskAuthorize(); err != nil {
 		return err
 	}
-	deskSess, err := deskSessionNow()
-	if err != nil {
-		return err
-	}
 	v, err := getView(track)
 	if err != nil {
 		return errors.New("refused: " + err.Error())
+	}
+	if err := staleRefusal(v.Track.Name, fl); err != nil {
+		return err
 	}
 	i := slices.IndexFunc(v.Asks, func(a store.Ask) bool { return a.N == n })
 	if i < 0 {
@@ -75,23 +75,14 @@ func deskAnswer(args []string, out io.Writer) error {
 	if !v.Track.AnsweredAt.IsZero() {
 		return fmt.Errorf("refused: Emil is answering %s's asks right now", track)
 	}
-	sess := v.Track.RexSession
 	text := fmt.Sprintf("%sanswer to your ask %d (%s): %s", deskMark, n, quoteAsk(a.Text), answer)
 	sent := time.Now()
-	held := false
-	var failed error
-	if bg, ok := bgSession(track); ok && (sess == "" || isStream(bg.ID)) {
-		// A session the desk started runs as claude --bg with no Rex pane: the answer goes as a note.
-		if held, failed, err = noteAnswer(v.Track.Name, bg, "desk", text); err != nil {
-			return errors.New("refused: " + err.Error())
-		}
-	} else {
-		if why := deskSendRefusal(track, deskSess); why != "" {
-			return errors.New("refused: " + why)
-		}
-		if _, fail := typeIntoAgent(track, sess, agentBlock(readEvents(), sess), text); fail != nil {
-			return errors.New(fail.status)
-		}
+	bg, ok := bgSession(track)
+	if !ok {
+		return fmt.Errorf("refused: %s has no session the desk runs: the desk writes only to its own sessions", track)
+	}
+	if _, err := postTo(bg, "desk", "note", text, nil); err != nil {
+		return err
 	}
 	err = withStore(func(st *store.Store) error {
 		_, err := st.LogDesk(v.Track.Name, "answered", a.Text, answer)
@@ -99,14 +90,6 @@ func deskAnswer(args []string, out io.Writer) error {
 	}, store.WithClock(func() time.Time { return sent }))
 	if err != nil {
 		return fmt.Errorf("answered ask %d on %s, but could not log it: %w", n, track, err)
-	}
-	if failed != nil {
-		fmt.Fprintf(out, "answered ask %d on %s: delivery failed (%v), held for the desk's watch to retry\n", n, track, failed)
-		return nil
-	}
-	if held {
-		fmt.Fprintf(out, "answered ask %d on %s: held until it stops\n", n, track)
-		return nil
 	}
 	fmt.Fprintf(out, "answered ask %d on %s\n", n, track)
 	return nil
@@ -414,9 +397,12 @@ func undoAnswer(id int64) string {
 	if err != nil {
 		return "Not taken back: " + err.Error()
 	}
-	sess := v.Track.RexSession
-	if _, fail := typeInto(e.Track, sess, agentBlock(readEvents(), sess), disregardText(e), whileWorking); fail != nil {
-		return fail.status
+	s, ok := bgSession(v.Track.Name)
+	if !ok {
+		return "Not taken back: " + e.Track + " has no session the desk runs. Tell it yourself (enter opens it)"
+	}
+	if _, err := postTo(s, "desk", "note", disregardText(e), nil); err != nil {
+		return "Not taken back: " + oneLine(err.Error())
 	}
 	if err := withStore(func(st *store.Store) error { return st.UndoDeskAnswer(id) }); err != nil {
 		return "Told " + e.Track + " to disregard the desk's answer, but could not mark it taken back: " + err.Error()

@@ -91,7 +91,7 @@ func TestServerHidesANumberedReplyAndReasksOnceOnly(t *testing.T) {
 }
 
 func TestBatchPutsTheServersNoticeFirst(t *testing.T) {
-	got := batch(reaskNotice, []store.Entry{{Text: "merge it"}}, []string{"solo done: ok"})
+	got := batch(reaskNotice, []store.Entry{{Text: "merge it"}}, []string{"solo done: ok"}, 0)
 	if !strings.HasPrefix(got, reaskNotice+"\nEmil: merge it\nEvents:\n- solo done: ok") {
 		t.Errorf("batch:\n%s", got)
 	}

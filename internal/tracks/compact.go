@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
-
-	"github.com/emilthaudal/prism/internal/store"
 )
 
 // compactPrompt is Claude Code's own compaction: the session keeps its id, card and reports,
@@ -107,42 +105,6 @@ func compactState(id string) (running, ended bool) {
 	return false, true
 }
 
-const compactFirst = "its context is compacted first"
-
-// holdFor says why the note n, which SendNote claimed for session s, waits for the watch, ""
-// when it goes in now. A busy session takes it as typed input, so only a compaction already
-// running holds it there; an idle one may first be compacted or go on in a fresh session.
-func holdFor(s store.Session, n store.NoteSend) string {
-	if !n.Busy {
-		return holdForWatch(s)
-	}
-	if running, _ := compactState(s.ID); running {
-		return compactFirst
-	}
-	return ""
-}
-
-// holdForWatch says why a note for the idle session s waits for the watch, "" when it goes in
-// now: s is being compacted or is past trackCompactAt, or it reached a milestone and goes on in
-// a fresh session (freshDue). A session Emil owns is never compacted or ended by the watch:
-// its context is his to keep.
-func holdForWatch(s store.Session) string {
-	running, ended := compactState(s.ID)
-	switch {
-	case running:
-		return compactFirst
-	case s.Owner == "emil":
-		return ""
-	case freshDue(s):
-		return "it goes on in a fresh session first"
-	}
-	// Claude Code compacts a stream session's context itself.
-	if tokens, _ := transcriptContext(s.ID); !ended && tokens >= trackCompactAt && !isStream(s.ID) {
-		return compactFirst
-	}
-	return ""
-}
-
 // contextHint is what a card shows of a session's context: its size, and for a session Emil
 // owns past trackCompactAt a nudge to clear or compact it, since Prism never types into his.
 func contextHint(tokens int, owner string) string {
@@ -189,20 +151,4 @@ func sessionContext(id string) int {
 	tokens, _ := transcriptContext(id)
 	contextCache.Store(id, contextSeen{files[0], st.ModTime(), st.Size(), tokens})
 	return tokens
-}
-
-// compactSession resumes session s, which stopped working, with /compact and marks it compacting.
-func compactSession(s store.Session) error {
-	path := compactingPath(s.ID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, nil, 0o644); err != nil {
-		return err
-	}
-	if err := resumeWith(s, compactPrompt); err != nil {
-		os.Remove(path)
-		return err
-	}
-	return nil
 }

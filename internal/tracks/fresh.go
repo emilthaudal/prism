@@ -1,7 +1,7 @@
 package tracks
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"time"
@@ -45,48 +45,26 @@ func freshDue(s store.Session) bool {
 	return reached && slices.ContainsFunc(list, func(m store.Milestone) bool { return !m.Done() })
 }
 
-// freshStart ends the desk's session s, which stopped working, starts its track in a fresh
-// session from its card, and holds the claimed note id for that session's first stop. When the
-// fresh session does not start, the note goes to s as it would have.
-func freshStart(s store.Session, id int64, text string) string {
+// freshStart ends the desk's session s, which is between turns with rows waiting for it, and
+// starts its track in a fresh session from its card. The fresh session takes over the rows s
+// never took in (store.StartDeskSession), so nothing is moved or held on the way.
+func freshStart(s store.Session) (line, fresh string) {
 	label := sessionLabel(s.Track, s.Name, s.ID)
-	release := func(why error) string {
-		if rerr := withBareStore(func(st *store.Store) error { return st.ReleaseNote(id) }); rerr != nil {
-			why = errors.Join(why, rerr)
-		}
-		return "could not end " + label + " for a fresh session, its note stays held: " + oneLine(why.Error())
-	}
-	if isStream(s.ID) {
-		if err := streamClose(s.ID); err != nil {
-			return release(err)
-		}
-	} else {
-		if err := runClaude("stop", shortID(s.ID)); err != nil && s.Host != "stopped" {
-			return release(err)
-		}
-		if err := awaitExit(s.ID); err != nil {
-			return release(err)
-		}
+	if err := streamClose(s.ID); err != nil {
+		return "could not end " + label + " for a fresh session, so its rows wait: " + oneLine(err.Error()), ""
 	}
 	// Its process is gone, so its row says so before the fresh session binds the track: a stream
-	// session has no SessionEnd hook, and a --bg one's can come after the fresh session's bind,
-	// which then refuses the track (as-1865: bb43be73 did no work).
+	// session has no SessionEnd hook (as-1865: bb43be73 did no work).
 	if err := withBareStore(func(st *store.Store) error { return st.MarkStopped([]string{s.ID}, time.Now().Add(time.Second)) }); err != nil {
-		return release(err)
+		return "could not mark " + label + " stopped for a fresh session: " + oneLine(err.Error()), ""
 	}
 	fresh, err := launchDeskSession(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: trackPrompt(s.Track)})
 	if fresh == "" {
-		if derr := deliverNote(s, id, text); derr != nil {
-			return release(errors.Join(err, derr))
-		}
-		return "could not start " + label + " in a fresh session, so its note went to its session: " + oneLine(err.Error())
+		return "could not start " + label + " in a fresh session, so its rows wait for the track's next session: " + oneLine(fmt.Sprint(err)), ""
 	}
-	line := label + freshStarted + shortID(fresh)
+	line = label + freshStarted + shortID(fresh)
 	if err != nil {
 		line += ", but: " + oneLine(err.Error())
-	}
-	if merr := withBareStore(func(st *store.Store) error { return st.MoveNote(id, fresh) }); merr != nil {
-		line += "; its note could not move to it: " + oneLine(merr.Error())
 	}
 	if lerr := withStore(func(st *store.Store) error {
 		_, err := st.LogDesk(s.Track, "started", "", "started "+s.Track+" in a fresh session ("+shortID(fresh)+") after a milestone; ended "+shortID(s.ID))
@@ -94,7 +72,7 @@ func freshStart(s store.Session, id int64, text string) string {
 	}); lerr != nil {
 		line += "; not logged: " + oneLine(lerr.Error())
 	}
-	return line
+	return line, fresh
 }
 
 // replacement is the newest desk session that replaced s on its track, as after freshStart.

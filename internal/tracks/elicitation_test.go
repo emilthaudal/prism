@@ -3,7 +3,6 @@ package tracks
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -72,10 +71,6 @@ func TestAnMCPApprovalOfADeskSessionBecomesEmilsQuestionWithItsPage(t *testing.T
 	id, _ := deskStarted(t)
 	setTier(t, "cleanup", "1: docs")
 	fastPermission(t, "1m")
-	exe, _ := os.Executable()
-	if s := fileText(t, deskSettingsPath("cleanup")); !strings.Contains(s, `"command": "`+shellJoin([]string{exe, "elicitation"})+`"`) || !strings.Contains(s, `"timeout": 3600`) {
-		t.Errorf("no Elicitation hook in the settings:\n%s", s)
-	}
 	seen := map[string]deskSeen{}
 	if _, err := pollDesk(seen, true); err != nil {
 		t.Fatal(err)
@@ -91,7 +86,7 @@ func TestAnMCPApprovalOfADeskSessionBecomesEmilsQuestionWithItsPage(t *testing.T
 		t.Errorf("the question lacks its page or options:\n%s", out)
 	}
 	// Even on a tier-1 track, approving is Emil's.
-	if out, code := do("decide", "D1", "1", "--by", "desk"); code != 1 || !strings.Contains(out, "MCP approval is Emil's") {
+	if out, code := seenDo("decide", "D1", "1", "--by", "desk"); code != 1 || !strings.Contains(out, "MCP approval is Emil's") {
 		t.Errorf("the desk answered an approval: %d %q", code, out)
 	}
 	if out, code := do("permission-answer", "D1", "allow"); code != 1 || !strings.Contains(out, "not a permission prompt") {

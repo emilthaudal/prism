@@ -271,7 +271,7 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 	waitRow(id, "the Bash call", func(s store.Session) bool { return s.Activity == "Bash" }, 2*time.Minute)
 
 	// 1. A note sent mid-turn is delivered when claude echoes it, not when it is written.
-	if out, code := do("send", "fruit", "Also: include the word PINEAPPLE in your final reply."); code != 0 {
+	if out, code := seenDo("send", "fruit", "Also: include the word PINEAPPLE in your final reply."); code != 0 {
 		t.Fatal(out)
 	}
 	if n := noteRows(t, id); len(n) != 1 || n[0].Delivered {
@@ -294,7 +294,7 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 	}
 
 	// 2. prism server stops mid-turn; the next start marks the turn interrupted and resumes idle.
-	if out, code := do("send", "fruit", "Run `sleep 60` with the Bash tool."); code != 0 {
+	if out, code := seenDo("send", "fruit", "Run `sleep 60` with the Bash tool."); code != 0 {
 		t.Fatal(out)
 	}
 	waitRow(id, "the second Bash call", func(s store.Session) bool { return s.Activity == "Bash" }, 2*time.Minute)
@@ -314,7 +314,7 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 		t.Errorf("the desk was not told the turn was interrupted: %q", told)
 	}
 	t.Logf("%s resumed idle; the desk was told: %q", at(), told)
-	if out, code := do("send", "fruit", "Which word did I ask you to include earlier? Answer with only that word."); code != 0 {
+	if out, code := seenDo("send", "fruit", "Which word did I ask you to include earlier? Answer with only that word."); code != 0 {
 		t.Fatal(out)
 	}
 	s = waitRow(id, "the resumed turn", status("done"), 2*time.Minute)
@@ -324,7 +324,7 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 	}
 
 	// 3. A background command's end starts a turn of Claude Code's own: it is tracked, verified and reported.
-	if out, code := do("send", "fruit", "Run `sleep 6 && echo bgdone` with the Bash tool with run_in_background set to true. Then reply only STARTED and end your turn; don't wait for it."); code != 0 {
+	if out, code := seenDo("send", "fruit", "Run `sleep 6 && echo bgdone` with the Bash tool with run_in_background set to true. Then reply only STARTED and end your turn; don't wait for it."); code != 0 {
 		t.Fatal(out)
 	}
 	s = waitRow(id, "the STARTED turn", func(s store.Session) bool { return s.Status == "done" && strings.Contains(s.LastAnswer, "STARTED") }, 2*time.Minute)

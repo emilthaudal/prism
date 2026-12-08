@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,37 @@ func TestAuditRule1FindsAnAnswerHeldInANoteThatNeverLanded(t *testing.T) {
 	fs := ruleFindings(l, 1)
 	if len(fs) != 1 || fs[0].D != 951 || !slices.Equal(fs[0].Messages, []int64{2648}) || fs[0].Session != "s1" {
 		t.Fatalf("want D951 held in note 2648, got %+v", fs)
+	}
+}
+
+// From the cursor model on, an answer's row is delivered once its session's cursor has passed it.
+func TestAuditRule1JudgesAnAnswerRowByItsSessionsCursor(t *testing.T) {
+	for _, c := range []struct {
+		cursor int64
+		want   int
+	}{{2647, 1}, {2648, 0}, {3000, 0}} {
+		l := auditFixture()
+		answer(&l, 951, "lets park the track", atMin(26), time.Time{})
+		l.Sessions[0].Cursor = c.cursor
+		l.QuestionRow = map[int64]int64{951: 2648}
+		l.Messages = []store.AuditMessage{{ID: 2648, Session: "s1", From: "emil", Kind: "answer", CreatedAt: atMin(26), Text: "lets park the track"}}
+		if fs := ruleFindings(l, 1); len(fs) != c.want || (c.want == 1 && !slices.Equal(fs[0].Messages, []int64{2648})) {
+			t.Errorf("cursor %d: want %d findings, got %+v", c.cursor, c.want, fs)
+		}
+	}
+}
+
+// An answer typed into a Rex pane after the cursor model began left no row: the audit shows it.
+func TestAuditRule1ShowsAnAnswerTypedOutsideTheCursor(t *testing.T) {
+	l := auditFixture()
+	l.Questions = append(l.Questions, store.Question{ID: 952, TrackID: 1, Track: "flags", From: "agent", Question: "Merge PR 3?", CreatedAt: atMin(30)})
+	answer(&l, 951, "use infrastructure", atMin(26), atMin(27))
+	answer(&l, 952, "yes", atMin(40), atMin(40))
+	l.Sessions[0].Cursor = 2648
+	l.QuestionRow = map[int64]int64{951: 2648}
+	l.Messages = []store.AuditMessage{{ID: 2648, Session: "s1", From: "emil", Kind: "answer", CreatedAt: atMin(26), Text: "use infrastructure"}}
+	if fs := ruleFindings(l, 1); len(fs) != 1 || fs[0].D != 952 || !strings.Contains(fs[0].Why, "outside the cursor") {
+		t.Fatalf("want D952 typed outside the cursor, got %+v", fs)
 	}
 }
 

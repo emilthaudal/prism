@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	askUsage = `usage: tracks ask TRACK "question" [--wait [--timeout D]]`
+	askUsage = `usage: tracks ask TRACK "question" --seen SEQ [--wait [--timeout D]]`
 
 	// askMark follows the desk's mark on a question, so the track knows to answer rather than work.
 	askMark = "question: "
@@ -48,7 +48,7 @@ func askCmd(args []string, out io.Writer) error {
 		}
 		rest = append(rest, a)
 	}
-	pos, fl, err := valueFlags(rest, "--timeout")
+	pos, fl, err := valueFlags(rest, "--timeout", "--seen")
 	if err != nil || len(pos) != 2 {
 		return errors.New(askUsage)
 	}
@@ -71,6 +71,9 @@ func askCmd(args []string, out io.Writer) error {
 		return errors.New("tracks ask " + needsStore)
 	}
 	if err := deskAuthorize(); err != nil {
+		return err
+	}
+	if err := staleRefusal(track, fl); err != nil {
 		return err
 	}
 	deskSess, err := deskSessionNow()

@@ -1,6 +1,6 @@
 package store
 
-const schemaVersion = controlSchema
+const schemaVersion = cursorSchema
 
 const schema = `
 CREATE TABLE IF NOT EXISTS tracks (
@@ -122,7 +122,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   seen_at     TEXT,
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL,
-  ended_at    TEXT
+  ended_at    TEXT,
+  cursor      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_track ON sessions(track_id);
 CREATE TABLE IF NOT EXISTS session_subagents (
@@ -153,7 +154,8 @@ CREATE TABLE IF NOT EXISTS questions (
   answered_at   TEXT,
   delivered_at  TEXT,
   closed_at     TEXT,
-  control       TEXT NOT NULL DEFAULT ''
+  control       TEXT NOT NULL DEFAULT '',
+  message_id    INTEGER
 );
 CREATE TABLE IF NOT EXISTS messages (
   id           INTEGER PRIMARY KEY,

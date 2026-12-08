@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -21,20 +20,9 @@ import (
 const (
 	defaultMaxDesk = 4
 	maxDeskEnv     = "TRACKS_MAX_DESK"
-	// bgTimeout bounds claude --bg, which returns once the background service took the session.
-	bgTimeout = time.Minute
-	// agentsWait is how long a start looks for its new session in claude agents --json.
-	agentsWait = 5 * time.Second
+	// agentsPoll is how often a wait looks at claude agents --json again.
 	agentsPoll = 250 * time.Millisecond
-	// sessionHookTimeout is the seconds Claude Code gives tracks hook, as in Emil's settings.
-	sessionHookTimeout = 2
 )
-
-// backgrounded is the line claude --bg prints for the session it started: its short id and name.
-var backgrounded = regexp.MustCompile(`(?m)^backgrounded · (\S+) · `)
-
-// sessionHookEvents are the events tracks hook keeps a session's row current from.
-var sessionHookEvents = []string{"SessionStart", "UserPromptSubmit", "Stop", "Notification", "PermissionRequest", "SessionEnd", "PreToolUse", "SubagentStart", "SubagentStop"}
 
 // deskParentEnv and deskPromptEnv tell the hook of a session the desk started its parent and
 // its start prompt.
@@ -77,47 +65,6 @@ func deskParent() (string, error) {
 // installedTracks is the tracks Emil's global hook runs.
 func installedTracks() string { return filepath.Join(userHome(), ".local", "bin", "tracks") }
 
-// writeDeskSettings writes the settings of a desk session on track name. Claude's background
-// service starts a session with the environment of whichever claude --bg started the service,
-// so the settings give it the environment it needs: this tracks first on PATH, this home, and
-// no Rex session, since it has none. tracks verify is its Stop hook, tracks permission its
-// PermissionRequest hook and tracks elicitation its Elicitation hook; when this tracks is not
-// the one Emil's global hook runs, tracks hook is there too. leanSettings cut its start-up context.
-func writeDeskSettings(name, exe, dir, parent, prompt string) (string, error) {
-	cmd := func(command string, timeout int) any {
-		return map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": timeout}}}
-	}
-	hooks := map[string][]any{
-		"Stop":              {cmd(shellJoin([]string{exe, "verify", name}), int((defaultVerifyTimeout + hookSlack).Seconds()))},
-		"PermissionRequest": {cmd(shellJoin([]string{exe, "permission"}), permissionHookTimeout)},
-		"Elicitation":       {cmd(shellJoin([]string{exe, "elicitation"}), elicitationHookTimeout)},
-	}
-	if exe != installedTracks() {
-		for _, ev := range sessionHookEvents {
-			hooks[ev] = append(hooks[ev], cmd(shellJoin([]string{exe, "hook"}), sessionHookTimeout))
-		}
-	}
-	env := map[string]string{
-		"PATH":        filepath.Dir(exe) + string(os.PathListSeparator) + os.Getenv("PATH"),
-		"TRACKS_HOME": os.Getenv("TRACKS_HOME"),
-		"REX_SESSION": "",
-		"REX_BLOCK":   "",
-		deskParentEnv: parent,
-		deskPromptEnv: prompt,
-	}
-	doc := leanSettings(dir, worksOnArtifact(name))
-	doc["env"], doc["hooks"] = env, hooks
-	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	path := deskSettingsPath(name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
-	return path, writeAtomic(path, append(b, '\n'))
-}
-
 // deskSettingsPath is the Claude Code settings file of the desk session on track name.
 func deskSettingsPath(name string) string {
 	return filepath.Join(home(), "settings", name+".settings.json")
@@ -150,73 +97,9 @@ func claudeAgents() ([]claudeAgent, error) {
 	return list, json.Unmarshal(out, &list)
 }
 
-// fullSessionID is the session id claude agents --json lists for the short id claude --bg printed.
-func fullSessionID(short string) (string, error) {
-	deadline := time.Now().Add(agentsWait)
-	for {
-		list, err := claudeAgents()
-		if err == nil {
-			if i := slices.IndexFunc(list, func(a claudeAgent) bool { return a.ID == short }); i >= 0 && claudeSessionID.MatchString(list[i].SessionID) {
-				return list[i].SessionID, nil
-			}
-		}
-		if time.Now().After(deadline) {
-			if err == nil {
-				err = errors.New("it is not listed")
-			}
-			return "", fmt.Errorf("claude agents --json: %w", err)
-		}
-		time.Sleep(agentsPoll)
-	}
-}
-
 // bgStart is a desk session to start: the track, its folder, the model and the parent session.
 type bgStart struct {
 	track, dir, model, parent, prompt string
-}
-
-// startBackground starts a Claude session in the background on a track whose card exists, and
-// records it as the desk's. err from claude itself is its own words, for the refusal.
-func startBackground(s bgStart) (id string, err error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	settings, err := writeDeskSettings(s.track, exe, s.dir, s.parent, s.prompt)
-	if err != nil {
-		return "", err
-	}
-	args := []string{"--bg", "-n", s.track, "--settings", settings}
-	args = append(args, modelArgs(s.model)...)
-	args = append(args, mcpArgs(s.dir)...)
-	ctx, cancel := context.WithTimeout(context.Background(), bgTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "claude", append(args, s.prompt)...)
-	cmd.Dir = s.dir
-	cmd.Env = withoutDeskEnv()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		os.Remove(settings)
-		if msg := oneLine(string(out)); msg != "" {
-			return "", errors.New(msg)
-		}
-		return "", err
-	}
-	m := backgrounded.FindSubmatch(out)
-	if m == nil {
-		return "", fmt.Errorf("claude --bg did not say which session it started: %s", oneLine(string(out)))
-	}
-	short := string(m[1])
-	if id, err = fullSessionID(short); err != nil {
-		return "", fmt.Errorf("started background session %s, but could not read its full id (%w): stop it with claude stop %s", short, err, short)
-	}
-	err = withBareStore(func(st *store.Store) error {
-		return st.StartDeskSession(store.DeskStart{ID: id, Parent: s.parent, Track: s.track, Name: s.track, Cwd: s.dir, Model: s.model, Prompt: s.prompt})
-	})
-	if err != nil {
-		return id, fmt.Errorf("started background session %s, but could not record it: %w", short, err)
-	}
-	return id, nil
 }
 
 // openFocusPane opens an interactive claude on track name in a new Rex session in dir, starting
@@ -460,8 +343,7 @@ func pollDesk(seen map[string]deskSeen, first bool) ([]string, error) {
 	return append(append(lines, answered...), drainQueue()...), nil
 }
 
-// deskEvents delivers the held notes of desk sessions that stopped working, reads the reports
-// not delivered yet from the desk's sessions and marks them delivered, then a line per desk
+// deskEvents reads the reports not delivered yet from the desk's sessions and marks them delivered, then a line per desk
 // session that turned done, blocked or error, or stopped, and once for one Emil took over, and
 // last each question a desk session asks. A session that asks a question reports nothing else
 // meanwhile, and one a note was just delivered to does not report the stop that delivery
@@ -476,8 +358,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 		noted     map[string]bool
 		self      string
 	)
-	// A session whose process is gone, or whose turn a usage limit cut off, must not stay
-	// working: its held notes would never go out (EMI-426).
+	// A session whose process is gone, or whose turn a usage limit cut off, must not stay working.
 	reapDue()
 	claudeSweepDue()
 	now := time.Now()
@@ -509,14 +390,7 @@ func deskEvents(seen map[string]deskSeen, first bool) ([]deskEvent, error) {
 			asking[q.SessionID] = true
 		}
 	}
-	held, err := deliverHeld(seen)
-	if err != nil {
-		return nil, err
-	}
 	var lines []deskEvent
-	for _, l := range held {
-		lines = append(lines, deskEvent{line: l})
-	}
 	reported := map[string]bool{}
 	var ids []int64
 	for _, r := range reports {
