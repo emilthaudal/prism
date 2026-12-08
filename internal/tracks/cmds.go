@@ -108,6 +108,8 @@ func Run(args []string, in io.Reader, out, errw io.Writer) int {
 		err = readyCmd(args, out)
 	case "stats":
 		err = stats(args, out, p)
+	case "audit":
+		err = auditCmd(args, out)
 	case "check":
 		err = checkCmd(args, out, errw)
 	case "intake":
