@@ -65,8 +65,20 @@ public final class DeskStore {
     /// The snapshot without the conversation, the sequence number and the desk's status: what the board draws from.
     /// It changes only when one of those parts does, so a report arriving in the chat doesn't redraw the board (EMI-504).
     public private(set) var work = Snapshot.empty {
-        didSet { boardCache = nil }
+        didSet {
+            boardCache = nil
+            if !work.sessions.isEmpty, dismissedLanded.pruned(to: work.sessions.map(\.id)) != dismissedLanded { dismissedLanded = dismissedLanded.pruned(to: work.sessions.map(\.id)) }
+        }
     }
+    /// The landed sessions Emil cleared from the board.
+    public private(set) var dismissedLanded = LandedDismissals() {
+        didSet {
+            guard dismissedLanded != oldValue else { return }
+            boardCache = nil
+            dismissalStore?.write(dismissedLanded)
+        }
+    }
+    @ObservationIgnored public var dismissalStore: LandedDismissalStore?
 
     static func work(of s: Snapshot) -> Snapshot {
         Snapshot(desk: DeskInfo(session: s.desk.session), tracks: s.tracks, sessions: s.sessions, questions: s.questions, handled: s.handled)
@@ -113,8 +125,9 @@ public final class DeskStore {
     /// staged answers, and each ask built a Board of its own: 30 open questions sorted some 30 times per redraw.
     public var board: Board {
         let s = work
+        let dismissed = dismissedLanded
         if let cached = boardCache { return cached }
-        let fresh = Board(s)
+        let fresh = Board(s, dismissed: dismissed.ids)
         boardCache = fresh
         return fresh
     }
@@ -128,6 +141,19 @@ public final class DeskStore {
     }
 
     public var now: Date { clock() }
+
+    /// Keeps the dismissals in \`store\` from now on, starting with what it holds.
+    public func keepDismissals(in store: LandedDismissalStore) {
+        dismissalStore = store
+        dismissedLanded = store.read()
+    }
+
+    /// Clears landed sessions from the board's Landed fold; they stay in the snapshot.
+    public func dismissLanded(_ ids: some Sequence<String>) {
+        var next = dismissedLanded
+        next.dismiss(ids)
+        dismissedLanded = next
+    }
 
     private func expireNotice() {
         noticeExpiry?.cancel()

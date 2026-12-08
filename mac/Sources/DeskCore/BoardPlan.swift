@@ -86,6 +86,27 @@ public enum BoardPlan {
         return Sidebar(s).sections.filter { ["focus", "background", "waiting"].contains($0.mode) }.flatMap(\.tracks).filter { !looping.contains($0.track.id) }.map { row in brief(row, sessions: s.sessions.filter { $0.track == row.track.id }) }
     }
 
+    /// The board's track cards: a track with an open question first, then the rest, each in the plan's own order.
+    public static func cards(_ s: Snapshot) -> [TrackBrief] {
+        let asking = Set(s.openQuestions.compactMap(\.track))
+        let briefs = openBriefs(s)
+        return briefs.filter { asking.contains($0.id) } + briefs.filter { !asking.contains($0.id) }
+    }
+
+    /// The open questions no card holds: desk decisions, checks, and tracks that are not on the board.
+    public static func loose(_ questions: [Question], cards: [TrackBrief]) -> [Question] {
+        let held = Set(cards.map(\.id))
+        return questions.filter { $0.track.map(held.contains) != true }
+    }
+
+    /// The board's placements, with a question a track card holds placed in that card.
+    public static func placements(_ board: Board, cards: [TrackBrief]) -> [String: String] {
+        var out = board.placements
+        let held = Set(cards.map(\.id))
+        for q in board.needsYou { if let track = q.track, held.contains(track) { out[q.id] = "track:\(track)" } }
+        return out
+    }
+
     static func text(_ s: String?) -> String? {
         guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
         return t

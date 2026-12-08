@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let keptStore = KeptStore()
             model.keptStore = keptStore
             model.kept = keptStore.read()
+            store.keepDismissals(in: LandedDismissalStore())
         }
 
         let window = NSWindow(
