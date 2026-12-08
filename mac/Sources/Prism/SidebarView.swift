@@ -375,9 +375,9 @@ struct SessionMenu: View {
 
     var body: some View {
         if session.isEmils {
-            Button("Give Back to Prism") { Task { await store.giveBack(session.id) } }
+            Button("Hand Back") { Task { await store.handBack(session.id) } }
         } else {
-            Button("Take Over in Rex") { Task { await store.takeOver(session.id) } }
+            Button("Open in Rex") { Task { await store.openInRex(session.id) } }
         }
         if session.state != .stopped {
             Button("Stop Session") { Task { await store.stop(session.id) } }

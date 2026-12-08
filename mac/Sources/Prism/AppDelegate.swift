@@ -273,12 +273,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.answer(q.id, choice: .option(n))
         case .undo:
             return store.undo()
-        case .takeOver:
+        case .openInRex:
             guard let session = model.session(in: s), !session.isEmils else { return false }
-            Task { await store.takeOver(session.id) }
-        case .giveBack:
+            Task { await store.openInRex(session.id) }
+        case .handBack:
             guard let session = model.session(in: s), session.isEmils else { return false }
-            Task { await store.giveBack(session.id) }
+            Task { await store.handBack(session.id) }
         case .preview:
             guard let q = model.keyedQuestion(store), !q.previewableImages.isEmpty else { return false }
             Attachments.preview(q)
@@ -310,8 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func askMore() { perform(.askMore) }
     @objc private func focusDesk() { perform(.focusDesk) }
     @objc private func runOvernight() { model.overnightShown = true }
-    @objc private func takeOver() { perform(.takeOver) }
-    @objc private func giveBack() { perform(.giveBack) }
+    @objc private func openInRex() { perform(.openInRex) }
+    @objc private func handBack() { perform(.handBack) }
     private func updateVisibility() {
         guard let window else { return }
         model.windowVisible = window.occlusionState.contains(.visible) && !window.isMiniaturized
@@ -375,8 +375,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overnight.keyEquivalentModifierMask = [.command, .shift]
         overnight.target = self
         answer.addItem(.separator())
-        answer.addItem(withTitle: "Take Over Session (t)", action: #selector(takeOver), keyEquivalent: "").target = self
-        answer.addItem(withTitle: "Give Back to Prism (g)", action: #selector(giveBack), keyEquivalent: "").target = self
+        answer.addItem(withTitle: "Open in Rex (t)", action: #selector(openInRex), keyEquivalent: "").target = self
+        answer.addItem(withTitle: "Hand Back (g)", action: #selector(handBack), keyEquivalent: "").target = self
         if fixture != nil {
             answer.addItem(.separator())
             answer.addItem(withTitle: "Raise a Test Question", action: #selector(raiseTestQuestion), keyEquivalent: "").target = self

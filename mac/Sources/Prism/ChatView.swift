@@ -348,7 +348,7 @@ struct ReportCard: View {
     }
 }
 
-/// A background session's transcript, read-only, with Take Over (or Give Back when it is Emil's).
+/// A background session's transcript, read-only, with Open in Rex (or Hand Back when it is Emil's).
 struct TranscriptView: View {
     var store: DeskStore
     var model: WindowModel
@@ -448,13 +448,13 @@ struct OwnerBar: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if session.isEmils {
-                        Button { Task { await store.giveBack(session.id) } } label: {
-                            HStack(spacing: Space.s) { Text("Give Back to Prism"); KeyHint(text: "g") }
+                        Button { Task { await store.handBack(session.id) } } label: {
+                            HStack(spacing: Space.s) { Text("Hand Back"); KeyHint(text: "g") }
                         }
                         .buttonStyle(.bordered)
                     } else {
-                        Button { Task { await store.takeOver(session.id) } } label: {
-                            HStack(spacing: Space.xs) { Text("Take Over"); Text("t").font(.body.monospaced()).opacity(0.6) }
+                        Button { Task { await store.openInRex(session.id) } } label: {
+                            HStack(spacing: Space.xs) { Text("Open in Rex"); Text("t").font(.body.monospaced()).opacity(0.6) }
                                 .font(.body.weight(.semibold))
                         }
                         .buttonStyle(InkButtonStyle())

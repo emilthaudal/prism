@@ -173,10 +173,10 @@ private let d15 = Question(id: "D15", question: "Allow?", options: [Option(label
         #expect(store.notice == nil)
     }
 
-    @Test func takeOverWithoutRexShowsTheCommand() async throws {
+    @Test func openInRexWithoutRexShowsTheCommand() async throws {
         let clock = TestClock()
         let (store, _) = try await store(clock)
-        await store.takeOver("abc-session")
+        await store.openInRex("abc-session")
         #expect(store.notice?.command == "claude attach abc")
     }
 
@@ -207,8 +207,8 @@ private let d15 = Question(id: "D15", question: "Allow?", options: [Option(label
         #expect(Keys.command(for: KeyPress(characters: "3"), editing: false) == .pick(2))
         #expect(Keys.command(for: KeyPress(characters: "0"), editing: false) == nil)
         #expect(Keys.command(for: KeyPress(characters: "z"), editing: false) == .undo)
-        #expect(Keys.command(for: KeyPress(characters: "t"), editing: false) == .takeOver)
-        #expect(Keys.command(for: KeyPress(characters: "g"), editing: false) == .giveBack)
+        #expect(Keys.command(for: KeyPress(characters: "t"), editing: false) == .openInRex)
+        #expect(Keys.command(for: KeyPress(characters: "g"), editing: false) == .handBack)
     }
 
     @Test func typingInTheComposerStaysTyping() {

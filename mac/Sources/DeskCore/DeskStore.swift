@@ -459,15 +459,15 @@ public final class DeskStore {
         return await send(.message(text)) != nil
     }
 
-    public func takeOver(_ sessionID: String) async {
-        guard let reply = await send(.takeover(session: sessionID)) else { return }
+    public func openInRex(_ sessionID: String) async {
+        guard let reply = await send(.rex(session: sessionID)) else { return }
         if let command = reply.command {
-            notice = Notice(text: "Rex isn't running. Take it over in a terminal:", command: command)
+            notice = Notice(text: "Rex isn't running. Open it in a terminal:", command: command)
         }
     }
 
     public func stopLoop(_ trackID: String) async { await send(.stopLoop(track: trackID)) }
-    public func giveBack(_ sessionID: String) async { await send(.giveback(session: sessionID)) }
+    public func handBack(_ sessionID: String) async { await send(.handback(session: sessionID)) }
     public func stop(_ sessionID: String) async { await send(.stop(session: sessionID)) }
     /// Sets a track's mode. A third focus track is refused by the server, and `focusSwap` then holds
     /// the question of which focus track moves to factory; `confirmFocusSwap` answers it.

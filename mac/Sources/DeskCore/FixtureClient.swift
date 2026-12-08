@@ -109,10 +109,10 @@ public actor FixtureClient: DeskClient {
             guard var q = state.question(id) else { throw ClientError.http(status: 404, message: "no question \(id)") }
             q.answer = AnswerRecord(by: "emil", at: now, note: note.isEmpty ? "closed" : note)
             emit(.question(q))
-        case .takeover(let id):
+        case .rex(let id):
             let s = try changeSession(id) { $0.owner = "emil" }
             return ActionReply(command: "claude attach \(s.shortID)")
-        case .giveback(let id):
+        case .handback(let id):
             try changeSession(id) { $0.owner = "desk" }
         case .seen(let id):
             try changeSession(id) { $0.seenAt = now }

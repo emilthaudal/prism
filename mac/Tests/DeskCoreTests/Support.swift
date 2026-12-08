@@ -67,7 +67,7 @@ actor ScriptedClient: DeskClient {
     func perform(_ action: DeskAction) throws -> ActionReply {
         actions.append(action)
         if let e = failNextAction { failNextAction = nil; throw e }
-        if case .takeover = action { return ActionReply(command: "claude attach abc") }
+        if case .rex = action { return ActionReply(command: "claude attach abc") }
         if case .open = action { return ActionReply(command: "claude attach abc") }
         return reply
     }

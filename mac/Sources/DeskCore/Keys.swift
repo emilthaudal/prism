@@ -6,8 +6,8 @@ public enum KeyCommand: Equatable, Sendable {
     /// An option by its index, from 0.
     case pick(Int)
     case undo
-    case takeOver
-    case giveBack
+    case openInRex
+    case handBack
     case dismissQuestion
     /// Quick Look on the open question's pictures.
     case preview
@@ -60,8 +60,8 @@ public enum Keys {
         if let digit { return .pick(digit) }
         switch key.characters {
         case "z": return .undo
-        case "t": return .takeOver
-        case "g": return .giveBack
+        case "t": return .openInRex
+        case "g": return .handBack
         case "m": return .askMore
         case " ": return .preview
         default: return nil

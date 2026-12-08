@@ -28,9 +28,9 @@ private func trackEvent(_ seq: Int, name: String) -> StreamEvent {
         #expect(DeskAction.answer(question: "D14", .option(2)).request.body?["option"] as? Int == 2)
         #expect(DeskAction.answer(question: "D14", .text("wait")).request.body?["text"] as? String == "wait")
         #expect(DeskAction.message("hi").request.path == "v1/desk/messages")
-        #expect(DeskAction.takeover(session: "7a8b").request.path == "v1/sessions/7a8b/takeover")
-        #expect(DeskAction.takeover(session: "7a8b").request.body == nil)
-        #expect(DeskAction.giveback(session: "7a8b").request.path == "v1/sessions/7a8b/giveback")
+        #expect(DeskAction.rex(session: "7a8b").request.path == "v1/sessions/7a8b/rex")
+        #expect(DeskAction.rex(session: "7a8b").request.body == nil)
+        #expect(DeskAction.handback(session: "7a8b").request.path == "v1/sessions/7a8b/handback")
         #expect(DeskAction.mode(track: "114", mode: "parked").request.body?["mode"] as? String == "parked")
         #expect(DeskAction.close(question: "D/1", note: "").request.path == "v1/questions/D%2F1/close")
     }

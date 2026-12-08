@@ -26,8 +26,8 @@ public enum DeskAction: Equatable, Sendable {
     /// Asks the agent to render each option to an image and ask again.
     case showOptions(question: String)
     case close(question: String, note: String)
-    case takeover(session: String)
-    case giveback(session: String)
+    case rex(session: String)
+    case handback(session: String)
     case seen(session: String)
     case stop(session: String)
     /// Ends the track's overnight loop after its current turn.
@@ -52,8 +52,8 @@ public enum DeskAction: Equatable, Sendable {
         case .ask(let id, let text): ("v1/questions/\(Self.escape(id))/ask", ["text": text])
         case .showOptions(let id): ("v1/questions/\(Self.escape(id))/ask", ["show_options": true])
         case .close(let id, let note): ("v1/questions/\(Self.escape(id))/close", ["note": note])
-        case .takeover(let id): ("v1/sessions/\(Self.escape(id))/takeover", nil)
-        case .giveback(let id): ("v1/sessions/\(Self.escape(id))/giveback", nil)
+        case .rex(let id): ("v1/sessions/\(Self.escape(id))/rex", nil)
+        case .handback(let id): ("v1/sessions/\(Self.escape(id))/handback", nil)
         case .seen(let id): ("v1/sessions/\(Self.escape(id))/seen", nil)
         case .stop(let id): ("v1/sessions/\(Self.escape(id))/stop", nil)
         case .stopLoop(let id): ("v1/tracks/\(Self.escape(id))/loop/stop", nil)
@@ -95,7 +95,7 @@ public struct BatchItem: Equatable, Sendable {
     }
 }
 
-/// What an action answers that the app shows: takeover's command when Rex isn't there.
+/// What an action answers that the app shows: Open in Rex's command when Rex isn't there.
 public struct ActionReply: Equatable, Sendable, Decodable {
     public var command: String?
     /// An answer's outcome: "delivered", or "queued" when the agent was busy and the answer waits for it to stop.
