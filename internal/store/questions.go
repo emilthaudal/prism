@@ -23,6 +23,10 @@ const attachmentsSchema = 12
 // answer still waiting to be typed into its track's agent; earlier answers were all typed at once.
 const deliverySchema = 13
 
+// controlSchema is the schema that records how an answer was read: a control action such as
+// park, or words.
+const controlSchema = 18
+
 const (
 	maxOptions    = 9
 	maxLabelRunes = 80
@@ -76,6 +80,23 @@ type Question struct {
 	AnsweredBy            string
 	AnsweredAt            time.Time
 	DeliveredAt, ClosedAt time.Time
+	// Control is how the answer was read: a control kind (ControlKinds), "words" for an answer
+	// delivered as words, "unsure" when the reader could not tell; "" when nobody read it.
+	Control string
+}
+
+// ControlKinds are the answers that change a track's state instead of reaching its agent as words.
+var ControlKinds = []string{"park", "stop", "close", "no-pr"}
+
+// controlMark is the marker that makes an option a control action: "[park] Park the track".
+var controlMark = regexp.MustCompile(`^\[(park|stop|close|no-pr)\]`)
+
+// OptionControl is the control kind an option's label is marked with, "" for none.
+func OptionControl(label string) string {
+	if m := controlMark.FindStringSubmatch(strings.TrimSpace(label)); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func (q Question) Open() bool { return q.ClosedAt.IsZero() }
@@ -101,7 +122,7 @@ type QuestionSpec struct {
 
 const questionCols = `q.id, COALESCE(t.name, ''), COALESCE(q.track_id, 0), COALESCE(q.session_id, ''), q.from_kind, q.question,
   q.options, COALESCE(q.recommended, 0), q.recommendation, q.evidence, q.links, COALESCE(q.ask_id, 0), q.created_at,
-  COALESCE(q.answer_option, 0), q.answer_text, q.answered_by, q.answered_at, q.delivered_at, q.closed_at, q.attachments`
+  COALESCE(q.answer_option, 0), q.answer_text, q.answered_by, q.answered_at, q.delivered_at, q.closed_at, q.attachments, q.control`
 
 const questionFrom = ` FROM questions q LEFT JOIN tracks t ON t.id = q.track_id`
 
@@ -110,7 +131,7 @@ func scanQuestion(r scanner) (Question, error) {
 	var opts, ev, links, att string
 	var created, answered, delivered, closed sql.NullString
 	err := r.Scan(&q.ID, &q.Track, &q.TrackID, &q.SessionID, &q.From, &q.Question, &opts, &q.Recommended, &q.Recommendation,
-		&ev, &links, &q.AskID, &created, &q.AnswerOption, &q.AnswerText, &q.AnsweredBy, &answered, &delivered, &closed, &att)
+		&ev, &links, &q.AskID, &created, &q.AnswerOption, &q.AnswerText, &q.AnsweredBy, &answered, &delivered, &closed, &att, &q.Control)
 	if err != nil {
 		return q, err
 	}
@@ -254,6 +275,18 @@ func (s *Store) AnsweredQuestions(since time.Time) ([]Question, error) {
 	return out, err
 }
 
+// ParkingAnswer is the newest answer on the track that was read as a control action, ok false when none was.
+func (s *Store) ParkingAnswer(trackID int64) (q Question, ok bool, err error) {
+	err = s.read(func(r querier) error {
+		list, err := queryQuestions(r, `q.track_id = ? AND q.control IN ('park', 'stop', 'close', 'no-pr')`, trackID)
+		if err == nil && len(list) > 0 {
+			q, ok = list[len(list)-1], true
+		}
+		return err
+	})
+	return q, ok, err
+}
+
 // CloseQuestion is tracks decision close:the question leaves the list unanswered, and note says why.
 func (s *Store) CloseQuestion(id int64, note string) error {
 	return s.tx(func(tx *wtx) error {
@@ -294,6 +327,8 @@ type Decision struct {
 	ID     int64
 	Option int
 	Text   string
+	// Control is how the answer was read (Question.Control).
+	Control string
 }
 
 // DecideMany records several answers in one write, all stamped with the same time, so the answers
@@ -326,8 +361,8 @@ func (s *Store) DecideMany(ds []Decision, by string, delivered bool) ([]Question
 			if delivered {
 				deliveredAt = now
 			}
-			if _, err := tx.Exec(`UPDATE questions SET answer_option = ?, answer_text = ?, answered_by = ?, answered_at = ?, delivered_at = ?, closed_at = ? WHERE id = ?`,
-				opt, text, by, now, deliveredAt, now, d.ID); err != nil {
+			if _, err := tx.Exec(`UPDATE questions SET answer_option = ?, answer_text = ?, answered_by = ?, answered_at = ?, delivered_at = ?, closed_at = ?, control = ? WHERE id = ?`,
+				opt, text, by, now, deliveredAt, now, d.Control, d.ID); err != nil {
 				return err
 			}
 			got, err := questionByID(tx, d.ID)

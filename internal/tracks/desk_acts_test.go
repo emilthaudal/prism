@@ -245,21 +245,17 @@ func TestTheDeskWritesATracksCard(t *testing.T) {
 			})
 		}
 	}
-	t.Run("parks and focuses it", func(t *testing.T) {
+	t.Run("parks it but does not unpark it", func(t *testing.T) {
 		actsHome(t, "2: product code")
 		asDesk(t)
-		for _, n := range []string{"boss", "plain"} { // focus holds one: make room
-			if out, code := do("mode", n, "background"); code != 0 {
-				t.Fatalf("making room: %d %q", code, out)
-			}
+		if out, code := do("mode", "solo", "parked"); code != 0 || out != "solo is parked\n" {
+			t.Fatalf("mode parked: %d %q", code, out)
 		}
-		for _, mode := range []string{"parked", "focus"} {
-			if out, code := do("mode", "solo", mode); code != 0 || out != "solo is "+mode+"\n" {
-				t.Fatalf("mode %s: %d %q", mode, code, out)
-			}
-			if v, _ := withView("solo"); v.Track.Mode != mode {
-				t.Errorf("mode now %q, want %s", v.Track.Mode, mode)
-			}
+		if out, code := do("mode", "solo", "background"); code == 0 || !strings.Contains(out, "Only Emil unparks it") {
+			t.Fatalf("the desk unparked: %d %q", code, out)
+		}
+		if v, _ := withView("solo"); v.Track.Mode != "parked" {
+			t.Errorf("mode now %q", v.Track.Mode)
 		}
 	})
 }

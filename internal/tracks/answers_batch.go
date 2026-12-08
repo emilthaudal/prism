@@ -113,8 +113,12 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 			return "", false, fmt.Errorf("%s: %w", decisionLabel(q.ID), store.ErrEmptyAnswer)
 		}
 		ds[i] = store.Decision{ID: it.ID, Option: max(it.Option, 0), Text: it.Text}
+		ds[i].Control = answerReading(q, ds[i].Option, it.Text, by)
 		lines[i] = answerText(q, askNumber(q), ds[i].Option, strings.TrimSpace(it.Text))
 		labels[i] = decisionLabel(q.ID)
+	}
+	if i := slices.IndexFunc(ds, func(d store.Decision) bool { return isControl(d.Control) }); i >= 0 && qs[0].Track != "" {
+		return controlAnswer(qs, ds, by, ds[i].Control)
 	}
 	typed := qs[0].From == "agent" && qs[0].Track != ""
 	held := false

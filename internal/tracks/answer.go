@@ -204,6 +204,9 @@ func stateWord(s agentState, r rexResult) string {
 // presses Enter, only when Rex says right now, before the text and again before Enter, that
 // the same live agent is idle or done. fail is nil once Enter was sent; r is the agent Rex found.
 func typeIntoAgent(name, sess, hint, text string) (r rexResult, fail *answerMsg) {
+	if why := parkedRefusal(name); why != "" {
+		return r, &answerMsg{name: name, status: "Not sent: " + why}
+	}
 	return typeInto(name, sess, hint, text, refusal)
 }
 

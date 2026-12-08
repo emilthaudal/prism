@@ -10,10 +10,28 @@ import (
 // reach a session he took over, as a note of their own (EMI-510).
 var ErrEmils = errors.New("the session is Emil's")
 
+// ErrParked is a send to a session whose track is parked: only Emil unparks it.
+var ErrParked = errors.New("the track is parked")
+
+// ParkedSession is the name of session id's track when that track is parked, "" otherwise.
+func (s *Store) ParkedSession(id string) (track string, err error) {
+	err = s.read(func(q querier) error {
+		err := q.QueryRow(`SELECT t.name FROM sessions s JOIN tracks t ON t.id = s.track_id WHERE s.id = ? AND t.mode = 'parked'`, id).Scan(&track)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return track, err
+}
+
 // noteFor is the condition, on a messages row m and a sessions row s, under which a held note
-// may go to its session: the desk owns the session, or Emil does and the note is his. A desk
-// note held when Emil took the session over waits until he gives it back.
-const noteFor = `(s.owner = 'desk' OR (s.owner = 'emil' AND m.from_kind = 'emil'))`
+// may go to its session: the desk owns the session, or Emil does and the note is his, and its
+// track is not parked. A desk note held when Emil took the session over waits until he gives it back.
+const noteFor = `((s.owner = 'desk' OR (s.owner = 'emil' AND m.from_kind = 'emil')) AND NOT ` + parkedWhere + `)`
+
+// parkedWhere is the condition, on a sessions row s, that its track is parked: nothing reaches it.
+const parkedWhere = `EXISTS (SELECT 1 FROM tracks pt WHERE pt.id = s.track_id AND pt.mode = 'parked')`
 
 // NoteSend is what SendNote did: the note's message id and its whole text, whether the caller
 // must deliver it now or it stays held (the session is blocked), and whether the session is busy
@@ -54,6 +72,13 @@ func (s *Store) SendNote(session, from, text string, replace, now bool) (NoteSen
 		}
 		if owner != "desk" && (owner != "emil" || from != "emil") {
 			return ErrEmils
+		}
+		var parked bool
+		if err := tx.QueryRow(`SELECT `+parkedWhere+` FROM sessions s WHERE id = ?`, session).Scan(&parked); err != nil {
+			return err
+		}
+		if parked {
+			return ErrParked
 		}
 		at := fmtTime(s.now())
 		var held string

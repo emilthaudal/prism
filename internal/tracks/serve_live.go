@@ -228,6 +228,9 @@ func apiQuestionOf(q store.Question, trackID map[string]string) apiQuestion {
 		} else {
 			a.Answer["text"] = q.AnswerText
 		}
+		if q.Control != "" {
+			a.Answer["read_as"] = q.Control
+		}
 	case !q.ClosedAt.IsZero():
 		a.Answer = map[string]any{"note": q.AnswerText, "by": "", "at": apiTime(q.ClosedAt)}
 	}
