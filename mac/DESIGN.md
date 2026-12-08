@@ -32,7 +32,7 @@ Ink carries a cool violet cast (`#141418`, not `#000`). Text that follows ink us
 | `ink` | `#141418` | `#F1F1F4` | Text that leads; Emil's own bubbles; the primary button |
 | `.secondary` | system | system | Text that follows: the rest of a row, details, labels |
 | `.tertiary` | system | system | Hints, placeholders, what is not live |
-| `accent` | being picked | being picked | What acts or is chosen: a staged answer, the selected card, a link (see below) |
+| `accent` | = `ink` | = `ink` | What acts or is chosen: a staged answer, the selected card, a link |
 | `question` | `#D61F69` | `#FF2E7E` | **Only** a decision waiting for Emil: its mark, pill and count |
 | `alert` | `#D63A1A` | `#FF6B4A` | Something failed |
 | `warn` | `#B26A00` | `#F5A524` | Usage past 75 %, queued, a notice to read |
@@ -43,8 +43,8 @@ Ink carries a cool violet cast (`#141418`, not `#000`). Text that follows ink us
 
 A status word in a `Pill` sits 30 % toward ink from its mark, so it reads as text (Superego's `status-*-text`).
 
-**Accent, open (Dec 2026):** Emil picks ink or magenta (or keeps system) under View > Accent; `--accent` sets it for a
-capture. The slice that records his pick removes the `Accent` enum, the flag and the menu.
+**Accent is ink (Emil, 8 Dec 2026):** picked over magenta and the Mac's system blue, so magenta stays the only loud
+colour on the glass. What is chosen reads by weight and fill, not hue.
 
 ## Signature
 
