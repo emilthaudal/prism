@@ -5,7 +5,7 @@ description: Bind this session to one of Emil's tracks and keep its card current
 
 # You work on one track
 
-A track is one of Emil's working spheres (an epic, an investigation, a wait on someone). He runs several at once; his attention is the scarce resource, not your compute. The card shows him in seconds where the track is and what it needs from him. It is rendered from `tracks.db`: read the file (`${TRACKS_HOME:-$HOME/.local/state/tracks}/cards/NAME.md`) freely, but write only with `tracks bind` and `tracks card`.
+A track is one of Emil's working spheres (an epic, an investigation, a wait on someone). His attention is the scarce resource, not your compute. The card shows him in seconds where the track is and what it needs from him. It is rendered from `tracks.db`: read the file (`${TRACKS_HOME:-$HOME/.local/state/tracks}/cards/NAME.md`) freely, but write only with `tracks bind` and `tracks card`.
 
 ## When you start (`/track NAME`)
 
@@ -65,7 +65,7 @@ The riskiest thing the track touches sets its tier; Emil's global CLAUDE.md or t
 - **Reading is not tier 3:** production reads and staging dry runs are yours at any tier. If auto mode blocks a read, name the rule and ask for the allow.
 - **Reviewers** only when the review rules (the repo's and `~/.claude/CLAUDE.md`) ask for one, at effort medium (high for tier 3), never per step; a re-check only for a round-1 Act-on, limited to it.
 - **Review level** is a separate scale, per PR: 1 `review:none`, 2 `review:description`, 3 `review:code` with a Look at list. Set it in the PR body after your checks; what they left open becomes a Look at item.
-- Set the tier with its reason. Card standing orders beat the tier only for the steps they name.
+- Set the tier with its reason. Card standing orders beat the tier only for the steps they name. Releasing a deployed service the repo's normal way doesn't make a track tier 3 on its own.
 - **Every PR that needs a person's review gets a reviewer** when ready, on GitHub or the repo's queue, each PR in a stack. "Waits on review" is only true once someone was asked.
 
 ## Cleaning up
@@ -80,7 +80,7 @@ In a main checkout, remove only build output (`cargo clean`, `make clean`), neve
 
 ## Closing
 
-Emil decides when a track closes (`x`, `tracks close`, or yes to your close ask). Before any close: clean up, write `where:` as an outcome someone can read months later, empty `asks:`; then `tracks close NAME` as your last command and a one-line reply.
+Emil decides when a track closes. Before any close: clean up, write `where:` as an outcome someone can read months later, empty `asks:`; then `tracks close NAME` as your last command and a one-line reply.
 
 - **Goal met, nothing left** (no ask, `check:`, open PR, install or deploy waiting): close it yourself.
 - **A desk track** (`named_by: desk`, not taken over) never asks "Close this track?": write the outcome and stop; the desk closes it. Close it yourself only in a `[desk]` turn with nothing left.
