@@ -181,7 +181,9 @@ func TestANoteForADeskSessionInARexPaneIsTypedIntoThePane(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
 	agents := filepath.Join(bin, "claude.agents")
-	writeFile(t, agents, strings.Replace(fileText(t, agents), `"kind":"background"`, `"kind":"interactive"`, 1))
+	// The pane's agent is the session's own process, pid 4242, as sendStub's Rex reports it.
+	interactive := strings.Replace(fileText(t, agents), `"kind":"background"`, `"kind":"interactive"`, 1)
+	writeFile(t, agents, strings.Replace(interactive, `"pid":4001`, `"pid":4242`, 1))
 	if err := setMetas("cleanup", [][2]string{{"rex_session", ansSess}}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +215,15 @@ func TestANoteForADeskSessionInARexPaneIsTypedIntoThePane(t *testing.T) {
 	}
 	if n := notes(t, id); len(n) != 2 || !n[1].Held || n[1].Delivered {
 		t.Errorf("notes %+v", n)
+	}
+	// A pane running another Claude, such as Emil's own, is never typed into.
+	agentIs(t, bin, "idle", "")
+	writeFile(t, agents, strings.Replace(fileText(t, agents), `"pid":4242`, `"pid":5555`, 1))
+	if out, code := do("send", "cleanup", "--now", "again"); code == 0 || !strings.Contains(out, "runs another Claude") {
+		t.Fatalf("send to another Claude's pane: %d %q", code, out)
+	}
+	if exists(filepath.Join(bin, "rex.sent")) {
+		t.Error("typed into another Claude")
 	}
 }
 

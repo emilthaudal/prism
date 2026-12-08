@@ -207,7 +207,7 @@ func deliverNote(s store.Session, text string) error {
 		return resumeWith(s, text)
 	}
 	if a.Kind == "interactive" {
-		return typeIntoPane(s, text)
+		return typeIntoPane(s, a.PID, text)
 	}
 	err := typeIntoBg(s, text)
 	if err != nil && !errors.Is(err, errDialog) && a.Status == "idle" {
@@ -223,13 +223,17 @@ func deliverNote(s store.Session, text string) error {
 // that resumed it: claude attach can't open it and claude stop can't end it, so the text is
 // pasted into the pane of its track's rex_session and Enter pressed, as the pane's answers are.
 // A turn in progress queues it; a prompt, an error or an exited agent refuses it, and the
-// note stays held for the watch.
-func typeIntoPane(s store.Session, text string) error {
+// note stays held for the watch, as it does when the pane's agent is not pid, the session's own
+// process: the card's pane may run another Claude, such as Emil's.
+func typeIntoPane(s store.Session, pid int, text string) error {
 	c, err := loadCard(s.Track)
 	if err != nil {
 		return fmt.Errorf("it runs in a terminal and %s has no card to find its Rex pane in", s.Track)
 	}
 	refuse := func(name string, st agentState) string {
+		if st.Owner != pid {
+			return fmt.Sprintf("%s's Rex pane runs another Claude than session %s", name, shortID(s.ID))
+		}
 		if st.State == "working" && st.Owner != 0 && !st.Exited {
 			return ""
 		}
