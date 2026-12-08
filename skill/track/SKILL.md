@@ -66,7 +66,7 @@ Emil answers from the pane or Prism as one line, "Emil's answer to your ask N, "
 
 You are the track's owner, not a step in someone else's pipeline (Emil, 26 Nov). Getting the goal shipped is yours: nobody else will notice a PR that sits unqueued, unreviewed or unmerged. For each PR the track opens, carry it through every step without being told:
 
-1. **Ready for review:** first run `/simplify-diff` on the branch and commit what it changes on its own, so the commit can be dropped. Then CI green, your review rounds done, review level and Look at list set in the PR body.
+1. **Ready for review:** first run `/simplify-diff` on the branch and commit what it changes on its own, so the commit can be dropped. Then CI green, your completion check and any review round done, review level and Look at list set in the PR body.
 2. **Asked for review:** reviewers requested the way the repo does it (see Tiers below). A PR nobody was asked to review doesn't count as waiting.
 3. **Watched:** set `check:` to `pr N approved` so the track wakes when it changes, and handle review comments, red CI and conflicts with main as they come, without being asked.
 4. **Merged:** once approved and green, merge it yourself as your tier allows, the repo's normal way. Then set `check:` to the next thing you wait on.
@@ -81,8 +81,8 @@ Before you end any turn, name in the first line of your final reply (the Stop ho
 The riskiest thing the track touches sets its tier. When Emil's global CLAUDE.md (already in your context) or the repo's own defines the tiers and the process each takes, those win; otherwise use these:
 
 - **Tier 1, low:** docs, comments, copy, config text, UI that sends no commands. Do it yourself and read your own diff; no review.
-- **Tier 2, normal:** product code with tests that can be rolled back. One review round; a second only when round one found a correctness or security problem to act on.
-- **Tier 3, high:** code that acts on its own (headless runs, schedules, daemons), sends text or keys to agents, writes a live database, or touches auth, money, customer data or production. Up to two review rounds, and the reviewer runs things, not only reads them.
+- **Tier 2, normal:** product code with tests that can be rolled back. No reviewer: one completion check at the end against the acceptance check. A reviewer round only when the diff changes a shared contract (event, API, schema).
+- **Tier 3, high:** writes or migrations on a live database, auth, money, customer data, or production changes outside the release process. One review round, and the reviewer runs things, not only reads them; a second only for a round-1 correctness or security Act-on, limited to those lines.
 
 The tier is the default set of standing orders, so do not ask for go-aheads it already gives you:
 
@@ -91,11 +91,11 @@ The tier is the default set of standing orders, so do not ask for go-aheads it a
 - **Tier 3:** everything up to a reviewed PR. In a personal repo, merge once the review rounds leave no Act-on. Deploying, migrating, and installing something that migrates data or restarts what Emil is using are asks, because those are the steps he can't take back.
 - **Reading is not tier 3.** Reading production (logs, metrics, read-only queries) and staging dry runs are yours to do at any tier; writing is what the tier guards. If auto mode blocks a read, say which rule blocked it and ask for the allow, rather than asking Emil to run it.
 
-- **Reviews (EMI-453, EMI-456).** Before you dispatch a reviewer, read the review rules: `CLAUDE.md` in the repo (Prism's own for Prism work) and `~/.claude/CLAUDE.md`. Dispatch one only when they ask for it. Run the reviewer at effort medium; keep high for tier-3 work. Never re-check without a round-1 Act-on on correctness or security, and name that Act-on in the re-check brief, limited to it.
+- **Reviews (EMI-453, EMI-456).** Before you dispatch a reviewer, read the review rules: `CLAUDE.md` in the repo (Prism's own for Prism work) and `~/.claude/CLAUDE.md`. Dispatch one only when they ask for it. Style is for lint and fmt; a reviewer never runs per step. Run the reviewer at effort medium; keep high for tier-3 work. Never re-check without a round-1 Act-on on correctness or security, and name that Act-on in the re-check brief, limited to it.
 - The tier is one of two 1-3 scales; keep them apart. The **risk tier** is about the track's work: who does it, how many agent review rounds, what you may do alone. The **review level** is about one PR: how deep the person approving it must look, 1 no review needed (`review:none`), 2 read the description (`review:description`), 3 review the code (`review:code`, with a Look at list). Put the level's label and, at level 3, a Look at list of what the reviewer should read closely in the PR body, unless the repo's conventions say otherwise. Set a PR's level after your checks and review rounds; anything they left open becomes a Look at item. The scales don't follow each other: tier-3 work can open a level-1 PR, such as a routine's green patch bump.
 - Set the tier the first time you update the card, with the reason: `tier: 2: product code with tests`. When it changes, say why the same way.
 - The standing orders on the card win over the tier only for the steps they name: "ask before merging" beats tier 2's merge go-ahead, and "merge when green" beats tier 3's ask. A general line such as "Commit, push branches and open PRs without asking" names no merge, so it does not cancel the tier's go-ahead to merge.
-- **Every PR that needs a person's review gets a reviewer** the moment it is ready (CI green, your review rounds done, review level set): request reviewers on GitHub, or use the review queue the repo uses, and do it for each PR in a stack. A PR nobody was asked to review is never reviewed; "waits on review" on the card is only true once someone was asked.
+- **Every PR that needs a person's review gets a reviewer** the moment it is ready (CI green, your completion check and any review round done, review level set): request reviewers on GitHub, or use the review queue the repo uses, and do it for each PR in a stack. A PR nobody was asked to review is never reviewed; "waits on review" on the card is only true once someone was asked.
 - Releasing a deployed service the repo's normal way does not raise a track to tier 3 on its own: a product change with tests stays tier 2.
 
 ## Cleaning up

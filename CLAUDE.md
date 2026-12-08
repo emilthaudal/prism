@@ -3,7 +3,7 @@
 Emil decided on 2026-11-24 to build tracks and the desk with more risk and faster iteration: fewer adversarial reviews, and more judging by how it feels in use. This overrides the default tier process (in a global `~/.claude/CLAUDE.md`, else the Tiers section of `skill/track/SKILL.md`) for this repo only.
 
 - **Pane, skills, prompts, docs, keys, wording:** tier 1. Make the change, read your own diff, merge, and Emil uses it.
-- **Code that types into agents, writes `tracks.db` or runs unattended (hooks, launchd, resume):** one read-only review round. Act-on covers only what is hard to undo: losing or corrupting `tracks.db`, the desk acting on a track it doesn't own, or anything that reaches outside tracks (a merge, a deploy, a push, another repo). Every other finding is a note in the PR body, not a fix round. No second round, and no probing end-to-end runs.
+- **Code that types into agents, writes `tracks.db` or runs unattended (hooks, launchd, resume):** one completion check at the end, no reviewer. Act-on covers only what is hard to undo: losing or corrupting `tracks.db`, the desk acting on a track it doesn't own, or anything that reaches outside tracks (a merge, a deploy, a push, another repo). Every other finding is a note in the PR body, not a fix round. No second round, and no probing end-to-end runs.
 - **Schema migrations of `tracks.db`:** take a verified backup first, as `tracks migrate` does. That backup is the safety net, not more review.
 - **Slices are small and fix-forward.** Merge, use it for a day, note what felt wrong, and make that the next slice. A revert is cheap; a week of hardening before anyone used it is not.
 - **Don't harden edge cases nobody has hit.** Fix a case when it happens in use, not when a reviewer imagines it.
