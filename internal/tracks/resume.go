@@ -117,7 +117,10 @@ func resumeCmd(args []string, out io.Writer) error {
 	var last resumeResult
 	for _, c := range cards {
 		r := resumeResult{name: c.Name, what: "skipped", detail: "parked: resume it by name"}
-		if !all || c.mode() != "parked" {
+		switch {
+		case all && deskRuns(c):
+			r.detail = deskRunsDetail
+		case !all || c.mode() != "parked":
 			r = resumeCard(c, evs, dry)
 		}
 		if r.what == "failed" {
@@ -138,6 +141,17 @@ func resumeCmd(args []string, out io.Writer) error {
 		return last.exit()
 	}
 	return nil
+}
+
+// deskRunsDetail is why resume --all leaves a track alone whose session the desk runs.
+const deskRunsDetail = "the desk's background session: the desk wakes it, not a Rex pane"
+
+// deskRuns is whether the desk runs c's session in the background. Resuming it in a Rex pane
+// would make it a terminal session, which claude attach and claude stop can't reach, so the
+// desk's notes would stay held (after the 7 Dec restart: as-1996, as-1997).
+func deskRuns(c *Card) bool {
+	s, ok := bgSession(c.Name)
+	return ok && s.Owner == "desk"
 }
 
 // resumeCard brings back the Claude session of a card whose agent is gone: typed into the

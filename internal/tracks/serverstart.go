@@ -83,6 +83,10 @@ func resumeOnce(out io.Writer, trim func()) error {
 			fmt.Fprintln(out, resumeResult{name: c.Name, what: "skipped", detail: "parked: resume it by name"})
 			continue
 		}
+		if deskRuns(c) {
+			fmt.Fprintln(out, resumeResult{name: c.Name, what: "skipped", detail: deskRunsDetail})
+			continue
+		}
 		pending = append(pending, c.Name)
 	}
 	failed := 0

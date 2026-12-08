@@ -206,6 +206,9 @@ func deliverNote(s store.Session, text string) error {
 	if !running {
 		return resumeWith(s, text)
 	}
+	if a.Kind == "interactive" {
+		return typeIntoPane(s, text)
+	}
 	err := typeIntoBg(s, text)
 	if err != nil && !errors.Is(err, errDialog) && a.Status == "idle" {
 		if rerr := resumeWith(s, text); rerr != nil {
@@ -214,6 +217,28 @@ func deliverNote(s store.Session, text string) error {
 		return nil
 	}
 	return err
+}
+
+// typeIntoPane gives text to a session whose process runs in a terminal, such as a Rex pane
+// that resumed it: claude attach can't open it and claude stop can't end it, so the text is
+// pasted into the pane of its track's rex_session and Enter pressed, as the pane's answers are.
+// A turn in progress queues it; a prompt, an error or an exited agent refuses it, and the
+// note stays held for the watch.
+func typeIntoPane(s store.Session, text string) error {
+	c, err := loadCard(s.Track)
+	if err != nil {
+		return fmt.Errorf("it runs in a terminal and %s has no card to find its Rex pane in", s.Track)
+	}
+	refuse := func(name string, st agentState) string {
+		if st.State == "working" && st.Owner != 0 && !st.Exited {
+			return ""
+		}
+		return refusal(name, st)
+	}
+	if _, fail := typeInto(s.Track, c.Meta["rex_session"], "", "\x1b[200~"+cleanText(text)+"\x1b[201~", refuse); fail != nil {
+		return errors.New(strings.TrimPrefix(fail.status, "Not sent: "))
+	}
+	return nil
 }
 
 // resumeWith wakes a background session with prompt: claude stop, then claude --bg --resume
