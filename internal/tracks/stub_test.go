@@ -107,7 +107,7 @@ func rawCard(t *testing.T, name string, meta map[string]string) {
 // nothingTyped fails when a refused send reached Rex's send or send-key.
 func nothingTyped(t *testing.T, bin string) {
 	t.Helper()
-	if exists(filepath.Join(bin, "rex.sent")) || strings.Contains(rexCalls(bin), "send") {
+	if exists(filepath.Join(bin, "rex.sent")) || strings.Contains(rexCalls(bin), "send") || delivered(t, bin) != "" {
 		t.Errorf("a refused send typed into an agent:\n%s", rexCalls(bin))
 	}
 }

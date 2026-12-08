@@ -1,7 +1,6 @@
 package tracks
 
 import (
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -103,7 +102,7 @@ func waitDesk(t *testing.T) string {
 	return out
 }
 
-func TestTheDesksStartRunsClaudeInTheBackground(t *testing.T) {
+func TestTheDesksStartRunsOnTheStreamRunner(t *testing.T) {
 	th, bin := startHome(t)
 	asDeskInClaude(t, bin)
 	out, code := do("start", "make the refund retries work again", "--dir", th, "--name", "refund-retries", "--model", "sonnet")
@@ -113,41 +112,8 @@ func TestTheDesksStartRunsClaudeInTheBackground(t *testing.T) {
 	if exists(filepath.Join(bin, "rex.newargs")) {
 		t.Error("the desk's start made a Rex session")
 	}
-	settings := deskSettingsPath("refund-retries")
-	args, _ := os.ReadFile(filepath.Join(bin, "claude.bgargs"))
-	if want := "--bg\n-n\nrefund-retries\n--settings\n" + settings + "\n--model\nsonnet\n--effort\nmedium\n/track refund-retries\n"; string(args) != want {
-		t.Errorf("claude args:\n%s\nwant:\n%s", args, want)
-	}
-	cwd, _ := os.ReadFile(filepath.Join(bin, "claude.cwd"))
-	if real, _ := filepath.EvalSymlinks(th); strings.TrimSpace(string(cwd)) != real {
-		t.Errorf("claude ran in %s, not %s", cwd, real)
-	}
-	var doc struct {
-		Env   map[string]string
-		Hooks map[string][]struct {
-			Hooks []struct{ Command string } `json:"hooks"`
-		} `json:"hooks"`
-	}
-	b, err := os.ReadFile(settings)
-	if err != nil || json.Unmarshal(b, &doc) != nil {
-		t.Fatalf("settings: %v %s", err, b)
-	}
-	exe, _ := os.Executable()
-	if stop := doc.Hooks["Stop"]; len(stop) != 2 || stop[0].Hooks[0].Command != shellJoin([]string{exe, "verify", "refund-retries"}) ||
-		stop[1].Hooks[0].Command != shellJoin([]string{exe, "hook"}) {
-		t.Errorf("Stop hooks: %+v", stop)
-	}
-	if e := doc.Env; e["TRACKS_HOME"] != th || e["REX_SESSION"] != "" || e["REX_BLOCK"] != "" || !strings.HasPrefix(e["PATH"], filepath.Dir(exe)+":") {
-		t.Errorf("the session's environment: %+v", e)
-	}
-	if doc.Env[deskParentEnv] != deskClaude || doc.Env[deskPromptEnv] != "/track refund-retries" {
-		t.Errorf("the session's hook does not know its parent and start prompt: %+v", doc.Env)
-	}
-	if e, _ := os.ReadFile(filepath.Join(bin, "claude.env")); len(e) != 0 {
-		t.Errorf("claude --bg got the desk's own session in its environment:\n%s", e)
-	}
-	if _, ok := doc.Env["REX_SESSION"]; !ok {
-		t.Error("the session may keep the Rex session of whoever started Claude's background service")
+	if recs := streamRecords(); len(recs) != 1 || recs[0].ID != fullID("aaaaaaa1") || recs[0].Dir != th || recs[0].Model != "sonnet" || recs[0].Parent != deskClaude {
+		t.Errorf("stream records: %+v", recs)
 	}
 	s, ok := deskSessionRow(t, fullID("aaaaaaa1"))
 	if !ok || s.Owner != "desk" || s.Host != "background" || s.ParentID != deskClaude || s.Track != "refund-retries" || s.Status != "working" || s.Model != "sonnet" {
@@ -192,30 +158,6 @@ func TestTheDesksStartTakesItsModeFromTheFlagAndDefaultsToBackground(t *testing.
 	}
 	if storeNameTaken("bad-mode") {
 		t.Error("the refused start made a track")
-	}
-}
-
-func TestTheDesksStartRefusesAFolderClaudeDoesNotTrust(t *testing.T) {
-	th, bin := startHome(t)
-	asDeskInClaude(t, bin)
-	if err := os.WriteFile(filepath.Join(bin, "claude.untrusted"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := do("start", "make the refund retries work again", "--dir", th, "--name", "refund-retries")
-	if code == 0 || !strings.Contains(out, "refused: Workspace not trusted") {
-		t.Fatalf("start: %d %q", code, out)
-	}
-	if _, ok := lsTracks(t)["refund-retries"]; ok || exists(cardPath("refund-retries")) || exists(deskSettingsPath("refund-retries")) {
-		t.Error("the refused start left its card or settings")
-	}
-	if storeNameTaken("refund-retries") {
-		t.Error("the refused start kept the name")
-	}
-	if h := readDesk(t).Handled; len(h) != 0 {
-		t.Errorf("a refused start was logged: %+v", h)
-	}
-	if out, code := do("start", "again", "--dir", th, "--name", "refund-retries"); code == 0 || strings.Contains(out, "taken") {
-		t.Errorf("the name is not free again: %d %q", code, out)
 	}
 }
 
@@ -345,8 +287,8 @@ func TestTheQueueDropsATrackEmilPickedUp(t *testing.T) {
 	if out := waitDesk(t); out != "first done: done\nq-three not started from the queue: Emil has it\n" {
 		t.Fatalf("wait --desk:\n%s", out)
 	}
-	if n, _ := os.ReadFile(filepath.Join(bin, "claude.n")); strings.TrimSpace(string(n)) != "1" {
-		t.Errorf("claude --bg ran again: %s", n)
+	if recs := streamRecords(); len(recs) != 1 {
+		t.Errorf("a second session started: %+v", recs)
 	}
 	if out := waitDesk(t); strings.Contains(out, "q-three") {
 		t.Errorf("the dropped start came back:\n%s", out)

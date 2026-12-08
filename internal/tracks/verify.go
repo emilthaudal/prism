@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/emilthaudal/prism/internal/store"
 )
 
 const (
@@ -52,33 +50,6 @@ type stopInput struct {
 	SessionID      string `json:"session_id"`
 	StopHookActive bool   `json:"stop_hook_active"`
 	LastAnswer     string `json:"last_assistant_message"`
-}
-
-// heldAtStopLead heads a held note the Stop hook hands to a session whose subagents still run.
-const heldAtStopLead = "Held for you while your subagents ran; take it in now, then stop when you're done:"
-
-// heldAtStop is the note held for the stopping session while its subagents still run, which the
-// watch can't deliver without stopping the session (EMI-426): the Stop hook gives it as the
-// reason to go on, so the session takes it in its own process. Empty when there is none, or its
-// context is being compacted. A fresh session or a compaction the watch would start first needs a
-// quiet session, which running subagents never give, so they don't hold the note here: lai-523 was
-// due a fresh session when its answers were held (EMI-526).
-func heldAtStop(session string) string {
-	if !claudeSessionID.MatchString(session) {
-		return ""
-	}
-	s, ok, err := deskTarget(session)
-	if err != nil || !ok || s.ID != session {
-		return ""
-	}
-	if running, _ := compactState(s.ID); running {
-		return ""
-	}
-	var n store.HeldNote
-	if withBareStore(func(st *store.Store) (err error) { n, ok, err = st.ClaimNoteAtStop(session); return err }) != nil || !ok {
-		return ""
-	}
-	return heldAtStopLead + "\n\n" + withOrders(n.Text)
 }
 
 // verifyStep is one command verify runs, in dir.
@@ -213,11 +184,6 @@ func verifyCmd(args []string, in io.Reader, out, errw io.Writer) (err error) {
 			}
 		}
 	}()
-	// A note held behind running subagents goes in now: the session's turn goes on with it.
-	if text := heldAtStop(hook.SessionID); text != "" {
-		fmt.Fprintln(errw, text)
-		return exitBlockStop
-	}
 	dir := v.Track.Dir
 	record := func(s string) {
 		if err := setMetas(name, [][2]string{{verifiedKey, s}}); err != nil {

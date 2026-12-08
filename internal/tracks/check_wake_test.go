@@ -2,7 +2,6 @@ package tracks
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +41,7 @@ func TestApprovedCheckWakesAnIdleDeskSession(t *testing.T) {
 	if !strings.Contains(out, `cleanup: "pr 12 approved" is yes, woke its session`) || errs != "" {
 		t.Fatalf("check: %q %q", out, errs)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "[check] pr 12 approved\n<end>\n" {
+	if n := delivered(t, bin); n != "[check] pr 12 approved\n<end>\n" {
 		t.Errorf("delivered %q", n)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].From != "system" || !n[0].Delivered {
@@ -58,21 +57,20 @@ func TestApprovedCheckWakesAnIdleDeskSession(t *testing.T) {
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Merged."})
 	*ans = no
 	checks(t, false, eval)
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.HasSuffix(n, "[check] pr 12 approved: no longer true\n<end>\n") {
+	if n := delivered(t, bin); !strings.HasSuffix(n, "[check] pr 12 approved: no longer true\n<end>\n") {
 		t.Errorf("flip back delivered %q", n)
 	}
 }
 
-// While the desk's session works, the note is typed in at once, as tracks send's is: the
-// session queues it for when its turn allows.
+// While the desk's session works, the note goes in at once as a row, as tracks send's does.
 func TestCheckNoteGoesIntoAWorkingDeskSessionAtOnce(t *testing.T) {
 	id, bin, ans, eval := checkedDeskTrack(t)
 	*ans = yes
 	if out, _ := checks(t, false, eval); !strings.Contains(out, "woke its session") {
 		t.Fatalf("check: %q", out)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
-		t.Errorf("claude calls %q", calls)
+	if n := delivered(t, bin); n != "[check] pr 12 approved\n<end>\n" {
+		t.Errorf("delivered %q", n)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].Text != "[check] pr 12 approved" || n[0].Held || !n[0].Delivered {
 		t.Errorf("notes %+v", n)
@@ -95,7 +93,7 @@ func TestCheckOnATrackEmilTookOverAsksEmil(t *testing.T) {
 	if a := cleanupAsks(t); len(a) != 1 || !strings.HasPrefix(a[0].Text, `Check "pr 12 approved" is now yes.`) {
 		t.Errorf("asks %+v", a)
 	}
-	if exists(filepath.Join(bin, "claude.notes")) || len(notes(t, id)) != 0 {
+	if delivered(t, bin) != "" || len(notes(t, id)) != 0 {
 		t.Errorf("sent a note to Emil's session")
 	}
 }
@@ -216,7 +214,7 @@ func TestNewReviewWakesTheDeskSession(t *testing.T) {
 		t.Fatalf("check: %q %q", out, errs)
 	}
 	want := "[review] pr acme/infra#232: jensrotne reviewed it (COMMENTED); read it and act on it (gh pr view 232 --repo acme/infra --comments)\n<end>\n"
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q", n)
 	}
 	if out, _ := checks(t, false, eval); strings.Contains(out, "new review") {

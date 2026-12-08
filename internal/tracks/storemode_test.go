@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
 )
@@ -34,8 +33,6 @@ func TestMain(m *testing.M) {
 		beforeStoreCheck = importFixture
 	}
 	watchReaps = false
-	// The fake claude attach draws its prompt at once and takes typing as it comes.
-	typeSettle, typeWait = 100*time.Millisecond, 3*time.Second
 	cardCheckEval = func(string, check) (string, error) { return no, nil }
 	// The desk takes its turn at once, and no test calls Haiku: the sorter sends every report on.
 	deskSettle = 0

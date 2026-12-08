@@ -21,7 +21,7 @@ import (
 const (
 	deskUsage = `usage: tracks desk [--json] [--idle D]
        tracks desk start
-       tracks desk answer TRACK N "answer"
+       tracks desk answer TRACK N "answer" --seen SEQ
        tracks desk log TRACK nudged|noted "what the desk did" [--asked TEXT]
        tracks desk finish TRACK "outcome"   (close a finished track the desk started)
        tracks desk close N   (close an ask left from the pane's band)

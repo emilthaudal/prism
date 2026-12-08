@@ -3,7 +3,6 @@ package tracks
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,10 +50,8 @@ func TestD951EmilsWordsThatMeanParkParkTheTrackAndStopItsSession(t *testing.T) {
 	if v, _ := getView("cleanup"); v.Track.Mode != "parked" {
 		t.Errorf("mode %q, not parked", v.Track.Mode)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); !strings.Contains(calls, "stop aaaaaaa1") {
-		t.Errorf("the session was not stopped: claude calls %q", calls)
-	}
-	if exists(filepath.Join(bin, "claude.notes")) || len(notes(t, id)) != 0 {
+	eventually(t, "the session to stop", func() bool { return !streamRuns(id) })
+	if delivered(t, bin) != "" || len(notes(t, id)) != 0 {
 		t.Errorf("the answer went to the agent as words: %+v", notes(t, id))
 	}
 	q := questionNow(t, 1)
@@ -67,7 +64,7 @@ func TestD951EmilsWordsThatMeanParkParkTheTrackAndStopItsSession(t *testing.T) {
 
 	// The desk's note that followed D951 is refused, naming the park.
 	asDeskInClaude(t, bin)
-	out, code = do("send", "cleanup", "Desk: go on with PR #2")
+	out, code = seenDo("send", "cleanup", "Desk: go on with PR #2")
 	if code == 0 || !strings.Contains(out, "refused: cleanup is parked: Emil's answer to D1 read as park") {
 		t.Errorf("send to a parked track: %d %q", code, out)
 	}
@@ -75,7 +72,7 @@ func TestD951EmilsWordsThatMeanParkParkTheTrackAndStopItsSession(t *testing.T) {
 		t.Errorf("a note reached the parked track: %+v", notes(t, id))
 	}
 	// So is the desk's answer, and a check's wake.
-	if out, code := do("desk", "answer", "cleanup", "1", "yes"); code == 0 || !strings.Contains(out, "cleanup is parked") {
+	if out, code := seenDo("desk", "answer", "cleanup", "1", "yes"); code == 0 || !strings.Contains(out, "cleanup is parked") {
 		t.Errorf("desk answer to a parked track: %d %q", code, out)
 	}
 	if got := wakeCheck("cleanup", id, "[check] CI is green", &strings.Builder{}); got != "could not wake its session" {
@@ -102,7 +99,7 @@ func TestOnlyEmilUnparksATrack(t *testing.T) {
 
 // An option the ask marks as a control action parks the track without asking Haiku.
 func TestAMarkedOptionParksTheTrack(t *testing.T) {
-	_, bin := d951Home(t, func(string) string { t.Error("the reader was asked about an option"); return "words" })
+	id, _ := d951Home(t, func(string) string { t.Error("the reader was asked about an option"); return "words" })
 	if out, code := do("decision", "add", "cleanup", "--question", "Go on?", "--option", "[park] Park the track|a side experiment",
 		"--option", "Go on|", "--recommend", "2", "--force"); code != 0 {
 		t.Fatalf("decision add: %d %q", code, out)
@@ -114,9 +111,7 @@ func TestAMarkedOptionParksTheTrack(t *testing.T) {
 	if v, _ := getView("cleanup"); v.Track.Mode != "parked" {
 		t.Errorf("mode %q", v.Track.Mode)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); !strings.Contains(calls, "stop aaaaaaa1") {
-		t.Errorf("claude calls %q", calls)
-	}
+	eventually(t, "the session to stop", func() bool { return !streamRuns(id) })
 }
 
 // Words the reader can't place, or a reader that fails, go to the agent as today, and the
@@ -136,7 +131,7 @@ func TestAnUnsureReadingDeliversTheWords(t *testing.T) {
 			if v, _ := getView("cleanup"); v.Track.Mode == "parked" {
 				t.Error("parked on an unsure reading")
 			}
-			if n := fileText(t, filepath.Join(bin, "claude.notes")); !strings.Contains(n, "use the infrastructure context") || len(notes(t, id)) != 1 {
+			if n := delivered(t, bin); !strings.Contains(n, "use the infrastructure context") || len(notes(t, id)) != 1 {
 				t.Errorf("not delivered: %q", n)
 			}
 			if q := questionNow(t, 1); q.Control != "unsure" || apiQuestionOf(q, nil).Answer["read_as"] != "unsure" {

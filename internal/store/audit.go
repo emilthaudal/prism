@@ -15,8 +15,10 @@ type AuditLog struct {
 	Tracks    []AuditTrack
 	Sessions  []AuditSession
 	Questions []Question
-	Messages  []AuditMessage
-	Events    []AuditEvent
+	// QuestionRow is the messages row that carries each answered question, from schema 19 on.
+	QuestionRow map[int64]int64
+	Messages    []AuditMessage
+	Events      []AuditEvent
 	// Conversation is the desk chat: Emil's messages, the desk's replies and reports.
 	Conversation []Entry
 	// Newest is the time of the newest row read, the end of the log.
@@ -30,8 +32,10 @@ type AuditTrack struct {
 }
 
 type AuditSession struct {
-	ID, Owner, Host, Status       string
-	TrackID                       int64
+	ID, Owner, Host, Status string
+	TrackID                 int64
+	// Cursor is the id of the last row the session took in.
+	Cursor                        int64
 	CreatedAt, UpdatedAt, EndedAt time.Time
 }
 
@@ -79,6 +83,18 @@ func ReadAudit(path string) (AuditLog, error) {
 	if log.Questions, err = queryQuestions(tx, "1 = 1"); err != nil {
 		return log, err
 	}
+	log.QuestionRow = map[int64]int64{}
+	err = eachRow(tx, `SELECT id, message_id FROM questions WHERE message_id IS NOT NULL`, func(r *sql.Rows) error {
+		var q, m int64
+		if err := r.Scan(&q, &m); err != nil {
+			return err
+		}
+		log.QuestionRow[q] = m
+		return nil
+	})
+	if err != nil {
+		return log, err
+	}
 	err = eachRow(tx, `SELECT id, name, mode, check_text, waiting_on, closed_at FROM tracks`, func(r *sql.Rows) error {
 		var t AuditTrack
 		var closed sql.NullString
@@ -91,10 +107,10 @@ func ReadAudit(path string) (AuditLog, error) {
 	if err != nil {
 		return log, err
 	}
-	err = eachRow(tx, `SELECT id, COALESCE(track_id, 0), owner, host, status, created_at, updated_at, ended_at FROM sessions ORDER BY created_at`, func(r *sql.Rows) error {
+	err = eachRow(tx, `SELECT id, COALESCE(track_id, 0), owner, host, status, cursor, created_at, updated_at, ended_at FROM sessions ORDER BY created_at`, func(r *sql.Rows) error {
 		var s AuditSession
 		var created, updated, ended sql.NullString
-		if err := r.Scan(&s.ID, &s.TrackID, &s.Owner, &s.Host, &s.Status, &created, &updated, &ended); err != nil {
+		if err := r.Scan(&s.ID, &s.TrackID, &s.Owner, &s.Host, &s.Status, &s.Cursor, &created, &updated, &ended); err != nil {
 			return err
 		}
 		if err := parseTimes(created, &s.CreatedAt, updated, &s.UpdatedAt, ended, &s.EndedAt); err != nil {

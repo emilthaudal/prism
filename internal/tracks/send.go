@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	sendUsage = "usage: tracks send TARGET \"text\" [--replace] [--now]\n       tracks send TARGET --drop"
+	sendUsage = "usage: tracks send TARGET \"text\" [--seen SEQ]"
 	waitUsage = "usage: tracks wait --all [--follow] [--timeout D] [--idle D]\n       tracks wait --desk [--follow] [--timeout D]"
 
 	needsStore   = "needs tracks.db: run tracks migrate first"
@@ -99,82 +99,32 @@ func getView(name string) (store.View, error) {
 	return v, nil
 }
 
-// sendCmd is tracks send: a note to a session the desk started (deskSendCmd), else [desk] text
-// typed into any open track's agent by the desk, only while Rex says the agent is idle or done.
+// sendCmd is tracks send: a row for a session the desk runs, which the stream runner sends it
+// at once (deskSend). The desk names what it has read with --seen; a write that Emil overtook is
+// refused (staleRefusal).
 func sendCmd(args []string, out io.Writer) error {
-	replace, now, drop := slices.Contains(args, "--replace"), slices.Contains(args, "--now"), slices.Contains(args, "--drop")
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--replace" || a == "--now" || a == "--drop" })
-	if drop {
-		if replace || now || len(args) != 1 || !storeOn() {
-			return errors.New(sendUsage)
-		}
-		s, ok, err := deskTarget(args[0])
-		switch {
-		case err != nil:
-			return err
-		case !ok:
-			return fmt.Errorf("no session the desk started matches %q", args[0])
-		}
-		return deskDropCmd(s, out)
-	}
-	pos, _, err := valueFlags(args)
+	pos, fl, err := valueFlags(args, "--seen")
 	if err != nil || len(pos) != 2 {
 		return errors.New(sendUsage)
 	}
-	if storeOn() {
-		s, ok, err := deskTarget(pos[0])
-		if err != nil {
-			return err
-		}
-		if ok {
-			text := strings.TrimSpace(pos[1])
-			if text == "" {
-				return errors.New("refused: the text is empty")
-			}
-			return deskSendCmd(s, text, replace, now, out)
-		}
-	}
-	if replace || now {
-		return errors.New("refused: --replace and --now are for a session the desk started")
-	}
-	child, text := pos[0], sanitizeAnswer(pos[1])
-	switch {
-	case !validName.MatchString(child):
-		return fmt.Errorf("not a track name: %q", child)
-	case text == "":
-		return errors.New("refused: the text is empty")
-	case !storeOn():
+	if !storeOn() {
 		return errors.New("tracks send " + needsStore)
 	}
-	caller := callerSession()
-	deskSess, err := deskSessionNow()
-	if err != nil {
+	text := strings.TrimSpace(pos[1])
+	if text == "" {
+		return errors.New("refused: the text is empty")
+	}
+	s, ok, err := deskTarget(pos[0])
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return fmt.Errorf("refused: %s has no session the desk runs: the desk writes only to its own sessions", pos[0])
+	}
+	if err := staleRefusal(s.Track, fl); err != nil {
 		return err
 	}
-	if caller == "" || caller != deskSess {
-		return errors.New("refused: only the desk may send to a track")
-	}
-	why := deskCallerRefusal(deskSess, caller)
-	if why == "" {
-		why = deskSendRefusal(child, deskSess)
-	}
-	if why != "" {
-		return errors.New("refused: " + why)
-	}
-	c, err := loadCard(child)
-	if err != nil {
-		return fmt.Errorf("refused: no card for %s", child)
-	}
-	hint := ""
-	if sess := c.Meta["rex_session"]; sess != "" {
-		hint = agentBlock(readEvents(), sess)
-	}
-	_, fail := typeIntoAgent(child, c.Meta["rex_session"], hint, deskMark+text)
-	if fail != nil {
-		return errors.New(fail.status)
-	}
-	fmt.Fprintf(out, "sent to %s\n", child)
-	return nil
+	return deskSend(s, text, out)
 }
 
 var (

@@ -2,7 +2,6 @@ package tracks
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -18,18 +17,17 @@ func leanDoc(t *testing.T, dir string) leanSettingsDoc {
 	return leanDocFor(t, dir, "")
 }
 
-// leanDocFor writes the desk settings for track lean, whose card is card when it is not empty.
+// leanDocFor is the lean settings of a desk session on track lean, whose card is card when it is not empty.
 func leanDocFor(t *testing.T, dir, card string) (doc leanSettingsDoc) {
 	t.Helper()
 	t.Setenv("TRACKS_HOME", t.TempDir())
 	if card != "" {
 		writeFile(t, cardPath("lean"), card)
 	}
-	path, err := writeDeskSettings("lean", "/bin/tracks", dir, "parent", "/track lean")
+	b, err := json.Marshal(leanSettings(dir, worksOnArtifact("lean")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(path)
 	if err := json.Unmarshal(b, &doc); err != nil {
 		t.Fatalf("settings: %v %s", err, b)
 	}

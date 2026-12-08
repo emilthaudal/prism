@@ -394,9 +394,8 @@ func checkNote(text string, ans bool) string {
 	return "[check] " + text + ": no longer true"
 }
 
-// wakeCheck gives note to the desk's session id on track name as tracks send does: delivered
-// now when the session is idle, held until it stops while it works, and held for the desk's
-// watch when delivery fails. It returns what happened, for tracks check's output.
+// wakeCheck gives note to the desk's session id on track name as a row from the system, which
+// the stream runner sends it at once. It returns what happened, for tracks check's output.
 var wakeCheck = func(name, id, note string, errw io.Writer) string {
 	s, ok, err := deskTarget(id)
 	if err == nil && !ok {
@@ -406,16 +405,9 @@ var wakeCheck = func(name, id, note string, errw io.Writer) string {
 		fmt.Fprintf(errw, "%s: waking its session: %v\n", name, err)
 		return "could not wake its session"
 	}
-	held, failed, err := noteAnswer(name, s, "system", note)
-	switch {
-	case err != nil:
+	if _, err := postTo(s, "system", "note", note, nil); err != nil {
 		fmt.Fprintf(errw, "%s: waking its session: %v\n", name, err)
 		return "could not wake its session"
-	case failed != nil:
-		fmt.Fprintf(errw, "%s: waking its session: %v\n", name, failed)
-		return "woke nobody yet: the note is held for the desk's watch"
-	case held:
-		return "the note waits until its session stops"
 	}
 	return "woke its session"
 }

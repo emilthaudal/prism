@@ -1,13 +1,12 @@
 package tracks
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // bgAsked is the desk-started session cleanup with one ask on its card. Its track has no
-// rex_session: the session runs as claude --bg.
+// rex_session: the session runs on the stream runner.
 func bgAsked(t *testing.T) (id, bin string) {
 	t.Helper()
 	id, bin = deskStarted(t)
@@ -32,7 +31,7 @@ func TestEmilsAnswerReachesAnIdleBackgroundSession(t *testing.T) {
 		t.Fatalf("decide: %d %q", code, out)
 	}
 	want := "Emil's answer to your ask 1, \"Merge PR 12?\": Yes.\n<end>\n"
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q\nwant      %q", n, want)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].From != "emil" || n[0].Held || !n[0].Delivered {
@@ -54,24 +53,21 @@ func TestEmilsWordsReachTheSessionWithTheirAsk(t *testing.T) {
 		t.Fatalf("decide: %d %q", code, out)
 	}
 	want := "Emil's answer to your ask 1, \"Merge PR 12?\": you close it\n<end>\n"
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q\nwant      %q", n, want)
 	}
 }
 
-// While the background session works, the answer is typed in at once: the session queues it
-// for when its turn allows, and nothing stops it.
+// While the session works, the answer goes in at once as a row: the session takes it in at its
+// next step, and nothing stops it.
 func TestAnAnswerToAWorkingBackgroundSessionGoesInAtOnce(t *testing.T) {
 	id, bin := bgAsked(t)
 	v, _ := getView("cleanup")
 	msg := sendAnswer("cleanup", "yes, merge it", "", []int{1}, []int64{v.Asks[0].ID})
-	if !msg.sent || msg.held || msg.status != "Sent to cleanup" {
+	if !msg.sent || !msg.posted || msg.status != "Sent to cleanup" {
 		t.Fatalf("send: %+v", msg)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
-		t.Errorf("claude calls %q", calls)
-	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "yes, merge it\n<end>\n" {
+	if n := delivered(t, bin); n != "yes, merge it\n<end>\n" {
 		t.Errorf("typed %q", n)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
@@ -83,11 +79,11 @@ func TestAnAnswerToAWorkingBackgroundSessionGoesInAtOnce(t *testing.T) {
 func TestTheDeskAnswersABackgroundSession(t *testing.T) {
 	id, bin := bgAsked(t)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
-	if out, code := do("desk", "answer", "cleanup", "1", "yes"); code != 0 || out != "answered ask 1 on cleanup\n" {
+	if out, code := seenDo("desk", "answer", "cleanup", "1", "yes"); code != 0 || out != "answered ask 1 on cleanup\n" {
 		t.Fatalf("desk answer: %d %q", code, out)
 	}
 	want := `[desk] answer to your ask 1 ("Merge PR 12? Recommend: yes"): yes` + "\n<end>\n"
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != want {
+	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q\nwant      %q", n, want)
 	}
 	if n := notes(t, id); len(n) != 1 || n[0].From != "desk" || !n[0].Delivered {
@@ -122,7 +118,7 @@ func TestOnlyEmilAnswersASessionHeTookOver(t *testing.T) {
 	id, bin := bgAsked(t)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll take this one"})
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
-	if out, code := do("desk", "answer", "cleanup", "1", "yes"); code == 0 {
+	if out, code := seenDo("desk", "answer", "cleanup", "1", "yes"); code == 0 {
 		t.Errorf("desk answer: %d %q", code, out)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "another-track-agent")
@@ -130,7 +126,7 @@ func TestOnlyEmilAnswersASessionHeTookOver(t *testing.T) {
 	if msg := sendAnswer("cleanup", "yes, merge it", "", []int{1}, []int64{v.Asks[0].ID}); msg.sent || !strings.Contains(msg.status, "Emil's") {
 		t.Errorf("an agent's answer: %+v", msg)
 	}
-	if n := notes(t, id); len(n) != 0 || exists(filepath.Join(bin, "claude.notes")) {
+	if n := notes(t, id); len(n) != 0 || delivered(t, bin) != "" {
 		t.Errorf("a refused answer left %+v", n)
 	}
 }

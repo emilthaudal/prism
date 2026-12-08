@@ -1,7 +1,6 @@
 package tracks
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
@@ -47,11 +46,10 @@ func askerKey(q store.Question) string {
 }
 
 // deliverToAsker hands text to the agent that asked q: the desk session that asked it, by its own
-// id, gets it as a note (held by tracks send until the session stops) while the desk owns it;
-// anything else (a track's own agent, a session Emil took over) has it typed into the track's
-// agent as one line. It never picks a session by the track's name: a track can hold an old,
-// stopped desk session next to the agent that is actually asking. qs are the questions the
-// text answers, for the card asks they mirror.
+// id, gets it as a row while the desk owns it (postTo); anything else (a track's own agent, a
+// session Emil took over) gets it through typeAnswer. It never picks a session by the track's
+// name: a track can hold an old, stopped desk session next to the agent that is actually asking.
+// qs are the questions the text answers, for the card asks they mirror and the row that carries them.
 func deliverToAsker(q store.Question, qs []store.Question, text string) error {
 	if q.SessionID != "" {
 		s, ok, err := deskTarget(q.SessionID)
@@ -59,15 +57,14 @@ func deliverToAsker(q store.Question, qs []store.Question, text string) error {
 			return err
 		}
 		if ok && s.ID == q.SessionID && s.Owner == "desk" {
-			var out bytes.Buffer
-			held, err := deskSend(s, text, false, false, &out)
-			switch {
-			case held && err != nil:
-				return noteHeldError{err.Error()}
-			case held:
-				return noteHeldError{strings.TrimSpace(out.String())}
+			kind := "answer"
+			if len(qs) == 0 {
+				kind = "note"
 			}
-			return err
+			if _, err := postTo(s, senderFor(s), kind, text, questionIDs(qs)); err != nil {
+				return err
+			}
+			return postedNote{"sent to " + sessionLabel(s.Track, s.Name, s.ID)}
 		}
 	}
 	return typeAnswer(q.Track, qs, sanitizeAnswer(text), "")
@@ -121,7 +118,7 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 		return controlAnswer(qs, ds, by, ds[i].Control)
 	}
 	typed := qs[0].From == "agent" && qs[0].Track != ""
-	held := false
+	posted := false
 	if typed {
 		text := batchText(lines, " ")
 		if len([]rune(text)) > maxAnswer {
@@ -130,8 +127,8 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 		if err := deliverToAsker(qs[0], qs, batchText(lines, "\n")); err != nil {
 			var wait busyError
 			switch {
-			case isHeld(err):
-				held = true
+			case isPosted(err):
+				posted = true
 			case !errors.As(err, &wait) || by != "emil":
 				return "", false, err
 			default:
@@ -139,14 +136,14 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 			}
 		}
 	}
-	if _, err := recordBatch(ds, by, typed && !queued && !held); err != nil {
+	if _, err := recordBatch(ds, by, typed && !queued && !posted); err != nil {
 		return "", false, fmt.Errorf("answered %s, but could not record it: %w", strings.Join(labels, ", "), err)
 	}
 	if queued {
 		return fmt.Sprintf("queued %s: typed into %s when its agent stops", strings.Join(labels, ", "), qs[0].Track), true, nil
 	}
-	if held {
-		return fmt.Sprintf("answered %s; held for %s, delivered when it stops", strings.Join(labels, ", "), qs[0].Track), false, nil
+	if posted {
+		return fmt.Sprintf("answered %s; sent to %s", strings.Join(labels, ", "), qs[0].Track), false, nil
 	}
 	return "answered " + strings.Join(labels, ", "), false, nil
 }
@@ -193,7 +190,7 @@ func askQuestion(id int64, words string, showOptions bool, toDesk func(string) e
 		}
 		return fmt.Sprintf("asked the desk about %s", decisionLabel(id)), false, nil
 	}
-	if err := deliverToAsker(q, nil, text); err != nil && !isHeld(err) {
+	if err := deliverToAsker(q, nil, text); err != nil && !isPosted(err) {
 		var wait busyError
 		if !errors.As(err, &wait) {
 			return "", false, err

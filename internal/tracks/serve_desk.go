@@ -279,7 +279,9 @@ func (r *deskRunner) flushSoon() {
 
 // batch is the next message for the desk: prism server's own notice, Emil's messages, then the
 // events, each on one line after "- ", so no event can pass for a line of Emil's or the server's.
-func batch(notice string, emil []store.Entry, events []string) string {
+// The events line carries seq, the newest event id when the batch was made, which the desk
+// names as --seen on what it then writes to a track.
+func batch(notice string, emil []store.Entry, events []string, seq int64) string {
 	var b strings.Builder
 	if notice != "" {
 		b.WriteString(notice + "\n")
@@ -288,7 +290,11 @@ func batch(notice string, emil []store.Entry, events []string) string {
 		b.WriteString("Emil: " + e.Text + "\n")
 	}
 	if len(events) > 0 {
-		b.WriteString("Events:\n")
+		b.WriteString("Events:")
+		if seq > 0 {
+			fmt.Fprintf(&b, " seq %d", seq)
+		}
+		b.WriteString("\n")
 		for _, l := range events {
 			b.WriteString("- " + oneLine(l) + "\n")
 		}
@@ -311,7 +317,11 @@ func (r *deskRunner) flush() {
 	if long := r.longNotice(time.Now()); long != "" {
 		notice = joinText(notice, long)
 	}
-	r.send(batch(notice, r.emil, r.events))
+	var seq int64
+	if len(r.events) > 0 {
+		_ = withBareStore(func(st *store.Store) (err error) { seq, err = st.Seq(); return err })
+	}
+	r.send(batch(notice, r.emil, r.events, seq))
 	if !r.busy {
 		return
 	}

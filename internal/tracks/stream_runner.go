@@ -117,15 +117,15 @@ func streamEnv() []string {
 	return append(env, streamSessionEnv+"=1", "TRACKS_HOME="+home(), "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// sentNote is a note written to the session and not yet echoed back.
+// sentNote is a row written to the session and not yet echoed back.
 type sentNote struct {
 	id   int64
 	text string
 }
 
 // streamBridge records one stream session's events on its sessions row, answers its requests
-// from the decision queue, runs tracks verify when a turn ends, and stamps a note delivered when
-// the session echoes it.
+// from the decision queue, runs tracks verify when a turn ends, and moves the session's cursor past
+// a row when the session echoes it.
 type streamBridge struct {
 	session, track string
 	sess           *streamrun.Session
@@ -258,7 +258,7 @@ func stopEvent(answer string, tasks []streamrun.Task) store.SessionEvent {
 	return e
 }
 
-// expect notes a note written to the session, to stamp delivered when it comes back.
+// expect notes a row written to the session, whose echo moves the cursor past it.
 func (b *streamBridge) expect(id int64, text string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -271,7 +271,14 @@ func (b *streamBridge) unexpect(id int64) {
 	b.notes = slices.DeleteFunc(b.notes, func(n sentNote) bool { return n.id == id })
 }
 
-// echoed stamps the note the session echoed back delivered: it is in the conversation now.
+// inFlight is whether row id was written to the session and not echoed yet.
+func (b *streamBridge) inFlight(id int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.ContainsFunc(b.notes, func(n sentNote) bool { return n.id == id })
+}
+
+// echoed moves the session's cursor past the row it echoed back: it is in the conversation now.
 func (b *streamBridge) echoed(text string) {
 	b.mu.Lock()
 	i := slices.IndexFunc(b.notes, func(n sentNote) bool { return n.text == text })
@@ -280,22 +287,20 @@ func (b *streamBridge) echoed(text string) {
 		return
 	}
 	n := b.notes[i]
-	b.notes = slices.Delete(b.notes, i, i+1)
 	b.mu.Unlock()
-	_ = withBareStore(func(st *store.Store) error { return st.NoteEchoed(n.id) })
+	// The cursor moves before the row stops counting as in flight, so no pull between the two
+	// sends it again.
+	_ = withBareStore(func(st *store.Store) error { return st.Advance(b.session, n.id) })
+	b.unexpect(n.id)
 }
 
-// exited holds again the notes the process never echoed, so the next delivery sends them, and
-// forgets the subagents and watchers that ended with the process.
+// exited forgets the rows the process never echoed, which stay past the cursor for the next
+// pull, and the subagents and watchers that ended with the process.
 func (b *streamBridge) exited() {
 	_ = withBareStore(func(st *store.Store) error { return st.EndSubagents(b.session) })
 	b.mu.Lock()
-	notes := b.notes
 	b.notes = nil
 	b.mu.Unlock()
-	for _, n := range notes {
-		_ = withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.id) })
-	}
 }
 
 func (b *streamBridge) setQuiet() {

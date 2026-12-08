@@ -19,7 +19,7 @@ const (
 	decisionUsage = `usage: tracks decision add (TRACK | --desk) --question Q --option "label|description" (1-9 times) --recommend N [--evidence "text|source"]... [--link URL]... [--session ID] [--from desk|agent|check] [--force]
        tracks decision close ID [--note TEXT]
        tracks decision settle ID confirmed|denied|expired`
-	decideUsage    = "usage: tracks decide ID (N | --text '…') [--by emil|desk]"
+	decideUsage    = "usage: tracks decide ID (N | --text '…') [--by emil|desk --seen SEQ]"
 	decisionsUsage = "usage: tracks decisions [--json]"
 	decisionsDoc   = 1
 	questionCol    = 60
@@ -156,9 +156,11 @@ func decisionCmd(args []string, out io.Writer) error {
 }
 
 type decisionsDocJSON struct {
-	Schema      int            `json:"schema"`
-	GeneratedAt string         `json:"generated_at"`
-	Decisions   []decisionJSON `json:"decisions"`
+	Schema      int    `json:"schema"`
+	GeneratedAt string `json:"generated_at"`
+	// Seq is the newest event id when the list was read: the desk names it as --seen.
+	Seq       int64          `json:"seq"`
+	Decisions []decisionJSON `json:"decisions"`
 }
 
 type decisionOptionJSON struct {
@@ -216,15 +218,21 @@ func decisionsCmd(args []string, out io.Writer) error {
 	if !storeOn() {
 		return errors.New("tracks decisions " + needsStore)
 	}
-	var qs []store.Question
+	var (
+		qs  []store.Question
+		seq int64
+	)
 	if err := withBareStore(func(st *store.Store) (err error) {
+		if seq, err = st.Seq(); err != nil {
+			return err
+		}
 		qs, err = st.OpenQuestions()
 		return err
 	}); err != nil {
 		return err
 	}
 	if *asJSON {
-		doc := decisionsDocJSON{decisionsDoc, time.Now().UTC().Format(time.RFC3339), []decisionJSON{}}
+		doc := decisionsDocJSON{decisionsDoc, time.Now().UTC().Format(time.RFC3339), seq, []decisionJSON{}}
 		for _, q := range qs {
 			doc.Decisions = append(doc.Decisions, decisionOf(q))
 		}
@@ -260,6 +268,7 @@ func decideCmd(args []string, out io.Writer) error {
 	fl.SetOutput(io.Discard)
 	text := fl.String("text", "", "")
 	by := fl.String("by", "emil", "")
+	seen := fl.String("seen", "", "")
 	pos, err := parseMixed(fl, args)
 	if err != nil || len(pos) < 1 || len(pos) > 2 || (len(pos) == 2) == (*text != "") {
 		return errors.New(decideUsage)
@@ -289,6 +298,22 @@ func decideCmd(args []string, out io.Writer) error {
 		}
 		if caller := callerSession(); caller != "" && caller == deskSess {
 			return errors.New("refused: the desk's session answers --by desk; --by emil is for Emil")
+		}
+	}
+	if *by == "desk" && !emilsHand() {
+		// The desk's answer reaches the track: it names what it has read, as tracks send does.
+		q, err := withBareStoreErr(func(st *store.Store) (store.Question, error) { return st.GetQuestion(id) })
+		if err != nil {
+			return err
+		}
+		fl := map[string]string{}
+		if *seen != "" {
+			fl["--seen"] = *seen
+		}
+		if q.Track != "" {
+			if err := staleRefusal(q.Track, fl); err != nil {
+				return err
+			}
 		}
 	}
 	status, err := answerQuestion(id, option, *text, *by, "")
@@ -325,8 +350,9 @@ func deliverAnswer(q store.Question, text, hint string) error {
 	return typeAnswer(q.Track, []store.Question{q}, text, hint)
 }
 
-// typeAnswer types text into track's agent as the answer to qs, which are the track's questions
-// that mirror a card ask.
+// typeAnswer gives text to track's agent as the answer to qs: a row for the session the desk runs
+// on the stream runner, else typed into the agent of Emil's own Rex pane, the one path that still
+// types (Emil runs those tracks himself, and they have no cursor).
 func typeAnswer(track string, qs []store.Question, text, hint string) error {
 	var asks []int
 	var ids []int64
@@ -349,10 +375,16 @@ func typeAnswer(track string, qs []store.Question, text, hint string) error {
 			hint = agentBlock(readEvents(), v.Track.RexSession)
 		}
 	}
-	msg := sendAnswer(track, text, hint, asks, ids)
+	msg := answerMsg{}
+	if bg, ok := bgSession(track); ok && isStream(bg.ID) {
+		v, _ := getView(track)
+		msg = sendBgAnswer(track, bg, text, v.Track.Dir, ids, questionIDs(qs))
+	} else {
+		msg = sendAnswer(track, text, hint, asks, ids)
+	}
 	switch {
-	case msg.sent && msg.held:
-		return noteHeldError{msg.status}
+	case msg.sent && msg.posted:
+		return postedNote{msg.status}
 	case msg.sent:
 		return nil
 	case msg.busy && !msg.typed:
@@ -367,16 +399,15 @@ type busyError struct{ status string }
 
 func (e busyError) Error() string { return e.status }
 
-// noteHeldError is a delivery that put the text in a background session's held note: the session
-// gets it at its stop, and delivering the note stamps the answers delivered (EMI-526). For the
-// caller it is sent; an answer it carries is recorded with delivered_at empty.
-type noteHeldError struct{ status string }
+// postedNote is a delivery written as a row for a session the desk runs: an answer it carries is
+// recorded with delivered_at empty, and the session's cursor passing the row stamps it.
+type postedNote struct{ status string }
 
-func (e noteHeldError) Error() string { return e.status }
+func (e postedNote) Error() string { return e.status }
 
-// isHeld is whether err is a delivery held in a note.
-func isHeld(err error) bool {
-	var h noteHeldError
+// isPosted is whether err is a delivery written as a row.
+func isPosted(err error) bool {
+	var h postedNote
 	return errors.As(err, &h)
 }
 
@@ -444,27 +475,27 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	// in a note that carries other answers names no ask (D900).
 	text := answerText(q, askNumber(q), option, strings.TrimSpace(words))
 	typed := q.From == "agent" && q.Track != ""
-	held := false
+	posted := false
 	if err := deliverAnswer(q, text, hint); err != nil {
 		var wait busyError
 		switch {
-		case isHeld(err):
-			held = true
+		case isPosted(err):
+			posted = true
 		case !errors.As(err, &wait) || by != "emil":
 			return "", false, err
 		default:
 			queued = true
 		}
 	}
-	got, err := recordBatch([]store.Decision{{ID: id, Option: option, Text: words, Control: read}}, by, typed && !queued && !held)
+	got, err := recordBatch([]store.Decision{{ID: id, Option: option, Text: words, Control: read}}, by, typed && !queued && !posted)
 	if err != nil {
 		return "", false, fmt.Errorf("answered %s, but could not record it: %w", decisionLabel(id), err)
 	}
 	if queued {
 		return queuedStatus(q), true, nil
 	}
-	if held {
-		return fmt.Sprintf("answered %s: %s; held for %s, delivered when it stops", decisionLabel(id), got[0].Answer(), q.Track), false, nil
+	if posted {
+		return fmt.Sprintf("answered %s: %s; sent to %s", decisionLabel(id), got[0].Answer(), q.Track), false, nil
 	}
 	return fmt.Sprintf("answered %s: %s", decisionLabel(id), got[0].Answer()), false, nil
 }
@@ -507,4 +538,13 @@ func answeredLines() ([]string, error) {
 		return st.MarkDelivered(ids)
 	})
 	return lines, err
+}
+
+// questionIDs are the ids of qs.
+func questionIDs(qs []store.Question) []int64 {
+	ids := make([]int64, len(qs))
+	for i, q := range qs {
+		ids[i] = q.ID
+	}
+	return ids
 }

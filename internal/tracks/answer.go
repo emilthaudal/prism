@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -132,8 +131,8 @@ func (r *replyState) addAsk(a ask) {
 type answerMsg struct {
 	name, status               string
 	sent, typed, busy, working bool
-	// held is a sent answer that waits in a background session's held note, delivered at its stop.
-	held   bool
+	// posted is a sent answer written as a row for a session the desk runs: the cursor stamps it.
+	posted bool
 	target []string
 }
 
@@ -283,7 +282,7 @@ func sendAnswer(name, text, hint string, asks []int, ids []int64) answerMsg {
 	// A desk session goes first when the card names no Rex session, and always when it runs on
 	// the stream runner: a rex_session left on the card from before is stale then.
 	if bg, ok := bgSession(name); ok && (sess == "" || isStream(bg.ID)) {
-		return sendBgAnswer(name, bg, text, c.Meta["dir"], ids)
+		return sendBgAnswer(name, bg, text, c.Meta["dir"], ids, nil)
 	}
 	r, fail := typeIntoAgent(name, sess, hint, text)
 	if fail != nil {
@@ -309,29 +308,23 @@ func sendAnswer(name, text, hint string, asks []int, ids []int64) answerMsg {
 	return answerMsg{name: name, status: status, sent: true}
 }
 
-// sendBgAnswer is sendAnswer for a track whose agent the desk started as a background session:
-// the answer goes as a note, now or when the session stops, and the asks count as answered.
-func sendBgAnswer(name string, s store.Session, text, dir string, ids []int64) answerMsg {
-	from := "emil"
-	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
-		from = "desk"
+// sendBgAnswer is sendAnswer for a track whose agent the desk runs: the answer is a row for its
+// session, which the stream runner sends it at once, and the asks count as answered. questions
+// are the decisions it answers, which the row carries.
+func sendBgAnswer(name string, s store.Session, text, dir string, ids, questions []int64) answerMsg {
+	kind := "note"
+	if len(questions) > 0 {
+		kind = "answer"
 	}
-	held, failed, err := noteAnswer(name, s, from, text)
-	if err != nil {
-		return answerMsg{name: name, status: "Not sent: " + err.Error()}
+	if _, err := postTo(s, senderFor(s), kind, text, questions); err != nil {
+		return answerMsg{name: name, status: "Not sent: " + strings.TrimPrefix(err.Error(), "refused: ")}
 	}
 	status := "Sent to " + name
-	switch {
-	case failed != nil:
-		status = "Could not deliver to " + name + " (" + failed.Error() + "): held, the desk's watch will retry"
-	case held:
-		status = "Held for " + name + ": delivered when it stops"
-	}
 	ev := Event{At: time.Now().UTC(), Event: "answer", Track: name, Cwd: dir, Len: len(text), Kind: classify(text)}
 	if err := answerSentStore(name, ids, ev); err != nil {
 		status += ", but could not record it: " + err.Error()
 	}
-	return answerMsg{name: name, status: status, sent: true, held: held || failed != nil}
+	return answerMsg{name: name, status: status, sent: true, posted: true}
 }
 
 func (m *paneModel) sendCmd(name, text string, asks []int, ids []int64) tea.Cmd {

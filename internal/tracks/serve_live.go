@@ -498,7 +498,7 @@ func (l *liveSource) act(ctx context.Context, kind, id, action string, body json
 	case "handled":
 		return l.undoHandled(id, action)
 	case "streams":
-		return streamAct(action, in.Track, in.Dir, in.Model, in.Parent, in.Prompt, in.Session, in.Text, in.NoteID)
+		return streamAct(action, in.Track, in.Dir, in.Model, in.Parent, in.Prompt, in.Session)
 	}
 	return 0, nil, errorf(http.StatusNotFound, "no such action")
 }

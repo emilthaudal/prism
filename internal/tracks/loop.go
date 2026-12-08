@@ -465,7 +465,7 @@ func applyLoopStep(l *loopState, step loopStep, s store.Session, advance bool, n
 var loopContinue = continueLoop
 
 // stalledLoopEvents are the stops of loops the file says run while their session stopped before
-// this watch looked, as after a restart of the server: with no held note to wake it, nothing else
+// this watch looked, as after a restart of the server: with no row waiting to wake it, nothing else
 // would ever decide their next turn.
 func stalledLoopEvents(evs []deskEvent, loops map[string]loopState, list []store.Session, noted map[string]bool) []deskEvent {
 	var out []deskEvent
@@ -476,7 +476,7 @@ func stalledLoopEvents(evs []deskEvent, loops map[string]loopState, list []store
 			continue
 		}
 		stopped := s.Status == "done" || s.Status == "error" || s.Status == "idle" && s.LastAnswer != ""
-		if !stopped || slices.ContainsFunc(evs, func(e deskEvent) bool { return e.session == s.ID }) || hasHeldNote(s.ID) {
+		if !stopped || slices.ContainsFunc(evs, func(e deskEvent) bool { return e.session == s.ID }) || hasPending(s.ID) {
 			continue
 		}
 		outcome := s.Status
@@ -492,30 +492,23 @@ func stalledLoopEvents(evs []deskEvent, loops map[string]loopState, list []store
 	return out
 }
 
-// hasHeldNote is whether a note waits for the session's next stop.
-func hasHeldNote(id string) bool {
-	var held []store.HeldNote
-	if withBareStore(func(st *store.Store) (err error) { held, err = st.DeliverableNotes(); return err }) != nil {
+// hasPending is whether rows wait for session id: they wake it, so nothing else needs to.
+func hasPending(id string) bool {
+	var rows []store.Message
+	if withBareStore(func(st *store.Store) (err error) { rows, err = st.Pending(id); return err }) != nil {
 		return true
 	}
-	return slices.ContainsFunc(held, func(n store.HeldNote) bool { return n.Session.ID == id })
+	return len(rows) > 0
 }
 
-// continueLoop gives the loop session its next turn's note: at once when it is stopped, held for
-// the watch when it still works or waits on a compaction. The note replaces one already held, so
-// a loop never stacks two turns.
+// continueLoop gives the loop session its next turn's note, as a row the stream runner sends it.
+// A loop session with a row still waiting gets no second one, so a loop never stacks two turns.
 func continueLoop(s store.Session, text string) error {
-	var n store.NoteSend
-	if err := withBareStore(func(st *store.Store) (err error) { n, err = st.SendNote(s.ID, "desk", text, true, false); return err }); err != nil {
-		return err
-	}
-	if !n.Deliver {
+	if hasPending(s.ID) {
 		return nil
 	}
-	if n.Busy || holdForWatch(s) != "" || deliverNote(s, n.ID, n.Text) != nil {
-		return withBareStore(func(st *store.Store) error { return st.ReleaseNote(n.ID) })
-	}
-	return nil
+	_, err := postTo(s, "desk", "note", text, nil)
+	return err
 }
 
 // endLoop marks l ended and logs it in the desk's handled log.

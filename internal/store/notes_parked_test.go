@@ -5,19 +5,21 @@ import (
 	"testing"
 )
 
-// D951: nothing reaches a parked track's session, neither a new note nor one already held.
+// D951: nothing reaches a parked track's session, neither a new row nor one already waiting.
 func TestAParkedTracksSessionGetsNoNote(t *testing.T) {
 	s := newStore(t)
-	heldNoteOnTrack(t, s, "alpha", "a1")
+	deskSessionOnTrack(t, s, "alpha", "a1")
+	if _, err := s.Post("a1", "desk", "note", "later", nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SetMode("alpha", "parked"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SendNote("a1", "desk", "go on", false, true); !errors.Is(err, ErrParked) {
-		t.Errorf("SendNote to a parked track: %v", err)
+	if _, err := s.Post("a1", "desk", "note", "go on", nil); !errors.Is(err, ErrParked) {
+		t.Errorf("Post to a parked track: %v", err)
 	}
-	notes, err := s.DeliverableNotes()
-	if err != nil || len(notes) != 0 {
-		t.Errorf("deliverable notes of a parked track: %+v, %v", notes, err)
+	if p, err := s.Pending("a1"); err != nil || len(p) != 0 {
+		t.Errorf("pending rows of a parked track: %+v, %v", p, err)
 	}
 	if track, err := s.ParkedSession("a1"); err != nil || track != "alpha" {
 		t.Errorf("ParkedSession = %q, %v", track, err)

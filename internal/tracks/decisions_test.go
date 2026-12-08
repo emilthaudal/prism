@@ -144,7 +144,7 @@ func TestDecideEachFormAndWaitPrintsTheDeskItsAnswers(t *testing.T) {
 	if out, code := do("decide", "D1", "2"); code != 0 || out != "answered D1: wait\n" {
 		t.Fatalf("option: %d %q", code, out)
 	}
-	if out, code := do("decide", "D2", "--text", "tomorrow, after standup", "--by", "desk"); code != 0 || out != "answered D2: tomorrow, after standup\n" {
+	if out, code := seenDo("decide", "D2", "--text", "tomorrow, after standup", "--by", "desk"); code != 0 || out != "answered D2: tomorrow, after standup\n" {
 		t.Fatalf("words: %d %q", code, out)
 	}
 	for name, args := range map[string]string{
@@ -605,7 +605,7 @@ func TestTheDeskDoesNotAnswerATrackAgentsQuestion(t *testing.T) {
 	card(t, th, "a", "focus", "ab12cd", "w", "1. Which index? 1) products 2) orders Recommend: 1")
 	agentIs(t, bin, "done", "")
 	importNow(t)
-	if out, code := do("decide", "D1", "1", "--by", "desk"); code == 0 || !strings.Contains(out, "desk does not answer") {
+	if out, code := seenDo("decide", "D1", "1", "--by", "desk"); code == 0 || !strings.Contains(out, "desk does not answer") {
 		t.Fatalf("desk answered an agent's question: %d %q", code, out)
 	}
 	if got, _ := os.ReadFile(filepath.Join(bin, "rex.sent")); len(got) != 0 {

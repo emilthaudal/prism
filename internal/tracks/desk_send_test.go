@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,16 +30,18 @@ type noteRow struct {
 	Delivered  bool
 }
 
-// notes are the notes sent to a session, oldest first, without the start prompt.
+// notes are the rows written for a session, oldest first, without the start prompt, once the
+// stream runner has taken in what it wrote.
 func notes(t *testing.T, session string) []noteRow {
 	t.Helper()
+	settleStreams()
 	db, err := sql.Open("sqlite", "file:"+dbPath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	rows, err := db.Query(`SELECT from_kind, text, held, delivered_at IS NOT NULL FROM messages
-		WHERE session_id = ? AND kind = 'note' AND text NOT LIKE '/track %' ORDER BY id`, session)
+		WHERE session_id = ? AND kind IN ('note', 'answer') AND text NOT LIKE '/track %' ORDER BY id`, session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,19 +66,16 @@ func fileText(t *testing.T, path string) string {
 func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Opened PR 12."})
-	if out, code := do("send", "cleanup", "  - also run the linter"); code != 0 || out != "delivered to cleanup\n" {
+	if out, code := seenDo("send", "cleanup", "  - also run the linter"); code != 0 || out != "sent to cleanup\n" {
 		t.Fatalf("send: %d %q", code, out)
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
-		t.Errorf("claude calls:\n%s", calls)
-	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "- also run the linter\n<end>\n" {
+	if n := delivered(t, bin); n != "- also run the linter\n<end>\n" {
 		t.Errorf("delivered text %q", n)
 	}
-	if n := notes(t, id); len(n) != 1 || n[0].From != "desk" || n[0].Held || !n[0].Delivered {
+	if n := notes(t, id); len(n) != 1 || n[0].From != "desk" || !n[0].Delivered {
 		t.Errorf("notes %+v", n)
 	}
-	// The typed prompt is the note, so the session stays the desk's.
+	// The prompt is the note, so the session stays the desk's.
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "- also run the linter"})
 	if s, _ := deskSessionRow(t, id); s.Owner != "desk" {
 		t.Errorf("the delivered note handed the session to Emil: %+v", s)
@@ -85,145 +83,35 @@ func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	// Emil sends too, by short id, from outside the desk.
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Linted."})
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	if out, code := do("send", "aaaaaaa1", "thanks"); code != 0 || out != "delivered to cleanup\n" {
+	if out, code := do("send", "aaaaaaa1", "thanks"); code != 0 || out != "sent to cleanup\n" {
 		t.Fatalf("send by short id: %d %q", code, out)
 	}
-	if n := notes(t, id); len(n) != 2 || n[1].From != "emil" || n[1].Text != "thanks" {
+	if n := notes(t, id); len(n) != 2 || n[1].From != "emil" || n[1].Text != "thanks" || !n[1].Delivered {
 		t.Errorf("notes %+v", n)
 	}
 }
 
-func TestSendTypesANoteIntoAWorkingSessionAndHoldsItOnlyWhileBlocked(t *testing.T) {
+// A session in a turn, or waiting on a prompt, takes each row at once: the stream runner writes
+// it beside the turn, and a row can't answer a prompt the way typed text could.
+func TestSendGoesIntoAWorkingOrBlockedSessionAtOnce(t *testing.T) {
 	id, bin := deskStarted(t)
-	// A working session takes each note at once as typed input, without a stop or a resume.
 	for _, text := range []string{"first thing", "second thing"} {
-		if out, code := do("send", "cleanup", text); code != 0 || out != "delivered to cleanup\n" {
+		if out, code := seenDo("send", "cleanup", text); code != 0 || out != "sent to cleanup\n" {
 			t.Fatalf("send %q: %d %q", text, code, out)
 		}
 	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\nattach aaaaaaa1\n" {
-		t.Errorf("claude calls:\n%s", calls)
+	bgHook(t, map[string]any{"hook_event_name": "Notification", "session_id": id, "message": "Claude needs your permission to use Bash"})
+	if out, code := seenDo("send", "cleanup", "third"); code != 0 || out != "sent to cleanup\n" {
+		t.Fatalf("send to a blocked session: %d %q", code, out)
 	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "first thing\n<end>\nsecond thing\n<end>\n" {
-		t.Errorf("typed text %q", n)
+	if n := delivered(t, bin); n != "first thing\n<end>\nsecond thing\n<end>\nthird\n<end>\n" {
+		t.Errorf("delivered %q", n)
 	}
-	if n := notes(t, id); len(n) != 2 || n[0].Held || !n[0].Delivered || n[1].Held || !n[1].Delivered {
+	if n := notes(t, id); len(n) != 3 || !n[0].Delivered || !n[1].Delivered || !n[2].Delivered {
 		t.Fatalf("notes %+v", n)
 	}
-	// A session waiting on a prompt holds the note: typing would answer the prompt.
-	os.Remove(filepath.Join(bin, "claude.calls"))
-	bgHook(t, map[string]any{"hook_event_name": "Notification", "session_id": id, "message": "Claude needs your permission to use Bash"})
-	for _, c := range [][]string{{"send", "cleanup", "third"}, {"send", "cleanup", "fourth"}} {
-		if out, code := do(c...); code != 0 || out != "held for cleanup: it waits on a prompt, so the note goes in when it stops\n" {
-			t.Fatalf("%v: %d %q", c, code, out)
-		}
-	}
-	if out, code := do("send", id, "only this", "--replace"); code != 0 || !strings.HasPrefix(out, "held for cleanup") {
-		t.Fatalf("replace: %d %q", code, out)
-	}
-	if n := notes(t, id); len(n) != 3 || n[2].Text != "only this" || !n[2].Held {
-		t.Fatalf("held: %+v", n)
-	}
-	if out := waitDesk(t); strings.Contains(out, "delivered") || exists(filepath.Join(bin, "claude.calls")) {
-		t.Fatalf("delivered to a blocked session:\n%s", out)
-	}
-	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "/track cleanup"})
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Done with the first part."})
-	if out := waitDesk(t); out != "delivered note to cleanup\ncleanup done: Done with the first part.\n" {
-		t.Fatalf("wait --desk:\n%s", out)
-	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "attach aaaaaaa1\n" {
-		t.Errorf("the watch's delivery: %q", calls)
-	}
-	if n := notes(t, id); len(n) != 3 || n[2].Held || !n[2].Delivered {
-		t.Errorf("after delivery: %+v", n)
-	}
-	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "only this"})
-	if s, _ := deskSessionRow(t, id); s.Owner != "desk" {
-		t.Errorf("the delivered note handed the session to Emil: %+v", s)
-	}
-}
-
-func TestANoteIsNotTypedIntoASessionShowingAPrompt(t *testing.T) {
-	id, bin := deskStarted(t)
-	if err := os.WriteFile(filepath.Join(bin, "claude.dialog"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "typing would answer") {
-		t.Fatalf("send: %d %q", code, out)
-	}
-	if n := fileText(t, filepath.Join(bin, "claude.notes")); n != "" {
-		t.Errorf("typed into a prompt: %q", n)
-	}
-	if n := notes(t, id); len(n) != 1 || !n[0].Held || n[0].Delivered {
-		t.Errorf("notes %+v", n)
-	}
-}
-
-func TestAFailedDeliveryKeepsTheNoteHeld(t *testing.T) {
-	id, bin := deskStarted(t)
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	if err := os.WriteFile(filepath.Join(bin, "claude.attachfail"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, code := do("send", "cleanup", "go on"); code == 0 || !strings.Contains(out, "No session matching") {
-		t.Fatalf("send: %d %q", code, out)
-	}
-	if n := notes(t, id); len(n) != 1 || !n[0].Held || n[0].Delivered {
-		t.Errorf("notes %+v", n)
-	}
-}
-
-// A desk session the restore after a restart reopened in a Rex pane runs in a terminal:
-// claude attach can't open it and claude stop can't end it, so its note is pasted into the
-// pane, while a turn runs too, and held while the agent waits on a prompt.
-func TestANoteForADeskSessionInARexPaneIsTypedIntoThePane(t *testing.T) {
-	id, bin := deskStarted(t)
-	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	agents := filepath.Join(bin, "claude.agents")
-	// The pane's agent is the session's own process, pid 4242, as sendStub's Rex reports it.
-	interactive := strings.Replace(fileText(t, agents), `"kind":"background"`, `"kind":"interactive"`, 1)
-	writeFile(t, agents, strings.Replace(interactive, `"pid":4001`, `"pid":4242`, 1))
-	if err := setMetas("cleanup", [][2]string{{"rex_session", ansSess}}); err != nil {
-		t.Fatal(err)
-	}
-	sendStub(t, bin)
-	agentIs(t, bin, "working", "")
-	if out, code := do("send", "cleanup", "line one\nline two"); code != 0 || out != "delivered to cleanup\n" {
-		t.Fatalf("send: %d %q", code, out)
-	}
-	if sent := fileText(t, filepath.Join(bin, "rex.sent")); sent != "\x1b[200~line one\nline two\x1b[201~" {
-		t.Errorf("typed %q", sent)
-	}
-	if calls := rexCalls(bin); !strings.Contains(calls, "send-key --session="+ansSess+" --block=block:bbb enter") {
-		t.Errorf("rex calls:\n%s", calls)
-	}
-	if calls := fileText(t, filepath.Join(bin, "claude.calls")); calls != "" {
-		t.Errorf("claude attach, stop or resume of a terminal session:\n%s", calls)
-	}
-	if n := notes(t, id); len(n) != 1 || n[0].Held || !n[0].Delivered {
-		t.Errorf("notes %+v", n)
-	}
-	// Enter at a permission prompt would answer it: the note stays held for the watch.
-	os.Remove(filepath.Join(bin, "rex.sent"))
-	agentIs(t, bin, "blocked", "permission")
-	if out, code := do("send", "cleanup", "next"); code == 0 || !strings.Contains(out, "waiting on a permission prompt") {
-		t.Fatalf("send to a blocked pane: %d %q", code, out)
-	}
-	if exists(filepath.Join(bin, "rex.sent")) {
-		t.Error("typed into a prompt")
-	}
-	if n := notes(t, id); len(n) != 2 || !n[1].Held || n[1].Delivered {
-		t.Errorf("notes %+v", n)
-	}
-	// A pane running another Claude, such as Emil's own, is never typed into.
-	agentIs(t, bin, "idle", "")
-	writeFile(t, agents, strings.Replace(fileText(t, agents), `"pid":4242`, `"pid":5555`, 1))
-	if out, code := do("send", "cleanup", "--now", "again"); code == 0 || !strings.Contains(out, "runs another Claude") {
-		t.Fatalf("send to another Claude's pane: %d %q", code, out)
-	}
-	if exists(filepath.Join(bin, "rex.sent")) {
-		t.Error("typed into another Claude")
+	if out := waitDesk(t); strings.Contains(out, "delivered") {
+		t.Errorf("the watch delivered something:\n%s", out)
 	}
 }
 
@@ -245,14 +133,11 @@ func TestSendRefusesASessionEmilTookOver(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll do this myself"})
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "ok"})
-	if out, code := do("send", "cleanup", "go on"); code != 1 || out != "tracks: refused: cleanup is Emil's\n" {
+	if out, code := seenDo("send", "cleanup", "go on"); code != 1 || out != "tracks: refused: cleanup is Emil's\n" {
 		t.Fatalf("send: %d %q", code, out)
 	}
-	if n := notes(t, id); len(n) != 0 || exists(filepath.Join(bin, "claude.calls")) {
+	if n := notes(t, id); len(n) != 0 || delivered(t, bin) != "" {
 		t.Errorf("a refused send left %+v", n)
-	}
-	if out, code := do("send", "cleanup", "go on", "--replace"); code != 1 || !strings.Contains(out, "Emil's") {
-		t.Errorf("send --replace: %d %q", code, out)
 	}
 }
 
@@ -339,22 +224,6 @@ func TestAPermissionPromptOfADeskSessionBecomesAQuestionTheDeskAnswers(t *testin
 	id, _ := deskStarted(t)
 	setTier(t, "cleanup", "2: product code")
 	fastPermission(t, "1m")
-	settings := fileText(t, deskSettingsPath("cleanup"))
-	exe, _ := os.Executable()
-	var doc struct {
-		Hooks map[string][]struct {
-			Hooks []struct {
-				Command string
-				Timeout int
-			} `json:"hooks"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal([]byte(settings), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if p := doc.Hooks["PermissionRequest"]; len(p) == 0 || p[0].Hooks[0].Command != shellJoin([]string{exe, "permission"}) || p[0].Hooks[0].Timeout != 3600 {
-		t.Errorf("PermissionRequest hooks: %+v", p)
-	}
 	seen := map[string]deskSeen{}
 	if _, err := pollDesk(seen, true); err != nil {
 		t.Fatal(err)
@@ -407,7 +276,7 @@ func TestTheDeskLeavesPermissionsOnTier3AndOnEmilsSessionsToEmil(t *testing.T) {
 			t.Errorf("the desk answered %s on tier 3: %d %q", a, code, out)
 		}
 	}
-	if out, code := do("decide", "D1", "1", "--by", "desk"); code != 1 || !strings.Contains(out, "not tier 1 or 2") {
+	if out, code := seenDo("decide", "D1", "1", "--by", "desk"); code != 1 || !strings.Contains(out, "not tier 1 or 2") {
 		t.Errorf("tracks decide let the desk answer on tier 3: %d %q", code, out)
 	}
 	setTier(t, "cleanup", "2: product code")
