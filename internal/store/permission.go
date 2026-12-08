@@ -105,6 +105,25 @@ func (s *Store) SessionOwner(id string) (owner, parent string, err error) {
 	return owner, parent, err
 }
 
+// UnseenPrompt is the open track of background session id when no open question of the session
+// is in front of Emil: a prompt it shows then waits in a terminal nobody looks at. Empty when the
+// session has no open track, is not in the background, or a question already asks for it.
+func (s *Store) UnseenPrompt(id string) (track string, err error) {
+	if s.stale {
+		return "", ErrStale
+	}
+	err = s.read(func(q querier) error {
+		err := q.QueryRow(`SELECT t.name FROM sessions s JOIN tracks t ON t.id = s.track_id
+			WHERE s.id = ? AND s.host = 'background' AND t.closed_at IS NULL AND NOT EXISTS (
+				SELECT 1 FROM questions WHERE session_id = s.id AND answered_at IS NULL AND closed_at IS NULL)`, id).Scan(&track)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return track, err
+}
+
 // DeskQuestions are the questions an agent of a session the desk owns asks outside its card,
 // open or closed at or after since.
 func (s *Store) DeskQuestions(since time.Time) ([]Question, error) {

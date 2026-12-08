@@ -176,3 +176,44 @@ func TestAPromptQuestionKeepsTheWholeTextOrSaysItIsCut(t *testing.T) {
 		t.Fatalf("waiting_for grew: %d", len([]rune(got)))
 	}
 }
+
+// 8 Dec: as-1996 and as-1997 sat on Conveyor approvals that never reached Prism. A prompt Claude
+// Code shows with no question asking Emil for it becomes an ask on the track's card.
+func TestAPromptNoQuestionShowsBecomesAnAskOnTheCard(t *testing.T) {
+	id, _ := deskStarted(t)
+	fastPermission(t, "1m")
+	asks := func() (out []string) {
+		t.Helper()
+		var v store.View
+		if err := withBareStore(func(st *store.Store) (err error) { v, err = st.Get("cleanup"); return err }); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range v.Asks {
+			out = append(out, a.Text)
+		}
+		return out
+	}
+	notify := func() {
+		bgHook(t, map[string]any{"hook_event_name": "Notification", "session_id": id, "notification_type": "elicitation_dialog", "message": "Claude Code needs your input"})
+	}
+	// While a hook holds the prompt as Emil's question, Claude Code's own notice adds nothing.
+	got := askApproval(t, id, "url")
+	questionOf(t, map[string]deskSeen{})
+	notify()
+	if a := asks(); len(a) != 0 {
+		t.Errorf("an ask beside the open question: %q", a)
+	}
+	t.Setenv("REX_SESSION", "")
+	if out, code := do("decide", "D1", "1"); code != 0 {
+		t.Fatalf("Emil's answer: %d %q", code, out)
+	}
+	<-got
+	// A form is left to Claude's own prompt, so its notice is the only sign of it.
+	<-askApproval(t, id, "form")
+	notify()
+	notify()
+	want := "Session " + shortID(id) + " waits on a prompt Prism can't show (Claude Code needs your input); Emil answers it in the terminal with claude attach " + shortID(id) + ". 1) done 2) not now. Recommend: 1"
+	if a := asks(); len(a) != 1 || a[0] != want {
+		t.Errorf("asks %q, want one %q", a, want)
+	}
+}

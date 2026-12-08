@@ -3,6 +3,7 @@ package tracks
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,4 +191,34 @@ func sessionHook(e store.SessionEvent, start time.Time) error {
 		return errNoHookTime
 	}
 	return withBareStore(func(st *store.Store) error { return st.SessionHook(e) }, store.WithBusyTimeout(min(hookLockWait, left)))
+}
+
+// askUnseenPrompt puts a prompt a background session shows on its track's card as an ask, when
+// no question of the session asks Emil for it. Claude Code notifies only once the prompt is on
+// screen, which a permission or elicitation hook that holds it as a question prevents: so a
+// notification with no open question is a prompt nobody sees, as as-1996's and as-1997's Conveyor
+// approvals were on 8 Dec. A usage limit or a finished sign-in asks nothing of Emil.
+func askUnseenPrompt(kind string, e store.SessionEvent, start time.Time) error {
+	left := hookBudget - time.Since(start)
+	if e.Event != store.SessionBlocked || kind == "auth_success" || store.UsageLimited(e.WaitingFor) || left <= 0 {
+		return nil
+	}
+	return withBareStore(func(st *store.Store) error {
+		track, err := st.UnseenPrompt(e.ID)
+		if err != nil || track == "" {
+			return err
+		}
+		return st.AddAsk(track, unseenPromptAsk(e.ID, e.WaitingFor))
+	}, store.WithBusyTimeout(min(hookLockWait, left)))
+}
+
+// unseenPromptAsk is the ask for a prompt Prism could not show; the same prompt makes the same
+// text, so a repeated notification adds no second ask.
+func unseenPromptAsk(session, message string) string {
+	what := oneLine(message)
+	if what == "" {
+		what = "a prompt"
+	}
+	return fmt.Sprintf("Session %s waits on a prompt Prism can't show (%s); Emil answers it in the terminal with claude attach %s. 1) done 2) not now. Recommend: 1",
+		shortID(session), what, shortID(session))
 }

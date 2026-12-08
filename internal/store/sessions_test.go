@@ -232,6 +232,8 @@ func TestPromptHandsADeskSessionToEmilUnlessTheDeskDeliveredIt(t *testing.T) {
 
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "run the tests\n"})
 	eq(t, "a delivered message", session(t, s, "d1").Owner, "desk")
+	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "\n\n<pasted_content id=\"5cfd\">\nrun the tests\n</pasted_content id=\"5cfd\">\n"})
+	eq(t, "a delivered message typed in as a paste", session(t, s, "d1").Owner, "desk")
 
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "old note"})
 	eq(t, "a message delivered 20 minutes ago", session(t, s, "d1").Owner, "emil")
@@ -313,6 +315,8 @@ func TestHarnessPromptKeepsADeskSessionTheDesks(t *testing.T) {
 		"Events:\n- a1 stopped",
 		"Emil answered D12: 1",
 		"[desk] carry on",
+		// 8 Dec: a note typed into a running session arrives as a bracketed paste, wrapped in tags.
+		"\n\n<pasted_content id=\"02da\">\n[check] pr 222 approved\n\n[check] ci main green\n</pasted_content id=\"02da\">\n",
 	} {
 		hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: p})
 		eq(t, "after "+p, session(t, s, "d1").Owner, "desk")
