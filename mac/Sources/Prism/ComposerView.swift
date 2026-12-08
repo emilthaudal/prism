@@ -459,7 +459,8 @@ struct EvidenceList: View {
                 (Text(Theme.markdown(line.text)) + Text(line.source.map { " · \($0)" } ?? "").foregroundStyle(.tertiary))
                     .font(.body)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // No fixed height: measured at a narrow width it grew taller than the window, which then drew
+                    // off both ends with the sidebar under the traffic lights (D942, 8 Dec), as QuestionTextView's title did.
                     .textSelection(.enabled)
             }
         }
