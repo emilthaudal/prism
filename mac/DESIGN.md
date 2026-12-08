@@ -19,7 +19,7 @@ nothing outside them:
 | `prismMeta` / `.subheadline` | 11 pt, tabular digits | Times, ages, counts, stats, labels beside text |
 | `prismMono`, `prismCode`, `prismID` | 11 / 13 pt SF Mono | Code spans, ids, branches |
 
-**Hierarchy lever: tone.** Weight is kept for titles and decisions. Everything else ranks by ink, muted or faint,
+**Hierarchy lever: tone.** Weight is kept for titles and decisions. Everything else ranks by tone: ink, `.secondary`, `.tertiary`;
 and a row leads with its name in ink, the rest in `.secondary` (`queue-api finished`), as Rex does it.
 
 ## Palette
@@ -32,7 +32,7 @@ Ink carries a cool violet cast (`#141418`, not `#000`). Text that follows ink us
 | `ink` | `#141418` | `#F1F1F4` | Text that leads; Emil's own bubbles; the primary button |
 | `.secondary` | system | system | Text that follows: the rest of a row, details, labels |
 | `.tertiary` | system | system | Hints, placeholders, what is not live |
-| `accent` | being picked | being picked | What acts or is chosen: a staged answer, the selected card, a link. Never the Mac's blue (see below) |
+| `accent` | being picked | being picked | What acts or is chosen: a staged answer, the selected card, a link (see below) |
 | `question` | `#D61F69` | `#FF2E7E` | **Only** a decision waiting for Emil: its mark, pill and count |
 | `alert` | `#D63A1A` | `#FF6B4A` | Something failed |
 | `warn` | `#B26A00` | `#F5A524` | Usage past 75 %, queued, a notice to read |
