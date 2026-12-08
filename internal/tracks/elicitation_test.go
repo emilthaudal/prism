@@ -207,7 +207,7 @@ func TestAPromptNoQuestionShowsBecomesAnAskOnTheCard(t *testing.T) {
 	<-askApproval(t, id, "form")
 	notify()
 	notify()
-	want := "Session " + shortID(id) + " waits on a prompt Prism can't show (Claude Code needs your input); Emil answers it in the terminal with claude attach " + shortID(id) + ". 1) done 2) not now. Recommend: 1"
+	want := "Session " + shortID(id) + " waits on a prompt Prism can't show (Claude Code needs your input); Emil answers it in the session itself (Open in Rex). 1) done 2) not now. Recommend: 1"
 	if a := asks(); len(a) != 1 || a[0] != want {
 		t.Errorf("asks %q, want one %q", a, want)
 	}

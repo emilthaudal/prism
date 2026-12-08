@@ -19,9 +19,8 @@ import (
 const (
 	// deskSorterEnv set to "off" sends every done report to the desk, as before EMI-512.
 	deskSorterEnv = "TRACKS_DESK_SORTER"
-	// deliveredNote and startedFromQueue begin and join the watch's lines for a held note that
-	// went out and a queued start that began: news to the desk, never work for it.
-	deliveredNote    = "delivered note to "
+	// startedFromQueue joins the watch's line for a queued start that began: news to the desk,
+	// never work for it.
 	startedFromQueue = " started from the queue as "
 )
 
@@ -140,9 +139,6 @@ func (r *deskRunner) sortDone(evs []deskEvent) map[int]bool {
 
 // heldLine is the label of a watch line that never needs the desk, "" for any other line.
 func heldLine(line string) string {
-	if label, ok := strings.CutPrefix(line, deliveredNote); ok {
-		return "note delivered to " + label
-	}
 	// The track name has no spaces, so a report that quotes the phrase is never taken for one.
 	if track, _, ok := strings.Cut(line, startedFromQueue); ok && track != "" && !strings.ContainsAny(track, " :") {
 		return track + " started from the queue"

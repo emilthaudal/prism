@@ -102,9 +102,8 @@ func TestADoneTheCardSaysMayNeedTheDeskSkipsTheSorter(t *testing.T) {
 	}
 }
 
-func TestDeliveredNotesAndQueuedStartsAreHeld(t *testing.T) {
+func TestQueuedStartsAreHeld(t *testing.T) {
 	for line, want := range map[string]string{
-		deliveredNote + "cleanup":                          "note delivered to cleanup",
 		"cleanup" + startedFromQueue + "aaaaaaa1":          "cleanup started from the queue",
 		"cleanup started from the queue, but: no slot":     "",
 		"could not deliver note to cleanup, it stays held": "",

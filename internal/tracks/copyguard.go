@@ -91,7 +91,7 @@ func blockCopy(h hookInput, start time.Time) bool {
 		return false
 	}
 	id := shortID(orig.ID)
-	how := fmt.Sprintf("Talk to it with claude attach %s; or stop it (claude stop %s) and resume it again", id, id)
+	how := fmt.Sprintf("Work in it with tracks rex %s, or stop it in Prism and resume it again", orig.Track)
 	if orig.Host == "rex" {
 		how = "Work in its Rex pane, or end it first"
 	}

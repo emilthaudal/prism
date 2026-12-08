@@ -332,7 +332,7 @@ func TestBackgroundSessionReadOnly(t *testing.T) {
 		t.Fatalf("t did not take over: %v", p)
 	}
 	tm.pump()
-	if s := tm.screen(); !strings.Contains(s, "run claude attach 3f91c2aa") || !strings.Contains(s, "emil ◐ now") {
+	if s := tm.screen(); !strings.Contains(s, "run tracks rex 3f91c2aa") || !strings.Contains(s, "emil ◐ now") {
 		t.Fatalf("takeover not shown\n%s", s)
 	}
 	tm.press("g")

@@ -377,7 +377,7 @@ func TestAnUnansweredPermissionTimesOutIntoAnAskForEmil(t *testing.T) {
 		t.Errorf("no ask for Emil on the card: %v %+v", err, v.Asks)
 	}
 	lines, err := pollDesk(seen, false)
-	if err != nil || len(lines) != 1 || lines[0] != "cleanup D1 closed: timed out: answer with claude attach aaaaaaa1" {
+	if err != nil || len(lines) != 1 || lines[0] != "cleanup D1 closed: "+promptTimeoutNote {
 		t.Errorf("after the timeout: %v %q", err, lines)
 	}
 	if out, code := do("permission-answer", "D1", "allow"); code == 0 || !strings.Contains(out, "closed") {

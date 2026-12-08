@@ -353,7 +353,7 @@ func (b *streamBridge) decide(ctx context.Context, r streamrun.Request) streamru
 		} `json:"hookSpecificOutput"`
 	}
 	if json.Unmarshal(out.Bytes(), &h) != nil || h.Specific.Decision.Behavior == "" {
-		return streamrun.Decision{Message: "Nobody answered this permission prompt. Stop and wait for a note."}
+		return streamrun.Decision{Message: "Nobody answered this permission prompt, and it could not be put on your card. Go on without it if a safe, reversible choice exists and say which you took; else write it as an ask on your card and end your turn."}
 	}
 	d := h.Specific.Decision
 	return streamrun.Decision{Allow: d.Behavior == "allow", Message: d.Message, UpdatedPermissions: d.UpdatedPermissions}
@@ -362,9 +362,12 @@ func (b *streamBridge) decide(ctx context.Context, r streamrun.Request) streamru
 // askUser answers an AskUserQuestion from the decision queue, as tracks permission does for a
 // --bg session.
 func (b *streamBridge) askUser(r streamrun.Request) streamrun.Decision {
-	updated, ok := askUserAnswers(b.session, r.Input, permissionWait(), "timed out")
+	updated, ok := askUserAnswers(b.session, r.Input, permissionWait(), promptTimeoutNote)
 	if !ok {
-		return streamrun.Decision{Message: "Nobody answered the question. Stop and wait for a note."}
+		if b.track != "" && askOnCard(b.track, r.Input) == nil {
+			return streamrun.Decision{Message: "Nobody answered in time. The question is now an ask on your card; end your turn. Emil's answer arrives as a message."}
+		}
+		return streamrun.Decision{Message: "Nobody answered in time, and the question could not be put on your card. Go on without it if a safe, reversible choice exists and say which you took; else write it as an ask on your card and end your turn."}
 	}
 	return streamrun.Decision{Allow: true, UpdatedInput: updated}
 }

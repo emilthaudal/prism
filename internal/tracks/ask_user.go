@@ -13,7 +13,7 @@ import (
 
 // askUserTool is Claude Code's tool that asks the user questions with options. In a session
 // the desk owns it reaches tracks permission as a PermissionRequest; an allow that carries the
-// answers in updatedInput answers it, so the session goes on without claude attach.
+// answers in updatedInput answers it, so the session goes on without Emil typing into it.
 const askUserTool = "AskUserQuestion"
 
 // isAskUser is a question an AskUserQuestion of a desk session asked. Only a hook's prompt
@@ -89,6 +89,31 @@ func askUserAnswers(session string, input json.RawMessage, wait time.Duration, t
 	return updated, err == nil
 }
 
+// askOnCard puts each question of a timed-out AskUserQuestion on the track's card as an ask, so
+// Emil's answer reaches the session as a message.
+func askOnCard(track string, input json.RawMessage) error {
+	var qs askUserInput
+	if err := json.Unmarshal(input, &qs); err != nil {
+		return err
+	}
+	return withBareStore(func(st *store.Store) error {
+		for _, q := range qs.Questions {
+			labels := make([]string, len(q.Options))
+			for i, o := range q.Options {
+				labels[i] = o.Label
+			}
+			text := "Question timed out, the session was told to wait: " + q.Question
+			if len(labels) > 0 {
+				text += " Options: " + strings.Join(labels, " / ") + "."
+			}
+			if err := st.AddAsk(track, text); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // closePrompts closes questions that will never be answered, with note as why.
 func closePrompts(ids []int64, note string) {
 	_ = withBareStore(func(st *store.Store) error {
@@ -103,9 +128,9 @@ func closePrompts(ids []int64, note string) {
 
 // askUserCmd is tracks permission for an AskUserQuestion of a session the desk owns: it asks
 // the questions in the queue and allows the tool with the answers. Unanswered, it prints
-// nothing, so the session's own picker stays for claude attach; a loop session's is denied.
+// nothing, so the session's own picker stays open; a loop session's is denied.
 func askUserCmd(h hookInput, out io.Writer) {
-	wait, timeoutNote := permissionWait(), "timed out: answer with claude attach "+shortID(h.SessionID)
+	wait, timeoutNote := permissionWait(), promptTimeoutNote
 	loop := isLoopSession(h.SessionID)
 	if loop {
 		wait, timeoutNote = loopPermissionWait, loopDenyNote

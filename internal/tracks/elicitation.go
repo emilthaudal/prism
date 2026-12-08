@@ -74,8 +74,8 @@ func elicitationWaitingFor(server, message string) string {
 // elicitationCmd is the Elicitation hook of a session the desk started. For an approval page
 // (mode url) of a session the desk owns, it marks the session blocked, asks Emil with the page
 // as the question's link, waits for his answer and prints accept or decline. A form, a session
-// Emil took over, or no answer in time prints nothing, so Claude Code's own prompt stays for
-// claude attach. It never fails: Claude Code would show a failed hook.
+// Emil took over, or no answer in time prints nothing, so Claude Code's own prompt stays
+// open. It never fails: Claude Code would show a failed hook.
 func elicitationCmd(in io.Reader, out io.Writer) {
 	defer func() { recover() }()
 	start := time.Now()
@@ -100,7 +100,7 @@ func elicitationCmd(in io.Reader, out io.Writer) {
 	if err != nil || !ok {
 		return
 	}
-	wait, timeoutNote := elicitationWait(), "timed out: answer with claude attach "+shortID(h.SessionID)
+	wait, timeoutNote := elicitationWait(), promptTimeoutNote
 	loop := isLoopSession(h.SessionID)
 	if loop {
 		wait, timeoutNote = loopPermissionWait, loopDenyNote

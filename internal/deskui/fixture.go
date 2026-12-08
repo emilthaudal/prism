@@ -248,7 +248,7 @@ func (f *Fixture) Post(_ context.Context, path string, body any) ([]byte, error)
 		switch parts[2] {
 		case "takeover":
 			s.Owner = "emil"
-			resp, _ = json.Marshal(map[string]string{"command": "claude attach " + s.Short})
+			resp, _ = json.Marshal(map[string]string{"command": "tracks rex " + s.Short})
 		case "giveback":
 			s.Owner = "desk"
 		case "seen":

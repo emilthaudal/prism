@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -95,9 +94,6 @@ func serveHub(t *testing.T, src serveSource) (*hub, serveClient) {
 func liveHome(t *testing.T) (*deskRunner, serveClient) {
 	t.Helper()
 	actsHome(t, "2: product code")
-	old := attachInRex
-	t.Cleanup(func() { attachInRex = old })
-	attachInRex = func(context.Context, string, string, string) error { return errors.New("no Rex") }
 	desk := newDeskRunner(io.Discard)
 	_, c := serveHub(t, newLiveSource(desk))
 	return desk, c
@@ -270,19 +266,8 @@ func TestServeOpenAttachesToTheDesksBackgroundSession(t *testing.T) {
 	}
 	solo := c.snapshot().Tracks
 	trackID := solo[len(solo)-1].ID
-	if code, v := c.post("/v1/tracks/"+trackID+"/open", ""); code != 200 || v["command"] != "claude attach aaaaaaa1" {
-		t.Errorf("open without Rex: %d %v", code, v)
-	}
-	var attached []string
-	attachInRex = func(_ context.Context, label, cwd, short string) error {
-		attached = append(attached, label, cwd, short)
-		return nil
-	}
-	if code, v := c.post("/v1/tracks/"+trackID+"/open", ""); code != 200 || len(v) != 0 {
-		t.Errorf("open: %d %v", code, v)
-	}
-	if !slices.Equal(attached, []string{"solo", "/work/solo", "aaaaaaa1"}) {
-		t.Errorf("attached %v", attached)
+	if code, _ := c.post("/v1/tracks/"+trackID+"/open", ""); code != http.StatusConflict {
+		t.Errorf("open a session prism server does not run: %d", code)
 	}
 	if s, _ := deskSessionRow(t, id); s.Owner != "desk" {
 		t.Errorf("opening it took it over: %+v", s)
@@ -301,8 +286,8 @@ func TestServeSessionActions(t *testing.T) {
 	if code, _ := c.post("/v1/sessions/"+id+"/seen", ""); code != 200 {
 		t.Errorf("seen: %d", code)
 	}
-	if code, v := c.post("/v1/sessions/"+id+"/takeover", ""); code != 200 || v["command"] != "claude attach aaaaaaa1" {
-		t.Errorf("takeover without Rex: %d %v", code, v)
+	if code, v := c.post("/v1/sessions/"+id+"/takeover", ""); code != 200 || len(v) != 0 {
+		t.Errorf("takeover: %d %v", code, v)
 	}
 	s, _ := deskSessionRow(t, id)
 	if s.Owner != "emil" || s.SeenAt.IsZero() {
