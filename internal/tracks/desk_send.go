@@ -336,7 +336,9 @@ func deliverHeld(seen map[string]deskSeen) ([]string, error) {
 		return nil, err
 	}
 	for _, n := range notes {
-		key := "note:" + strconv.FormatInt(n.ID, 10)
+		// Keyed on the session too: a note freshStart moved to a fresh session is a new delivery
+		// there, not one this watch already tried (it sat held until another send pushed it).
+		key := "note:" + strconv.FormatInt(n.ID, 10) + ":" + n.Session.ID
 		if _, tried := seen[key]; tried {
 			continue
 		}
