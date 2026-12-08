@@ -70,7 +70,7 @@ func fakeSessionClaude() {
 		}
 		bg := strings.Contains(text, "BG")
 		if bg {
-			_ = out.Encode(map[string]any{"type": "system", "subtype": "task_started", "task_id": "t1", "session_id": id})
+			_ = out.Encode(map[string]any{"type": "system", "subtype": "task_started", "task_id": "t1", "task_type": "local_agent", "description": "inventory", "session_id": id})
 		}
 		_ = out.Encode(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "echo: " + text, "session_id": id})
 		if bg {
@@ -420,6 +420,15 @@ func TestATurnClaudeStartsItselfIsVerifiedAndReported(t *testing.T) {
 	if d := p.b.idleFor(time.Now().Add(time.Hour)); d != 0 {
 		t.Errorf("idle for %v while its background task runs", d)
 	}
+	// The subagent holds the session busy, as SubagentStart does for a --bg session, so the watch
+	// neither starts a fresh session over it nor counts it idle (as-1865: 440cead3's died), and a
+	// restart waits for it.
+	if a := streamAgents(t, id); len(a) != 1 || a[0].Status != "working" || a[0].Name != "inventory" {
+		t.Errorf("subagents while it runs: %+v", a)
+	}
+	if !p.b.busy() {
+		t.Error("not busy while its subagent runs")
+	}
 	eventually(t, "the turn Claude Code started", func() bool {
 		s, _ := deskSessionRow(t, id)
 		return s.Status == "done" && s.LastAnswer == "bg finished"
@@ -427,6 +436,9 @@ func TestATurnClaudeStartsItselfIsVerifiedAndReported(t *testing.T) {
 	eventually(t, "verify on that turn", func() bool { mu.Lock(); defer mu.Unlock(); return slices.Contains(verified, "bg finished") })
 	if p.b.idleFor(time.Now().Add(time.Hour)) == 0 {
 		t.Error("not idle once the background task and its turn ended")
+	}
+	if a := streamAgents(t, id); len(a) != 1 || a[0].Status != "done" {
+		t.Errorf("subagents once it ended: %+v", a)
 	}
 }
 
@@ -530,4 +542,14 @@ func TestAnUnreadableStoreClosesNoStreamSession(t *testing.T) {
 	if _, ok := readStream(id); !ok || !st.running(id) {
 		t.Errorf("the tick closed the session: record %v, running %v", ok, st.running(id))
 	}
+}
+
+// streamAgents are session id's subagents as the store has them.
+func streamAgents(t *testing.T, id string) []store.Subagent {
+	t.Helper()
+	var all []store.Subagent
+	if err := withBareStore(func(st *store.Store) (err error) { all, err = st.Subagents(); return err }); err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(a store.Subagent) bool { return a.Session != id })
 }

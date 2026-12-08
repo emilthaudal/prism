@@ -63,6 +63,11 @@ func TestADeskSessionPastAMilestoneGoesOnInAFreshSession(t *testing.T) {
 	if s, ok := deskSessionRow(t, fresh); !ok || s.Owner != "desk" || s.Track != "cleanup" || s.ParentID != deskClaude {
 		t.Fatalf("the fresh session's row: %+v %v", s, ok)
 	}
+	// The ended session is stopped before its SessionEnd hook comes, so the fresh one can bind
+	// the track (as-1865: bb43be73's bind was refused while 440cead3 still looked alive).
+	if s, _ := deskSessionRow(t, id); s.Host != "stopped" {
+		t.Errorf("the ended session's host: %q", s.Host)
+	}
 	if n := notes(t, id); len(n) != 1 || n[0].Text != "CI is red" {
 		t.Errorf("the held note stayed on the ended session: %+v", n)
 	}

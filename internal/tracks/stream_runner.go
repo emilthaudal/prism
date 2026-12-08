@@ -166,6 +166,16 @@ func (b *streamBridge) event(e streamrun.Event) {
 		b.mu.Unlock()
 	case "replay":
 		b.echoed(e.Text)
+	case "task_started":
+		// A subagent gets a row of its own, as SubagentStart writes for a --bg session, so the
+		// watch sees the session as busy while it runs: no fresh start, no note typed over it.
+		if e.Task.Agent() {
+			b.hook(store.SessionEvent{Event: store.SessionAgentStart, AgentID: e.Task.ID, AgentName: e.Task.Description})
+		}
+	case "task_ended":
+		if e.Task.Agent() {
+			b.hook(store.SessionEvent{Event: store.SessionAgentStop, AgentID: e.Task.ID, AgentName: e.Task.Description})
+		}
 	case "status":
 		b.mu.Lock()
 		b.status, b.active = e.Status, time.Now()
@@ -232,8 +242,20 @@ func (b *streamBridge) endTurn(turn int, answer string) {
 	}
 	b.mu.Unlock()
 	if current {
-		b.hook(store.SessionEvent{Event: store.SessionStop, LastAnswer: answer})
+		b.hook(stopEvent(answer, b.sess.Tasks()))
 	}
+}
+
+// stopEvent is the Stop a --bg session's hook would write with tasks still running: its
+// subagents stay working, and its shells and other tasks are watchers (EMI-516).
+func stopEvent(answer string, tasks []streamrun.Task) store.SessionEvent {
+	e := store.SessionEvent{Event: store.SessionStop, LastAnswer: answer, BackgroundTasks: len(tasks)}
+	for _, t := range tasks {
+		if !t.Agent() && t.ID != "" {
+			e.Watchers = append(e.Watchers, store.BgTask{ID: t.ID, Name: strings.TrimPrefix(t.Type, "local_") + ": " + t.Description})
+		}
+	}
+	return e
 }
 
 // expect notes a note written to the session, to stamp delivered when it comes back.
@@ -263,8 +285,10 @@ func (b *streamBridge) echoed(text string) {
 	_ = withBareStore(func(st *store.Store) error { return st.NoteEchoed(n.id) })
 }
 
-// exited holds again the notes the process never echoed, so the next delivery sends them.
+// exited holds again the notes the process never echoed, so the next delivery sends them, and
+// forgets the subagents and watchers that ended with the process.
 func (b *streamBridge) exited() {
+	_ = withBareStore(func(st *store.Store) error { return st.EndSubagents(b.session) })
 	b.mu.Lock()
 	notes := b.notes
 	b.notes = nil
@@ -280,8 +304,12 @@ func (b *streamBridge) setQuiet() {
 	b.quiet = true
 }
 
-// busy is whether the session is in a turn, or verify runs on the one that ended.
+// busy is whether the session is in a turn, verify runs on the one that ended, or a background
+// task it started still runs: a restart would end that task with the process.
 func (b *streamBridge) busy() bool {
+	if b.sess.Background() > 0 {
+		return true
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.status == streamrun.Working || b.status == streamrun.Blocked || b.verifying
