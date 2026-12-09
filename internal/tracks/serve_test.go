@@ -94,6 +94,7 @@ func serveHub(t *testing.T, src serveSource) (*hub, serveClient) {
 func liveHome(t *testing.T) (*deskRunner, serveClient) {
 	t.Helper()
 	actsHome(t, "2: product code")
+	deskDrives(t)
 	desk := newDeskRunner(io.Discard)
 	_, c := serveHub(t, newLiveSource(desk))
 	return desk, c

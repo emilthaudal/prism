@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -83,6 +84,40 @@ func TestDecideEachFormAndClose(t *testing.T) {
 	_ = s.MarkDelivered([]int64{1})
 	if undone, _ := s.UndeliveredAnswers(); len(undone) != 1 {
 		t.Fatalf("undelivered after delivery %d, want 1", len(undone))
+	}
+}
+
+func TestATrackEmilRunsInRexRaisesNoDecisions(t *testing.T) {
+	s := newStore(t)
+	mustTrack(t, s, "alpha")
+	card := func(asks ...string) {
+		t.Helper()
+		if _, err := s.Card("alpha", CardUpdate{Asks: asks, Where: ptr("w")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	card("Ship it yes/no? Recommend: yes")
+	if qs, _ := s.OpenQuestions(); len(qs) != 1 {
+		t.Fatalf("%d open before the bind, want 1", len(qs))
+	}
+	if _, err := s.Bind("alpha", "session:rex-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	card("Ship it yes/no? Recommend: yes", "Which index: 1) products 2) orders? Recommend: 2")
+	if qs, _ := s.OpenQuestions(); len(qs) != 0 {
+		t.Fatalf("%d open on a track Emil runs in Rex, want 0: %v", len(qs), qs)
+	}
+	if _, err := s.AddQuestion(QuestionSpec{Track: "alpha", From: "desk", Question: "Merge?", Options: twoOptions(), Recommended: 1}); !errors.Is(err, ErrEmilsTrack) {
+		t.Fatalf("decision add on a track Emil runs: %v, want ErrEmilsTrack", err)
+	}
+	// Handed to the desk, the asks it never raised are decisions; the one closed while Emil had it stays closed.
+	if _, err := s.db.Exec(`INSERT INTO sessions (id, track_id, owner, host, created_at, updated_at)
+		SELECT 'd1', id, 'desk', 'background', '2030-01-01T00:00:00.000000000Z', '2030-01-01T00:00:00.000000000Z' FROM tracks WHERE name = 'alpha'`); err != nil {
+		t.Fatal(err)
+	}
+	card("Ship it yes/no? Recommend: yes", "Which index: 1) products 2) orders? Recommend: 2", "A third? Recommend: yes")
+	if qs, _ := s.OpenQuestions(); len(qs) != 2 || qs[0].Question != "Which index:" || qs[1].Question != "A third?" {
+		t.Fatalf("open once the desk has it: %v, want Which index and A third", qs)
 	}
 }
 

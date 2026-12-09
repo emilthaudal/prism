@@ -277,14 +277,14 @@ func TestEmilTakingADeskSessionOverClosesItsPromptsAndTheDecisionsOfItsAsks(t *t
 	hookSession(t, s, SessionEvent{Event: SessionPrompt, ID: "d1", Prompt: "I'll sign in myself"})
 	// EMI-521: Emil answers the session's prompt and its card asks in it, so both leave the queue.
 	eq(t, "after Emil typed into it", open(), []string{"beta:Ship it?"})
-	// EMI-528: a new ask raises a decision whoever owns the session.
+	// A new ask on the track Emil took over stays in his session; the desk's track still raises one.
 	if err := s.AddAsk("alpha", "Which region? 1) eu 2) us. Recommend: 1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AddAsk("beta", "Which flag? 1) a 2) b. Recommend: 1"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, "new asks", open(), []string{"beta:Ship it?", "alpha:Which region?", "beta:Which flag?"})
+	eq(t, "new asks", open(), []string{"beta:Ship it?", "beta:Which flag?"})
 	// The card keeps the asks.
 	if v, err := s.Get("alpha"); err != nil || len(v.Asks) != 2 {
 		t.Fatalf("alpha's card asks: %+v, %v", v.Asks, err)

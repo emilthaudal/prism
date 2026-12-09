@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"database/sql"
 	"encoding/json"
 	"io"
 	"os"
@@ -176,6 +177,7 @@ func TestAnAnswerToATrackAgentsQuestionGoesWhereTheAnswerToItsAskGoes(t *testing
 	card(t, th, "a", "focus", "ab12cd", "w", "1. Which index? 1) products 2) orders Recommend: 1")
 	agentIs(t, bin, "done", "")
 	importNow(t)
+	deskDrives(t)
 	if out, code := do("decisions"); code != 0 || !strings.Contains(out, "D1") || !strings.Contains(out, "1 products") {
 		t.Fatalf("mirrored question not listed: %d %q", code, out)
 	}
@@ -200,6 +202,7 @@ func TestAnAnswerThatCannotBeDeliveredForAnotherReasonLeavesTheQuestionOpen(t *t
 	agentIs(t, bin, "idle", "")
 	os.WriteFile(filepath.Join(bin, "fg"), []byte(`{"foreground":{"pid":99892,"name":"zsh"}}`), 0o644)
 	importNow(t)
+	deskDrives(t)
 	for _, id := range []string{"D1", "D2"} {
 		if out, code := do("decide", id, "1"); code == 0 || strings.Contains(out, "queued") {
 			t.Fatalf("%s: answered an agent that is not busy: %d %q", id, code, out)
@@ -222,7 +225,26 @@ func queuedHome(t *testing.T, state string) (bin string) {
 	card(t, th, "a", "focus", "ab12cd", "w", queuedAsks)
 	agentIs(t, bin, state, "")
 	importNow(t)
+	deskDrives(t)
 	return bin
+}
+
+// deskDrives gives every open track a desk session in its Rex session, so Prism drives it and its
+// asks are decisions: a track bound to Rex with no session is Emil's own.
+func deskDrives(t *testing.T) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+dbPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO sessions (id, track_id, owner, host, created_at, updated_at)
+		SELECT 'desk-' || id, id, 'desk', 'rex', '2020-01-01T00:00:00.000000000Z', '2020-01-01T00:00:00.000000000Z' FROM tracks WHERE closed_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if err := withBareStore(func(st *store.Store) error { return st.RefreshQuestions() }); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func questionNow(t *testing.T, id int64) (q store.Question) {
@@ -419,6 +441,7 @@ func storePane(t *testing.T, cards map[string]string, states map[string]agentSta
 		putCard(t, th, n, body)
 	}
 	importNow(t)
+	deskDrives(t)
 	m := newPane()
 	m.now = bandBase
 	for k, v := range states {
@@ -605,6 +628,7 @@ func TestTheDeskDoesNotAnswerATrackAgentsQuestion(t *testing.T) {
 	card(t, th, "a", "focus", "ab12cd", "w", "1. Which index? 1) products 2) orders Recommend: 1")
 	agentIs(t, bin, "done", "")
 	importNow(t)
+	deskDrives(t)
 	if out, code := seenDo("decide", "D1", "1", "--by", "desk"); code == 0 || !strings.Contains(out, "desk does not answer") {
 		t.Fatalf("desk answered an agent's question: %d %q", code, out)
 	}
