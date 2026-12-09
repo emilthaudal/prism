@@ -16,6 +16,7 @@ func TestTheRexSessionComesFromTheBlockWhenRexSetsNoSession(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("REX_SESSION", "")
 	t.Setenv("REX_BLOCK", "block:1")
+	rexBlockSessions.Delete("block:1")
 	if got := currentRexSession(); got != "session:from-block" {
 		t.Errorf("from the block: %q, want %q", got, "session:from-block")
 	}

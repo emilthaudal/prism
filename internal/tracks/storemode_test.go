@@ -32,6 +32,9 @@ func TestMain(m *testing.M) {
 	if storeMode() {
 		beforeStoreCheck = importFixture
 	}
+	// A run from a Rex pane must not hand the tests that pane: tests set the Rex env they need.
+	os.Unsetenv("REX_BLOCK")
+	os.Unsetenv("REX_SESSION")
 	watchReaps = false
 	cardCheckEval = func(string, check) (string, error) { return no, nil }
 	// The desk takes its turn at once, and no test calls Haiku: the sorter sends every report on.
