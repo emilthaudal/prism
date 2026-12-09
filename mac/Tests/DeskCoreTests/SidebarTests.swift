@@ -62,7 +62,8 @@ import Testing
         #expect(swap.focus.count == focus.count)
         #expect(await client.snapshot().track(other.id)?.mode == other.mode)
         let leaving = swap.focus[0]
-        await store.confirmFocusSwap(leaving: leaving.name)
+        store.cancelFocusSwap() // the dialog's dismissal runs before its button's action
+        await store.confirmFocusSwap(swap, leaving: leaving.name)
         #expect(store.focusSwap == nil)
         let after = await client.snapshot()
         #expect(after.track(other.id)?.mode == "focus")
@@ -85,7 +86,9 @@ import Testing
         store.cancelClose()
         #expect(await client.snapshot().track(id) != nil)
         store.requestClose(id)
-        await store.confirmClose()
+        let confirmed = try #require(store.closeRequest)
+        store.cancelClose() // the dialog's dismissal runs before its button's action
+        await store.confirmClose(confirmed)
         #expect(store.closeRequest == nil)
         let after = await client.snapshot()
         #expect(after.track(id) == nil)
