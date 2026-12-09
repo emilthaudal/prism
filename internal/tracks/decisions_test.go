@@ -182,7 +182,7 @@ func TestAnAnswerToATrackAgentsQuestionGoesWhereTheAnswerToItsAskGoes(t *testing
 	if out, code := do("decide", "D1", "2"); code != 0 || out != "answered D1: orders\n" {
 		t.Fatalf("decide: %d %q", code, out)
 	}
-	if got, _ := os.ReadFile(filepath.Join(bin, "rex.sent")); string(got) != "Emil's answer to your ask 1, \"Which index?\": orders." {
+	if got, _ := os.ReadFile(filepath.Join(bin, "rex.sent")); string(got) != "Emil's answer to your ask 1, \"Which index?\": orders."+planNote("a") {
 		t.Errorf("typed %q", got)
 	}
 	var v store.View
@@ -281,7 +281,7 @@ func TestQueuedAnswerIsTypedWhenTheAgentStops(t *testing.T) {
 	}
 	agentIs(t, bin, "done", "")
 	d.once()
-	if got := sentText(bin); got != "Emil's answer to your ask 1, \"Which index?\": orders." {
+	if got := sentText(bin); got != "Emil's answer to your ask 1, \"Which index?\": orders."+planNote("a") {
 		t.Errorf("typed %q", got)
 	}
 	q := questionNow(t, 1)

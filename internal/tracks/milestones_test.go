@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
 )
@@ -101,7 +102,15 @@ func TestTheSnapshotCarriesMilestonesInTheAppsShape(t *testing.T) {
 			if _, has := tr["milestones"]; has {
 				t.Errorf("%v sends milestones though it has none", tr["name"])
 			}
+			if _, has := tr["milestones_changed_at"]; has {
+				t.Errorf("%v sends milestones_changed_at though none changed", tr["name"])
+			}
 			continue
+		}
+		if at, _ := tr["milestones_changed_at"].(string); at == "" {
+			t.Errorf("milestones_changed_at missing: %v", tr)
+		} else if _, err := time.Parse(time.RFC3339, at); err != nil {
+			t.Errorf("milestones_changed_at %q: %v", at, err)
 		}
 		want := []any{map[string]any{"title": "design agreed", "done": true}, map[string]any{"title": "store done", "done": false}}
 		if got, _ := json.Marshal(tr["milestones"]); string(got) != mustJSON(want) {

@@ -232,6 +232,31 @@ func TestAuditKeepsOnlyTheWindow(t *testing.T) {
 	}
 }
 
+func TestAuditRule6FindsMilestonesThatDriftFromTheWork(t *testing.T) {
+	l := auditFixture()
+	l.Tracks[0].CreatedAt, l.Tracks[0].UpdatedAt = atMin(0), atMin(0).Add(30*time.Hour)
+	var list []store.AuditMilestone
+	for i := 0; i < 8; i++ {
+		list = append(list, store.AuditMilestone{Title: "m" + string(rune('1'+i))})
+	}
+	list[2].ReachedAt = atMin(60)
+	l.Milestones = map[int64][]store.AuditMilestone{1: list}
+	fs := ruleFindings(l, 6)
+	if len(fs) != 3 {
+		t.Fatalf("want drift, out of order and too long, got %+v", fs)
+	}
+	for i, want := range []string{"ticked out of order: milestone 3 reached while an earlier one was open", "after the milestones last changed", "8 milestones, more than 7"} {
+		if !strings.Contains(fs[i].Why, want) {
+			t.Errorf("finding %d: %q lacks %q", i, fs[i].Why, want)
+		}
+	}
+	l.MilestoneEvents = []store.AuditEvent{{At: atMin(0).Add(29 * time.Hour), Event: "milestones", Kind: "tick", TrackID: 1}}
+	l.Milestones[1] = []store.AuditMilestone{{Title: "a", ReachedAt: atMin(60)}, {Title: "b"}}
+	if fs := ruleFindings(l, 6); len(fs) != 0 {
+		t.Errorf("clean track flagged: %+v", fs)
+	}
+}
+
 func TestAuditCommandReadsTheDatabaseWithoutWritingIt(t *testing.T) {
 	setup(t)
 	st, err := store.Open(dbPath(), store.WithCreate())
@@ -251,8 +276,8 @@ func TestAuditCommandReadsTheDatabaseWithoutWritingIt(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
-	if len(got.Counts) != 5 || got.Findings == nil {
-		t.Fatalf("want five zero counts and an empty list: %s", out.String())
+	if len(got.Counts) != 6 || got.Findings == nil {
+		t.Fatalf("want six zero counts and an empty list: %s", out.String())
 	}
 	if !bytes.Equal(before, dbFileBytes(t)) {
 		t.Fatal("tracks audit changed tracks.db")

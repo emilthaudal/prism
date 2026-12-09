@@ -55,6 +55,8 @@ type apiTrack struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Milestones are the steps to the goal, in order (EMI-485), left out when the track has none.
 	Milestones []apiMilestone `json:"milestones,omitempty"`
+	// MilestonesChangedAt is the last milestones set, tick or untick, left out until one is logged.
+	MilestonesChangedAt *time.Time `json:"milestones_changed_at,omitempty"`
 }
 
 type apiMilestone struct {
@@ -280,6 +282,7 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		deskID  string
 		checks  []store.NamedCheck
 		miles   map[int64][]store.Milestone
+		changed map[int64]time.Time
 	)
 	now := time.Now()
 	err := withBareStore(func(st *store.Store) (err error) {
@@ -290,6 +293,9 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 			return err
 		}
 		if miles, err = st.AllMilestones(); err != nil {
+			return err
+		}
+		if changed, err = st.MilestonesChanged(); err != nil {
 			return err
 		}
 		if list, err = st.Sessions(); err != nil {
@@ -333,7 +339,7 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		trackID[t.Name] = id
 		shown := shownMode(t.Mode, idle(t.Check, t.WaitingOn, len(v.Asks), working[t.Name]))
 		snap.Tracks = append(snap.Tracks, apiTrack{ID: id, Name: t.Name, Goal: t.Goal, Mode: t.Mode, ShownMode: shown, Tier: t.Tier, Rank: t.Rank, Today: t.Today,
-			Where: t.Where, WaitingOn: t.WaitingOn, Check: trackCheck(t.Check, rec, recOK), Links: nonNil(splitLinks(t.Links)), BlockedBy: nonNil(t.BlockedBy), UpdatedAt: apiTime(t.UpdatedAt), Milestones: apiMilestones(miles[t.ID])})
+			Where: t.Where, WaitingOn: t.WaitingOn, Check: trackCheck(t.Check, rec, recOK), Links: nonNil(splitLinks(t.Links)), BlockedBy: nonNil(t.BlockedBy), UpdatedAt: apiTime(t.UpdatedAt), Milestones: apiMilestones(miles[t.ID]), MilestonesChangedAt: apiTimePtr(changed[t.ID])})
 	}
 	for _, s := range list {
 		if s.Host == "stopped" && now.Sub(s.UpdatedAt) > serveRecent {

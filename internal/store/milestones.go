@@ -17,6 +17,9 @@ const milestonesSchema = 16
 // milestonePRSchema is the schema that gave a milestone an optional PR ref and its state (EMI-474).
 const milestonePRSchema = 17
 
+// milestonesEvent is the events row kind for a milestones set, tick or untick; its kind is which.
+const milestonesEvent = "milestones"
+
 // A track's milestones are the steps to its goal: an ordered list of outcomes someone could
 // check, each reached or not. Only the track's agent changes the list. A milestone may carry a
 // PR ref; tracks check then refreshes the PR's state and ticks the milestone once it is merged.
@@ -174,6 +177,9 @@ func (s *Store) SetMilestones(name string, titles []string) ([]Milestone, error)
 			}
 			out = append(out, m)
 		}
+		if err := logEvent(tx, Event{At: s.now(), Event: milestonesEvent, TrackID: t.ID, TrackName: t.Name, Kind: "set"}); err != nil {
+			return err
+		}
 		return s.save(tx, &t, true)
 	})
 	return out, err
@@ -217,9 +223,46 @@ func (s *Store) MarkMilestone(name, ref string, done bool) (Milestone, int, erro
 		if err != nil {
 			return err
 		}
+		kind := "untick"
+		if done {
+			kind = "tick"
+		}
+		if err := logEvent(tx, Event{At: s.now(), Event: milestonesEvent, TrackID: t.ID, TrackName: t.Name, Kind: kind}); err != nil {
+			return err
+		}
 		return s.save(tx, &t, true)
 	})
 	return got, n, err
+}
+
+// MilestonesChanged is when each track's milestones were last set, ticked or unticked, from the
+// events table; a track with no logged change has no entry.
+func (s *Store) MilestonesChanged() (map[int64]time.Time, error) {
+	out := map[int64]time.Time{}
+	if s.stale {
+		return out, nil
+	}
+	err := s.read(func(q querier) error {
+		rows, err := q.Query(`SELECT track_id, max(at) FROM events WHERE event = ? AND track_id IS NOT NULL GROUP BY track_id`, milestonesEvent)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				id int64
+				at sql.NullString
+			)
+			if err := rows.Scan(&id, &at); err != nil {
+				return err
+			}
+			if out[id], err = parseTime(at); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // findMilestone is the index of the milestone ref names: its number from 1 or its exact title.

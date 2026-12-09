@@ -60,9 +60,9 @@ func (d *deliverer) run(ctx context.Context) {
 // agent idle types it.
 func typedAnswer(q store.Question) string {
 	if q.AnswerOption > 0 {
-		return answerText(q, askNumber(q), q.AnswerOption, "")
+		return withMilestoneNote(q, answerText(q, askNumber(q), q.AnswerOption, ""), " ")
 	}
-	return answerText(q, askNumber(q), 0, q.AnswerText)
+	return withMilestoneNote(q, answerText(q, askNumber(q), 0, q.AnswerText), " ")
 }
 
 // once makes one pass over the queued answers: the oldest of each track gets a try.
@@ -90,7 +90,7 @@ func (d *deliverer) once() {
 		if len(group) == 1 {
 			err = deliverAnswer(q, typedAnswer(q), "")
 		} else {
-			err = deliverToAsker(q, group, batchText(typedLines(group), " "))
+			err = deliverToAsker(q, group, withMilestoneNote(group[0], batchText(typedLines(group), " "), " "))
 		}
 		var wait busyError
 		switch {

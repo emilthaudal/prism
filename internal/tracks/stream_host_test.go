@@ -599,7 +599,7 @@ func TestAnAnswerIsDeliveredExactlyOnceAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
-	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Merge PR 12?\": Yes."`); n != 1 {
+	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Merge PR 12?\": Yes.`+planNote("cleanup")+`"`); n != 1 {
 		t.Errorf("claude got the answer %d times:\n%s", n, strings.Join(st.lines(t), "\n"))
 	}
 	var after int64
@@ -628,7 +628,7 @@ func TestATimedOutQuestionAnsweredLaterReachesTheSession(t *testing.T) {
 		t.Fatalf("decide: %d %q", code, out)
 	}
 	eventually(t, "the answer to be taken in", func() bool { n := noteRows(t, id); return len(n) == 1 && n[0].Delivered })
-	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Question timed out, the session was told to wait: Which index? Options: orders…\": orders"`); n != 1 {
+	if n := countLines(st.lines(t), `in "Emil's answer to your ask 1, \"Question timed out, the session was told to wait: Which index? Options: orders…\": orders`+planNote("cleanup")+`"`); n != 1 {
 		t.Errorf("claude got the answer %d times:\n%s", n, strings.Join(st.lines(t), "\n"))
 	}
 }

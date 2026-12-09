@@ -38,6 +38,8 @@ Omitted fields stay; `where:`, `asks:` and `later:` run to the next field.
 
 Milestones are yours alone: `tracks milestones NAME tick N` in the turn that reached it, `untick`, `set` to rewrite (kept titles stay ticked). `tracks milestones NAME pr N|TITLE owner/repo#N` ties one to a PR; `tracks check` then tracks it, ticks it on merge and wakes you on changes.
 
+A milestone is a result Emil could see, one thing, reachable in about a day of work; the last is the goal's done; three to seven in all. Rewrite the list with `set` in the same turn when Emil's answer or note changes the plan, or when `where:` or `today:` names work that isn't on it. If `goal:` still starts with Emil's quoted request, rewrite it as one line of what done looks like.
+
 `Emil's answer to your ask N, "…": …` answers that ask only. End your reply with the asks `tracks card` prints. `Emil asks about your ask "…": …` is a question: answer in words and leave the ask; pictures only when he asks.
 
 ## You own the track to the door
