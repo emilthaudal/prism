@@ -509,8 +509,9 @@ public final class DeskStore {
     }
 
     /// Moves `leaving` (a focus track's name) to factory and the waiting track to focus.
-    public func confirmFocusSwap(leaving name: String) async {
-        guard let swap = focusSwap else { return }
+    /// Takes the swap the dialog showed: the dialog's dismissal clears `focusSwap` before its
+    /// button's action runs.
+    public func confirmFocusSwap(_ swap: FocusSwap, leaving name: String) async {
         focusSwap = nil
         await setMode(swap.trackID, "focus", swap: name)
     }
@@ -527,8 +528,9 @@ public final class DeskStore {
         closeRequest = CloseRequest(trackID: trackID, trackName: t.name, drops: drops)
     }
 
-    public func confirmClose() async {
-        guard let r = closeRequest else { return }
+    /// Takes the request the dialog showed: the dialog's dismissal clears `closeRequest` before
+    /// its button's action runs, so reading it here closed nothing.
+    public func confirmClose(_ r: CloseRequest) async {
         closeRequest = nil
         guard let reply = await send(.closeTrack(track: r.trackID)) else { return }
         notice = Notice(text: reply.status ?? "Closed \(r.trackName)", symbol: "checkmark.circle")
