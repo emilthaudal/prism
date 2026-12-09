@@ -47,6 +47,24 @@ import Testing
         #expect(Landing.url(pr: "PR seven", links: []) == nil)
     }
 
+    @Test func milestonesGoStaleAfterADayOnlyWhileTheTrackMovesOn() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func track(changed: TimeInterval?, updated: TimeInterval) -> Track {
+            Track(id: "1", name: "t", updatedAt: now.addingTimeInterval(-updated), milestones: [Milestone(title: "a")], milestonesChangedAt: changed.map { now.addingTimeInterval(-$0) })
+        }
+        #expect(track(changed: 2 * 86400, updated: 3600).staleMilestonesAt(now: now) == now.addingTimeInterval(-2 * 86400))
+        #expect(track(changed: 3600, updated: 60).staleMilestonesAt(now: now) == nil)
+        #expect(track(changed: 2 * 86400, updated: 3 * 86400).staleMilestonesAt(now: now) == nil)
+        #expect(track(changed: nil, updated: 60).staleMilestonesAt(now: now) == nil)
+    }
+
+    @Test func theSnapshotDecodesMilestonesChangedAtAsOptional() throws {
+        let json = #"{"id":"1","name":"t","mode":"focus","milestones_changed_at":"2026-11-21T09:00:00Z"}"#
+        let t = try DeskJSON.decoder().decode(Track.self, from: Data(json.utf8))
+        #expect(t.milestonesChangedAt == ISO8601DateFormatter().date(from: "2026-11-21T09:00:00Z"))
+        #expect(try DeskJSON.decoder().decode(Track.self, from: Data(#"{"id":"1","name":"t","mode":"focus"}"#.utf8)).milestonesChangedAt == nil)
+    }
+
     @Test func theLandMessageNamesTrackAndBranch() {
         #expect(Landing.message(track: "recipe-search", branch: "emi-377") == "Land recipe-search: merge emi-377 into main.")
     }
