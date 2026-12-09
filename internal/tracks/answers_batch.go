@@ -120,11 +120,11 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 	typed := qs[0].From == "agent" && qs[0].Track != ""
 	posted := false
 	if typed {
-		text := batchText(lines, " ")
+		text := withMilestoneNote(qs[0], batchText(lines, " "), " ")
 		if len([]rune(text)) > maxAnswer {
 			return "", false, fmt.Errorf("the answers are %d characters, more than the %d one message holds: send fewer at once", len([]rune(text)), maxAnswer)
 		}
-		if err := deliverToAsker(qs[0], qs, batchText(lines, "\n")); err != nil {
+		if err := deliverToAsker(qs[0], qs, withMilestoneNote(qs[0], batchText(lines, "\n"), "\n")); err != nil {
 			var wait busyError
 			switch {
 			case isPosted(err):

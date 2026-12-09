@@ -33,13 +33,18 @@ func answersIn(t *testing.T, args ...any) (out []answerInput) {
 	return out
 }
 
+// milestoneNote is the reminder an answer to a track agent ends with.
+func planNote(track string) string {
+	return " If this changes the plan, rewrite the milestones (tracks milestones " + track + " set …)."
+}
+
 func TestABatchOfAnswersIsOneTypedMessageAndOneCall(t *testing.T) {
 	bin := queuedHome(t, "done")
 	status, queued, err := answerBatch([]batchAnswer{{ID: 1, Option: 1}, {ID: 2, Option: 2}}, "emil")
 	if err != nil || queued || status != "answered D1, D2" {
 		t.Fatalf("%q %v %v", status, queued, err)
 	}
-	if got, want := sentText(bin), "Emil's answers: "+batchIndex+" "+batchMerge; got != want {
+	if got, want := sentText(bin), "Emil's answers: "+batchIndex+" "+batchMerge+planNote("a"); got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}
 	if n := typedSends(bin); n != 1 {
@@ -57,7 +62,7 @@ func TestABatchAnswerInWordsIsQuotedLikeASingleOne(t *testing.T) {
 	if _, _, err := answerBatch([]batchAnswer{{ID: 1, Text: "neither, check the plan"}, {ID: 2, Option: 1}}, "emil"); err != nil {
 		t.Fatal(err)
 	}
-	want := "Emil's answers: Emil's answer to your ask 1, \"Which index?\": neither, check the plan Emil's answer to your ask 2, \"Merge?\": now."
+	want := "Emil's answers: Emil's answer to your ask 1, \"Which index?\": neither, check the plan Emil's answer to your ask 2, \"Merge?\": now." + planNote("a")
 	if got := sentText(bin); got != want {
 		t.Errorf("typed %q", got)
 	}
@@ -79,7 +84,7 @@ func TestABatchForABusyAgentIsQueuedTogetherAndTypedOnce(t *testing.T) {
 	d := fakeDeliverer(&now)
 	agentIs(t, bin, "done", "")
 	d.once()
-	if got, want := sentText(bin), "Emil's answers: "+batchIndex+" "+batchMerge; got != want {
+	if got, want := sentText(bin), "Emil's answers: "+batchIndex+" "+batchMerge+planNote("a"); got != want {
 		t.Errorf("typed %q", got)
 	}
 	if n := typedSends(bin); n != 1 {
@@ -186,7 +191,7 @@ func TestTheAnswersAndAskRoutesAnswerLikeTheAnswerRoute(t *testing.T) {
 	if err != nil || body.(map[string]string)["status"] != "answered D1, D2" {
 		t.Fatalf("answers: %v %v", body, err)
 	}
-	if want := "Emil's answers: " + batchIndex + " " + batchMerge; sentText(bin) != want {
+	if want := "Emil's answers: " + batchIndex + " " + batchMerge + planNote("a"); sentText(bin) != want {
 		t.Errorf("typed %q", sentText(bin))
 	}
 	_, _, err = l.answers(answersIn(t, "D1", &zero, ""))

@@ -156,3 +156,39 @@ func TestSetTickUntickAndListMilestones(t *testing.T) {
 		t.Errorf("no track: %v", err)
 	}
 }
+
+func TestMilestoneSetTickAndUntickEachLogAnEvent(t *testing.T) {
+	s := openAt(t, filepath.Join(t.TempDir(), "tracks.db"), testClock())
+	tr := mustTrack(t, s, "a")
+	if got, err := s.MilestonesChanged(); err != nil || len(got) != 0 {
+		t.Fatalf("before any change: %v, %v", got, err)
+	}
+	if _, err := s.SetMilestones("a", []string{"one", "two"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, done := range []bool{true, true, false} {
+		if _, _, err := s.MarkMilestone("a", "1", done); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := s.db.Query(`SELECT kind FROM events WHERE event = 'milestones' AND track_id = ? ORDER BY id`, tr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var kinds []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		kinds = append(kinds, k)
+	}
+	if want := []string{"set", "tick", "untick"}; !reflect.DeepEqual(kinds, want) {
+		t.Errorf("events %v, want %v (a tick of a reached milestone changes nothing)", kinds, want)
+	}
+	got, err := s.MilestonesChanged()
+	if err != nil || got[tr.ID].IsZero() {
+		t.Errorf("changed at: %v, %v", got, err)
+	}
+}

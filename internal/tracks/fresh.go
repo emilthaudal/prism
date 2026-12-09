@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/emilthaudal/prism/internal/store"
@@ -58,7 +59,7 @@ func freshStart(s store.Session) (line, fresh string) {
 	if err := withBareStore(func(st *store.Store) error { return st.MarkStopped([]string{s.ID}, time.Now().Add(time.Second)) }); err != nil {
 		return "could not mark " + label + " stopped for a fresh session: " + oneLine(err.Error()), ""
 	}
-	fresh, err := launchDeskSession(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: trackPrompt(s.Track)})
+	fresh, err := launchDeskSession(bgStart{track: s.Track, dir: s.Cwd, model: s.Model, parent: s.ParentID, prompt: freshPrompt(s.Track)})
 	if fresh == "" {
 		return "could not start " + label + " in a fresh session, so its rows wait for the track's next session: " + oneLine(fmt.Sprint(err)), ""
 	}
@@ -73,6 +74,20 @@ func freshStart(s store.Session) (line, fresh string) {
 		line += "; not logged: " + oneLine(lerr.Error())
 	}
 	return line, fresh
+}
+
+// freshPrompt is the start text of a track's fresh session: the track, then its milestones to
+// confirm or rewrite, since the work since they were written may have moved.
+func freshPrompt(track string) string {
+	var list []store.Milestone
+	if withBareStore(func(st *store.Store) (err error) { list, err = st.Milestones(track); return err }) != nil || len(list) == 0 {
+		return trackPrompt(track)
+	}
+	var b strings.Builder
+	b.WriteString(trackPrompt(track) + "\nMilestones so far:\n")
+	printMilestones(list, &b)
+	fmt.Fprintf(&b, "Confirm the list still fits the work, or rewrite it (tracks milestones %s set …).", track)
+	return b.String()
 }
 
 // replacement is the newest desk session that replaced s on its track, as after freshStart.

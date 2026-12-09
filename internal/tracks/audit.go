@@ -24,6 +24,7 @@ var auditRules = []string{
 	3: "nothing is sent to a parked or closed track",
 	4: "no desk send lands after an answer it hadn't seen",
 	5: "no session waits with nothing that would wake it",
+	6: "milestones follow the work",
 }
 
 const (
@@ -35,6 +36,10 @@ const (
 	// auditOverlap is the share of words two questions on a track must share to mean the same.
 	auditOverlap  = 0.6
 	auditMinWords = 4
+	// auditMilestoneDrift is how long a card may keep changing after its milestones last did.
+	auditMilestoneDrift = 24 * time.Hour
+	// auditMaxMilestones is the longest list a track keeps.
+	auditMaxMilestones = 7
 )
 
 type auditFinding struct {
@@ -45,7 +50,7 @@ type auditFinding struct {
 	Earlier  int64     `json:"earlier_d,omitempty"`
 	Messages []int64   `json:"messages,omitempty"`
 	Session  string    `json:"session,omitempty"`
-	// Now marks a rule 5 finding about the state at the end of the log, kept whatever the window.
+	// Now marks a rule 5 or 6 finding about the state at the end of the log, kept whatever the window.
 	Now bool   `json:"now,omitempty"`
 	Why string `json:"why"`
 }
@@ -223,8 +228,8 @@ func indexAudit(log store.AuditLog) *auditIndex {
 
 func (x *auditIndex) trackName(id int64) string { return x.track[id].Name }
 
-// audit checks the log against the five rules and returns each break whose time falls from
-// from to to, by rule and then time. Rule 5's snapshot of tracks waiting now is always kept.
+// audit checks the log against the six rules and returns each break whose time falls from
+// from to to, by rule and then time. The snapshots of rules 5 and 6 are always kept.
 func audit(log store.AuditLog, from, to time.Time) []auditFinding {
 	x := indexAudit(log)
 	var all []auditFinding
@@ -233,6 +238,7 @@ func audit(log store.AuditLog, from, to time.Time) []auditFinding {
 	all = append(all, x.ruleParked()...)
 	all = append(all, x.ruleUnseen()...)
 	all = append(all, x.ruleWake(to)...)
+	all = append(all, x.ruleMilestones()...)
 	var out []auditFinding
 	for _, f := range all {
 		if !f.Now && (f.At.Before(from) || f.At.After(to)) {
@@ -730,6 +736,60 @@ func (x *auditIndex) ruleWake(to time.Time) []auditFinding {
 		}
 		out = append(out, auditFinding{Rule: 5, At: s.UpdatedAt, Track: t.Name, Session: s.ID, Now: true,
 			Why: fmt.Sprintf("waiting now: session %s since %s, with no check, no waiting_on and no open question", s.Status, clock(s.UpdatedAt))})
+	}
+	return out
+}
+
+// ruleMilestones is rule 6: on an open track with milestones, a card written more than
+// auditMilestoneDrift after the milestones last changed (the last set, tick or untick, else the
+// newest reached time, else the card's start), a milestone reached while an earlier one is open or before an earlier one was, and
+// a list longer than auditMaxMilestones. All three read the state at the end of the log.
+func (x *auditIndex) ruleMilestones() []auditFinding {
+	changed := map[int64]time.Time{}
+	for _, e := range x.log.MilestoneEvents {
+		if e.At.After(changed[e.TrackID]) {
+			changed[e.TrackID] = e.At
+		}
+	}
+	var out []auditFinding
+	for _, t := range x.log.Tracks {
+		list := x.log.Milestones[t.ID]
+		if !t.ClosedAt.IsZero() || len(list) == 0 {
+			continue
+		}
+		last := changed[t.ID]
+		if last.IsZero() {
+			last = t.CreatedAt
+		}
+		var ahead []string
+		var open bool
+		var newest time.Time
+		for i, m := range list {
+			if m.ReachedAt.After(last) {
+				last = m.ReachedAt
+			}
+			switch {
+			case m.ReachedAt.IsZero():
+				open = true
+			case open || m.ReachedAt.Before(newest):
+				ahead = append(ahead, fmt.Sprint(i+1))
+			}
+			if m.ReachedAt.After(newest) {
+				newest = m.ReachedAt
+			}
+		}
+		if t.UpdatedAt.Sub(last) > auditMilestoneDrift {
+			out = append(out, auditFinding{Rule: 6, At: t.UpdatedAt, Track: t.Name, Now: true,
+				Why: fmt.Sprintf("card written %s, %s after the milestones last changed (%s)", clock(t.UpdatedAt), t.UpdatedAt.Sub(last).Round(time.Hour), clock(last))})
+		}
+		if len(ahead) > 0 {
+			out = append(out, auditFinding{Rule: 6, At: last, Track: t.Name, Now: true,
+				Why: fmt.Sprintf("ticked out of order: milestone %s reached while an earlier one was open or before it", strings.Join(ahead, ", "))})
+		}
+		if len(list) > auditMaxMilestones {
+			out = append(out, auditFinding{Rule: 6, At: t.UpdatedAt, Track: t.Name, Now: true,
+				Why: fmt.Sprintf("%d milestones, more than %d", len(list), auditMaxMilestones)})
+		}
 	}
 	return out
 }

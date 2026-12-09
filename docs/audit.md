@@ -1,6 +1,6 @@
 # tracks audit
 
-`tracks audit` checks `tracks.db` against the five rules of the agent coordination plan (step 2) and lists every break, grouped by rule. It is the eval for the coordination work: a slice that doesn't lower a rule's count, or raises one, is wrong. Run it after every install.
+`tracks audit` checks `tracks.db` against the six rules of the agent coordination plan (step 2) and lists every break, grouped by rule. It is the eval for the coordination work: a slice that doesn't lower a rule's count, or raises one, is wrong. Run it after every install.
 
 ## Command
 
@@ -62,3 +62,11 @@ A desk send breaks the rule when:
 - **Now:** a desk-owned open track, not parked, whose newest session isn't working and was last updated more than 10 minutes ago, with no open question, no `check:` and no `waiting_on`. These findings carry `now` and are shown whatever the window.
 
 Not counted: a check that errors on every run (its errors live in `check_errors.json`, not the database), and Emil's own sessions, which wait for Emil.
+
+### 6. Milestones follow the work
+
+Read from the state at the end of the log, for each open track with milestones; these findings carry `now` and are shown whatever the window.
+
+- **Card ahead of its milestones:** the card was last written more than 24 hours after the milestones last changed. The change is the newest `milestones` event (a set, tick or untick), else the newest reached time, else the card's start. Card history is not kept, so the card's `updated_at` (any write to it) stands for "the card moved on".
+- **Ticked out of order:** a milestone is reached while an earlier one is not, or at a time before an earlier one was reached.
+- **Too long:** more than seven milestones.

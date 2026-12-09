@@ -23,12 +23,22 @@ type AuditLog struct {
 	Conversation []Entry
 	// Newest is the time of the newest row read, the end of the log.
 	Newest time.Time
+	// Milestones are each track's list in order, and MilestoneEvents the logged sets, ticks and unticks.
+	Milestones      map[int64][]AuditMilestone
+	MilestoneEvents []AuditEvent
+}
+
+type AuditMilestone struct {
+	Title     string
+	ReachedAt time.Time
 }
 
 type AuditTrack struct {
 	ID                             int64
 	Name, Mode, CheckText, Waiting string
 	ClosedAt                       time.Time
+	// CreatedAt and UpdatedAt are the card's: UpdatedAt is its last write of any kind.
+	CreatedAt, UpdatedAt time.Time
 }
 
 type AuditSession struct {
@@ -95,14 +105,15 @@ func ReadAudit(path string) (AuditLog, error) {
 	if err != nil {
 		return log, err
 	}
-	err = eachRow(tx, `SELECT id, name, mode, check_text, waiting_on, closed_at FROM tracks`, func(r *sql.Rows) error {
+	err = eachRow(tx, `SELECT id, name, mode, check_text, waiting_on, closed_at, created_at, updated_at FROM tracks`, func(r *sql.Rows) error {
 		var t AuditTrack
-		var closed sql.NullString
-		if err := r.Scan(&t.ID, &t.Name, &t.Mode, &t.CheckText, &t.Waiting, &closed); err != nil {
+		var closed, created, updated sql.NullString
+		if err := r.Scan(&t.ID, &t.Name, &t.Mode, &t.CheckText, &t.Waiting, &closed, &created, &updated); err != nil {
 			return err
 		}
 		log.Tracks = append(log.Tracks, t)
-		return parseTimes(closed, &log.Tracks[len(log.Tracks)-1].ClosedAt)
+		last := &log.Tracks[len(log.Tracks)-1]
+		return parseTimes(closed, &last.ClosedAt, created, &last.CreatedAt, updated, &last.UpdatedAt)
 	})
 	if err != nil {
 		return log, err
@@ -148,6 +159,41 @@ func ReadAudit(path string) (AuditLog, error) {
 			return err
 		}
 		log.Events = append(log.Events, e)
+		return nil
+	})
+	if err != nil {
+		return log, err
+	}
+	log.Milestones = map[int64][]AuditMilestone{}
+	err = eachRow(tx, `SELECT track_id, title, reached_at FROM milestones ORDER BY track_id, position`, func(r *sql.Rows) error {
+		var (
+			id      int64
+			m       AuditMilestone
+			reached sql.NullString
+		)
+		if err := r.Scan(&id, &m.Title, &reached); err != nil {
+			return err
+		}
+		if err := parseTimes(reached, &m.ReachedAt); err != nil {
+			return err
+		}
+		log.Milestones[id] = append(log.Milestones[id], m)
+		return nil
+	})
+	if err != nil {
+		return log, err
+	}
+	err = eachRow(tx, `SELECT id, at, event, COALESCE(kind, ''), COALESCE(track_id, 0) FROM events
+		WHERE event = 'milestones' ORDER BY at, id`, func(r *sql.Rows) error {
+		var e AuditEvent
+		var at sql.NullString
+		if err := r.Scan(&e.ID, &at, &e.Event, &e.Kind, &e.TrackID); err != nil {
+			return err
+		}
+		if err := parseTimes(at, &e.At); err != nil {
+			return err
+		}
+		log.MilestoneEvents = append(log.MilestoneEvents, e)
 		return nil
 	})
 	if err != nil {

@@ -76,6 +76,16 @@ func TestARowForASessionPastAMilestoneGoesToItsFreshSession(t *testing.T) {
 	}
 }
 
+// The fresh session starts from the track and its milestones, to confirm or rewrite.
+func TestAFreshSessionsStartTextCarriesTheMilestones(t *testing.T) {
+	freshHome(t)
+	milestonesFor(t, "cleanup", 1, "design agreed", "store done")
+	want := "/track cleanup\nMilestones so far:\n1. [x] design agreed\n2. [ ] store done\nConfirm the list still fits the work, or rewrite it (tracks milestones cleanup set …)."
+	if got := freshPrompt("cleanup"); got != want {
+		t.Errorf("start text %q, want %q", got, want)
+	}
+}
+
 // A session in a turn is never ended for a milestone: the row goes in at once.
 func TestARowGoesIntoAWorkingSessionPastAMilestone(t *testing.T) {
 	id, bin := freshHome(t)

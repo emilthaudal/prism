@@ -339,6 +339,16 @@ func answerText(q store.Question, askN, option int, words string) string {
 	return fmt.Sprintf("Emil's answer to %s: %s", ask, what)
 }
 
+// withMilestoneNote adds the reminder to text, the answer to q that goes to a track agent: an
+// answer that changes the plan is the moment the milestones drift from the work. sep joins it
+// to the answer, as batchText does.
+func withMilestoneNote(q store.Question, text, sep string) string {
+	if q.From != "agent" || q.Track == "" {
+		return text
+	}
+	return text + sep + "If this changes the plan, rewrite the milestones (tracks milestones " + q.Track + " set …)."
+}
+
 // deliverAnswer is the one place an answer leaves for whoever asked. A track agent's question
 // gets the answer typed into its pane as the pane's reply does; a question the desk or a check
 // raised has no one to type to, and tracks wait hands its answer to the desk. Step 3 replaces
@@ -473,7 +483,7 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	}
 	// Words go out with the ask they answer quoted, as a picked option does: a bare "you close it"
 	// in a note that carries other answers names no ask (D900).
-	text := answerText(q, askNumber(q), option, strings.TrimSpace(words))
+	text := withMilestoneNote(q, answerText(q, askNumber(q), option, strings.TrimSpace(words)), " ")
 	typed := q.From == "agent" && q.Track != ""
 	posted := false
 	if err := deliverAnswer(q, text, hint); err != nil {

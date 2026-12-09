@@ -30,7 +30,7 @@ func TestEmilsAnswerReachesAnIdleBackgroundSession(t *testing.T) {
 	if out, code := do("decide", "D1", "1"); code != 0 || !strings.HasPrefix(out, "answered D1") {
 		t.Fatalf("decide: %d %q", code, out)
 	}
-	want := "Emil's answer to your ask 1, \"Merge PR 12?\": Yes.\n<end>\n"
+	want := "Emil's answer to your ask 1, \"Merge PR 12?\": Yes." + planNote("cleanup") + "\n<end>\n"
 	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q\nwant      %q", n, want)
 	}
@@ -52,7 +52,7 @@ func TestEmilsWordsReachTheSessionWithTheirAsk(t *testing.T) {
 	if out, code := do("decide", "D1", "--text", "you close it"); code != 0 {
 		t.Fatalf("decide: %d %q", code, out)
 	}
-	want := "Emil's answer to your ask 1, \"Merge PR 12?\": you close it\n<end>\n"
+	want := "Emil's answer to your ask 1, \"Merge PR 12?\": you close it" + planNote("cleanup") + "\n<end>\n"
 	if n := delivered(t, bin); n != want {
 		t.Errorf("delivered %q\nwant      %q", n, want)
 	}
