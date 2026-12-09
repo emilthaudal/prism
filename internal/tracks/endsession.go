@@ -38,7 +38,7 @@ func endSession(sess, name, self string) (ended bool, why string, err error) {
 	}
 	// The track's own agent closing it, after Emil said yes: it is mid-turn, so the session
 	// ends once that turn is over, under the same rules, from a process that outlives it.
-	if self == "" && os.Getenv("REX_SESSION") == id {
+	if self == "" && currentRexSession() == id {
 		if err := markSessionDone(id, name); err != nil {
 			return false, "", err
 		}
@@ -349,7 +349,7 @@ func sweepSessions(out io.Writer) error {
 	if err := json.Unmarshal(b, &l); err != nil {
 		return err
 	}
-	self := os.Getenv("REX_SESSION")
+	self := currentRexSession()
 	n := 0
 	for _, s := range l.Sessions {
 		if !strings.HasPrefix(s.Label, doneMark) {

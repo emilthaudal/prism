@@ -138,7 +138,7 @@ func bindStore(name string, force bool, out io.Writer) error {
 				return heldError(name, holders[0])
 			}
 		}
-		if r, err = st.Bind(name, os.Getenv("REX_SESSION"), dir); err != nil || r.Closed || r.RenamedTo != "" {
+		if r, err = st.Bind(name, currentRexSession(), dir); err != nil || r.Closed || r.RenamedTo != "" {
 			return err
 		}
 		v, err := st.Get(r.Track.Name)
