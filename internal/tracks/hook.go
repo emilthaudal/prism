@@ -117,7 +117,7 @@ func hookEvent(in io.Reader) (handled bool, err error) {
 
 // attentionHook logs the attention event and keeps the track's card current.
 func attentionHook(h hookInput) (handled bool, err error) {
-	e := Event{At: time.Now().UTC(), Cwd: h.Cwd, RexSession: os.Getenv("REX_SESSION"), RexBlock: os.Getenv("REX_BLOCK")}
+	e := Event{At: time.Now().UTC(), Cwd: h.Cwd, RexSession: currentRexSession(), RexBlock: os.Getenv("REX_BLOCK")}
 	switch h.Event {
 	case "UserPromptSubmit":
 		e.Event, e.Len, e.Kind = "prompt", len(h.Prompt), classify(h.Prompt)

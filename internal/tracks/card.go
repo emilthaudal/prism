@@ -483,7 +483,7 @@ func bindCmd(args []string, out io.Writer) error {
 		case err != nil:
 			return err
 		}
-		if sess := os.Getenv("REX_SESSION"); sess != "" {
+		if sess := currentRexSession(); sess != "" {
 			err := updateCard(name, func(text string) (string, error) {
 				return upsertMetaText(name, text, "rex_session", sess)
 			})

@@ -30,7 +30,7 @@ func sessionEventOf(h hookInput) (store.SessionEvent, bool) {
 		ID:         h.SessionID,
 		Source:     h.Source,
 		Background: os.Getenv("CLAUDE_JOB_DIR") != "",
-		RexSession: os.Getenv("REX_SESSION"),
+		RexSession: currentRexSession(),
 		Cwd:        h.Cwd,
 		Model:      h.Model,
 	}

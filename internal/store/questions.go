@@ -40,6 +40,7 @@ var (
 	ErrNoRecommend    = errors.New("a question needs a recommended option")
 	ErrBadOption      = errors.New("no such option")
 	ErrBadFrom        = errors.New("from must be desk, agent or check")
+	ErrEmilsTrack     = errors.New("Emil runs this track himself, so Prism does not drive it: he answers its questions in the session")
 	ErrEmptyAnswer    = errors.New("an answer is an option or some words")
 )
 
@@ -212,6 +213,15 @@ func (s *Store) AddQuestion(sp QuestionSpec) (Question, error) {
 			}
 			if r.Closed {
 				return ErrClosed
+			}
+			if sp.From != "check" {
+				mine, err := emilsTrack(tx, r.Track.ID)
+				if err != nil {
+					return err
+				}
+				if mine {
+					return ErrEmilsTrack
+				}
 			}
 			track = r.Track.ID
 			if id, ok := track.(int64); ok && !sp.Force && !s.stale {
@@ -489,6 +499,16 @@ func (s *Store) mirror(tx *wtx, trackID int64, now time.Time) error {
 // question, kept for as long as the ask keeps its id, and a question whose ask is closed is
 // closed with it. An answered question stays as it is.
 func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
+	// Prism does not drive a track Emil runs himself, so its asks are not decisions: he answers
+	// them in the session. Those still open close, as when he takes a session over (closeForEmil).
+	if mine, err := emilsTrack(tx, trackID); err != nil || mine {
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE questions SET closed_at = ?, answer_text = ? WHERE track_id = ? AND ask_id IS NOT NULL
+			AND answered_at IS NULL AND closed_at IS NULL`, fmtTime(now), EmilsNowNote, trackID)
+		return err
+	}
 	asks, err := openAsks(tx, trackID)
 	if err != nil {
 		return err
@@ -545,6 +565,22 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 		return err
 	}
 	return closeConfirmDuplicates(tx, trackID, now)
+}
+
+// emilsTrack is whether Emil runs the track himself, so Prism does not drive it: its newest
+// session is his, or it has none yet and is bound to a Rex session.
+func emilsTrack(q querier, trackID int64) (bool, error) {
+	var owner string
+	err := q.QueryRow(`SELECT owner FROM sessions WHERE track_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1`, trackID).Scan(&owner)
+	if err == nil {
+		return owner == "emil", nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	var rex string
+	err = q.QueryRow(`SELECT rex_session FROM tracks WHERE id = ?`, trackID).Scan(&rex)
+	return rex != "", err
 }
 
 // confirmAskPrefix starts the card ask a session writes for an MCP server's confirm page

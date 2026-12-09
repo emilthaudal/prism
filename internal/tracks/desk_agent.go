@@ -114,7 +114,7 @@ var runsUnder = func(pid int) (bool, error) {
 // callerSession is the desk session this process claims: its Rex session, or, for a process
 // that carries a desk token, the session prism server binds the headless desk to.
 func callerSession() string {
-	if s := os.Getenv("REX_SESSION"); s != "" {
+	if s := currentRexSession(); s != "" {
 		return s
 	}
 	if os.Getenv(deskTokenEnv) != "" {
@@ -237,7 +237,7 @@ func deskStart(args []string, out io.Writer) error {
 	if len(args) != 0 {
 		return errors.New(deskUsage)
 	}
-	if sess := os.Getenv("REX_SESSION"); sess != "" {
+	if sess := currentRexSession(); sess != "" {
 		cards, err := openCards()
 		if err != nil {
 			return err

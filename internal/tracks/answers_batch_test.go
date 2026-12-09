@@ -119,6 +119,7 @@ func TestABatchIsOneAskersAnswers(t *testing.T) {
 	card(t, th, "b", "focus", "", "w", "1. Merge? 1) now 2) later Recommend: 1")
 	agentIs(t, bin, "done", "")
 	importNow(t)
+	deskDrives(t)
 	if _, _, err := answerBatch([]batchAnswer{{ID: 1, Option: 1}, {ID: 2, Option: 1}}, "emil"); err == nil || !strings.Contains(err.Error(), "different askers") {
 		t.Errorf("err %v", err)
 	}
