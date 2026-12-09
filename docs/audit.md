@@ -25,7 +25,7 @@
 An answer to a track agent's question, older than 10 minutes, is judged by the cursor model when a row carries it (`questions.message_id`, schema 19 on). It breaks the rule when:
 
 - its row is past its session's cursor: the session never took it in;
-- it was answered after the first answer that went out as a row, has `delivered_at` and no row: it was typed into a Rex pane outside the cursor (Emil's answer to a session he runs in Rex), so nothing shows it was taken in once.
+- (not a finding) answered after the first answer that went out as a row, with `delivered_at` and no row: it went back through the hook's reply (a permission prompt, a Conveyor confirm) or to no session ("Close this track?"), so there is nothing to take in. Until 9 Dec the audit flagged these as typed into a Rex pane; that path is gone.
 
 A row can't be taken in twice: the cursor only moves forward. Older answers, with no row, are judged as before. They break the rule when:
 

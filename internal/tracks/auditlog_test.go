@@ -75,8 +75,9 @@ func TestAuditRule1JudgesAnAnswerRowByItsSessionsCursor(t *testing.T) {
 	}
 }
 
-// An answer typed into a Rex pane after the cursor model began left no row: the audit shows it.
-func TestAuditRule1ShowsAnAnswerTypedOutsideTheCursor(t *testing.T) {
+// After the cursor model began, an answer with no row went back through the hook's reply (a
+// permission prompt, a Conveyor confirm): the audit passes it (9 Dec: 43 such were flagged).
+func TestAuditRule1PassesAHookAnswerAfterTheCursor(t *testing.T) {
 	l := auditFixture()
 	l.Questions = append(l.Questions, store.Question{ID: 952, TrackID: 1, Track: "flags", From: "agent", Question: "Merge PR 3?", CreatedAt: atMin(30)})
 	answer(&l, 951, "use infrastructure", atMin(26), atMin(27))
@@ -84,8 +85,8 @@ func TestAuditRule1ShowsAnAnswerTypedOutsideTheCursor(t *testing.T) {
 	l.Sessions[0].Cursor = 2648
 	l.QuestionRow = map[int64]int64{951: 2648}
 	l.Messages = []store.AuditMessage{{ID: 2648, Session: "s1", From: "emil", Kind: "answer", CreatedAt: atMin(26), Text: "use infrastructure"}}
-	if fs := ruleFindings(l, 1); len(fs) != 1 || fs[0].D != 952 || !strings.Contains(fs[0].Why, "outside the cursor") {
-		t.Fatalf("want D952 typed outside the cursor, got %+v", fs)
+	if fs := ruleFindings(l, 1); len(fs) != 0 {
+		t.Fatalf("a hook answer was flagged: %+v", fs)
 	}
 }
 

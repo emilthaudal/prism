@@ -302,9 +302,9 @@ func (x *auditIndex) ruleDelivery(to time.Time) []auditFinding {
 			}
 			continue
 		}
+		// Since the cursor, an answer with no row went back through the hook's reply (a permission
+		// prompt, a Conveyor confirm) or to no session ("Close this track?"): nothing to take in.
 		if !x.cursorFrom.IsZero() && !q.AnsweredAt.Before(x.cursorFrom) && !q.DeliveredAt.IsZero() {
-			f.Why = fmt.Sprintf("answered by %s at %s and typed into a Rex pane, outside the cursor: no row shows it was taken in once", q.AnsweredBy, clock(q.AnsweredAt))
-			out = append(out, f)
 			continue
 		}
 		note, carried := x.carrier(q)
