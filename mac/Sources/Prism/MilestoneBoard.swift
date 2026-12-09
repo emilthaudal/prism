@@ -107,17 +107,20 @@ struct MilestoneCard: View {
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, step in row(i, step, next: i == brief.track.milestonesDone, lane: lane) }
                 }
                 .padding(.top, Space.xxs)
+                staleNote
                 if let landing = brief.landing { landingLine(landing) }
             } else {
                 MilestoneRail(steps: steps, lane: lane, marks: marks).padding(.vertical, Space.xxs)
-                if let landing = brief.landing {
-                    landingLine(landing)
-                } else if let next = brief.track.nextMilestone {
+                if let next = brief.track.nextMilestone {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                         Text("Next").font(.body).foregroundStyle(.secondary)
                         nextTitle(next.title)
                         Spacer(minLength: 0)
                     }
+                    staleNote
+                    if let landing = brief.landing { landingLine(landing) }
+                } else if let landing = brief.landing {
+                    landingLine(landing)
                 } else {
                     labelled("Done", steps.last?.title ?? "")
                 }
@@ -157,39 +160,25 @@ struct MilestoneCard: View {
             .matchedGeometryEffect(id: "next", in: marks, properties: .position, anchor: .leading)
     }
 
+    /// Quiet, and only once the milestones have sat over a day while the track moved on.
+    @ViewBuilder
+    private var staleNote: some View {
+        if let changed = brief.track.staleMilestonesAt(now: now) {
+            Text("milestones set \(Theme.ago(changed, now: now)) ago").font(.prismMeta).foregroundStyle(.secondary)
+        }
+    }
+
     /// The card's last line: a PR in review, or a finished branch to land.
     @ViewBuilder
     private func landingLine(_ landing: Landing) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             switch landing {
             case .inReview(let pr, let state, let url, let changes):
-                // The PR's name and its changes and button on one line when they fit, else the changes and button under it.
-                let name = Text([pr, state].compactMap { $0 }.joined(separator: " · ")).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                let actions = HStack(spacing: Space.s) {
-                    if let changes { DiffStat(changes: changes) }
-                    if let url {
-                        Button("Open PR") { NSWorkspace.shared.open(url) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .help(url.absoluteString)
-                    }
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text("In review").font(.body).foregroundStyle(.secondary)
-                        name.fixedSize()
-                        Spacer(minLength: Space.xs)
-                        actions
-                    }
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            Text("In review").font(.body).foregroundStyle(.secondary)
-                            name
-                            Spacer(minLength: 0)
-                        }
-                        HStack { Spacer(minLength: 0); actions }
-                    }
-                }
+                let name = [pr, state].compactMap { $0 }.joined(separator: " · ")
+                Text("In review").font(.prismMeta).foregroundStyle(.secondary)
+                if let url { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).lineLimit(1).truncationMode(.middle) }
+                Spacer(minLength: Space.xs)
+                if let changes { DiffStat(changes: changes).fixedSize() }
             case .ready(let branch, let changes):
                 Text("Ready").font(.body).foregroundStyle(.secondary)
                 Text(branch).font(.prismMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -225,6 +214,25 @@ struct MilestoneCard: View {
                 Text([pr, step.prState].compactMap { $0 }.joined(separator: " · ")).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
         }
+    }
+}
+
+/// The PR's name as a link: pointer and underline under the cursor, the URL as its tooltip.
+struct PRLink: View {
+    var title: String
+    var url: URL
+    @State private var hovering = false
+
+    var body: some View {
+        Button { NSWorkspace.shared.open(url) } label: {
+            Text(title).font(.prismMeta).underline(hovering).lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hovering = inside
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help(url.absoluteString)
     }
 }
 

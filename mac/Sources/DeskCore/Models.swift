@@ -104,8 +104,10 @@ public struct Track: Codable, Equatable, Sendable, Identifiable {
     public var updatedAt: Date?
     /// The steps to the goal, in order. prism server sends them when the track's agent set any (EMI-485); the key is absent otherwise.
     public var milestones: [Milestone]?
+    /// When the track's milestones were last set, ticked or unticked; nil when the server has no log of it yet.
+    public var milestonesChangedAt: Date?
 
-    public init(id: String, name: String, goal: String? = nil, mode: String = "focus", shownMode: String? = nil, tier: String? = nil, rank: Int? = nil, today: String? = nil, where: String? = nil, waitingOn: String? = nil, check: TrackCheck? = nil, links: [String]? = nil, blockedBy: [String]? = nil, updatedAt: Date? = nil, milestones: [Milestone]? = nil) {
+    public init(id: String, name: String, goal: String? = nil, mode: String = "focus", shownMode: String? = nil, tier: String? = nil, rank: Int? = nil, today: String? = nil, where: String? = nil, waitingOn: String? = nil, check: TrackCheck? = nil, links: [String]? = nil, blockedBy: [String]? = nil, updatedAt: Date? = nil, milestones: [Milestone]? = nil, milestonesChangedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.goal = goal
@@ -121,6 +123,17 @@ public struct Track: Codable, Equatable, Sendable, Identifiable {
         self.blockedBy = blockedBy
         self.updatedAt = updatedAt
         self.milestones = milestones
+        self.milestonesChangedAt = milestonesChangedAt
+    }
+
+    /// A day without a milestone change while the track moved on.
+    public static let staleMilestones: TimeInterval = 24 * 3600
+
+    /// When the milestones were last changed, if that is over a day ago and the track has been updated since.
+    public func staleMilestonesAt(now: Date) -> Date? {
+        guard let changed = milestonesChangedAt, let updated = updatedAt, updated > changed,
+              now.timeIntervalSince(changed) > Self.staleMilestones else { return nil }
+        return changed
     }
 
     /// The first milestone not reached yet: what the track does next.
