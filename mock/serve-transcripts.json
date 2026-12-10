@@ -3,26 +3,54 @@
     "entries": [
       {
         "role": "user",
-        "text": "Replace node with bun in pantry-api: Dockerfile, CI and package scripts. Run bun test. Stop at a commit on bun/pantry-api.",
-        "at": "2026-11-24T12:58:00Z"
+        "text": "/track pantry-api-bun\n\nMilestones so far:\n1. [x] Dockerfile on oven/bun\n2. [ ] CI on bun\n3. [ ] Package scripts on bun run\n4. [ ] bun test green in three shards\n5. [ ] Commit on bun/pantry-api\n\nStanding orders:\n- Stop at a commit.\n- No deploys.\n- Ask before touching the lockfile of another package.\n- Keep the node image until CI is green.\n\nGoal: pantry-api builds, tests and runs on bun.",
+        "at": "2026-11-24T12:58:00Z",
+        "from": "desk"
       },
       {
         "role": "assistant",
         "text": "Swapped the base image to oven/bun:1.3 and moved the scripts to bun run. Running the test suite in three shards.",
         "steps": 12,
-        "at": "2026-11-24T13:20:00Z"
+        "at": "2026-11-24T13:20:00Z",
+        "work": "Edited 3 files · 4 reads, 5 commands"
+      },
+      {
+        "role": "user",
+        "from": "desk",
+        "text": "[desk] fact: the bun 1.3 image is already cached on the CI runners, so the first shard won't pull it.",
+        "at": "2026-11-24T13:25:00Z"
+      },
+      {
+        "role": "compaction",
+        "text": "",
+        "summary": "This session is being continued from a previous conversation that ran out of context. Summary: the Dockerfile moved to oven/bun:1.3, package scripts use bun run, and the test suite is split into three shards; shard 1 passed.",
+        "at": "2026-11-24T13:28:00Z"
+      },
+      {
+        "role": "user",
+        "from": "system",
+        "text": "[check] ci bun/pantry-api green",
+        "at": "2026-11-24T13:30:00Z"
       },
       {
         "role": "assistant",
         "text": "Shard 1/3 passed. Shard 2/3 is running.",
         "steps": 3,
-        "at": "2026-11-24T13:31:00Z"
+        "at": "2026-11-24T13:31:00Z",
+        "work": "3 commands"
+      },
+      {
+        "role": "user",
+        "from": "emil",
+        "text": "Nice. Post the shard summary when 2/3 is done.",
+        "at": "2026-11-24T13:32:00Z"
       },
       {
         "role": "assistant",
         "text": "Here is the shard summary.\n\n## Shard results\n\n```go\nfunc shard(i, n int, tests []string) []string {\n\tvar out []string\n\tfor j := i; j < len(tests); j += n {\n\t\tout = append(out, tests[j])\n\t}\n\treturn out\n}\n```\n\n| Shard | Tests | Result |\n|:--|--:|:--|\n| 1/3 | 42 | passed |\n| 2/3 | 40 | running |\n| 3/3 | 41 | queued, waiting for a free runner before it starts |\n\n- Dockerfile\n  - base image is oven/bun:1.3\n  - lockfile regenerated\n- CI\n- Package scripts",
         "steps": 5,
-        "at": "2026-11-24T13:33:00Z"
+        "at": "2026-11-24T13:33:00Z",
+        "work": "1 read, 2 searches, 2 commands"
       }
     ]
   },
