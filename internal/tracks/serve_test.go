@@ -844,10 +844,10 @@ func TestSenderOfAPromptIsItsRowsWriterElseItsMark(t *testing.T) {
 	rows := map[string]string{"Continue with the PR.": "desk", "/track dash0": "desk"}
 	for text, want := range map[string]string{
 		" Continue with the PR.\n": "desk",
-		"/track dash0":              "desk",
-		"[desk] fact: green":        "desk",
-		"[check] pr 4 approved":     "system",
-		"looks good, merge it":      "emil",
+		"/track dash0":             "desk",
+		"[desk] fact: green":       "desk",
+		"[check] pr 4 approved":    "system",
+		"looks good, merge it":     "emil",
 	} {
 		if got := senderOf(text, rows); got != want {
 			t.Errorf("senderOf(%q) = %s, want %s", text, got, want)
