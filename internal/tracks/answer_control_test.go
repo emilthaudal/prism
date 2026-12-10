@@ -80,18 +80,30 @@ func TestD951EmilsWordsThatMeanParkParkTheTrackAndStopItsSession(t *testing.T) {
 	}
 }
 
-// Only Emil unparks: the desk's tracks mode is refused, his own goes through.
+// Only Emil unparks, himself or through the desk: a track's agent is refused, the desk and Emil go through.
 func TestOnlyEmilUnparksATrack(t *testing.T) {
 	_, bin := d951Home(t, func(string) string { return "park" })
+	park := func() {
+		t.Helper()
+		asEmil(t)
+		if out, code := do("mode", "cleanup", "parked"); code != 0 {
+			t.Fatalf("park: %d %q", code, out)
+		}
+	}
 	asEmil(t)
 	if out, code := do("decide", "D1", "--text", "park it"); code != 0 {
 		t.Fatalf("decide: %d %q", code, out)
 	}
-	asDeskInClaude(t, bin)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "track-agent")
+	t.Setenv("REX_SESSION", "track-pane")
 	if out, code := do("mode", "cleanup", "background"); code == 0 || !strings.Contains(out, "refused: cleanup is parked") {
-		t.Errorf("the desk unparked: %d %q", code, out)
+		t.Errorf("a track's agent unparked: %d %q", code, out)
 	}
-	asEmil(t)
+	asDeskInClaude(t, bin)
+	if out, code := do("mode", "cleanup", "background"); code != 0 {
+		t.Errorf("the desk could not unpark: %d %q", code, out)
+	}
+	park()
 	if out, code := do("mode", "cleanup", "background"); code != 0 {
 		t.Errorf("Emil could not unpark: %d %q", code, out)
 	}

@@ -70,14 +70,16 @@ func (s *Store) StartDeskSession(d DeskStart) error {
 	})
 }
 
-// DeskActive is how many sessions the desk owns that run and are working or blocked.
+// DeskActive is how many sessions the desk owns that run and are working or blocked, on a track
+// that is open: closing a track frees its slot, whatever its session's row last said.
 func (s *Store) DeskActive() (int, error) {
 	if s.stale {
 		return 0, ErrStale
 	}
 	var n int
 	err := s.read(func(q querier) error {
-		return q.QueryRow(`SELECT count(*) FROM sessions WHERE owner = 'desk' AND host != 'stopped' AND status IN ('working', 'blocked')`).Scan(&n)
+		return q.QueryRow(`SELECT count(*) FROM sessions s LEFT JOIN tracks t ON t.id = s.track_id
+			WHERE s.owner = 'desk' AND s.host != 'stopped' AND s.status IN ('working', 'blocked') AND t.closed_at IS NULL`).Scan(&n)
 	})
 	return n, err
 }
