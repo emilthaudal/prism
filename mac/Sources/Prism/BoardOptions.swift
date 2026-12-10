@@ -26,8 +26,8 @@ struct BoardOptionButton: View {
             .glassEffect(.regular.interactive(), in: Self.shape)
     }
 
-    /// The option's text; the board's pour also lays these out unseen to hold the card's height.
-    var label: some View {
+    /// The option's text.
+    private var label: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(option.label).font(.body.weight(recommended ? .semibold : .regular)).lineLimit(3)
             Spacer(minLength: Space.s)
