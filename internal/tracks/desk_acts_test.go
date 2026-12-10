@@ -234,8 +234,8 @@ func TestTheDeskWritesATracksCard(t *testing.T) {
 		}
 	}
 	t.Run("parks and unparks it", func(t *testing.T) {
-		actsHome(t, "2: product code")
-		asDesk(t)
+		_, bin := actsHome(t, "2: product code")
+		asDeskInClaude(t, bin)
 		if out, code := do("mode", "solo", "parked"); code != 0 || out != "solo is parked\n" {
 			t.Fatalf("mode parked: %d %q", code, out)
 		}
