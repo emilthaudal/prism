@@ -1,8 +1,8 @@
 import Foundation
 
-/// `Prism [--fixture PATH] [--appearance light|dark] [--background] [--select ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--hide-fixture-label] [--prompt-style bubble|message|line] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]`.
+/// `Prism [--fixture PATH] [--appearance light|dark] [--background] [--select ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]`.
 struct LaunchOptions {
-    static let usage = "usage: Prism [--fixture PATH] [--appearance light|dark] [--background] [--select QUESTION-OR-SESSION-ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--hide-fixture-label] [--prompt-style bubble|message|line] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]"
+    static let usage = "usage: Prism [--fixture PATH] [--appearance light|dark] [--background] [--select QUESTION-OR-SESSION-ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]"
 
     /// Runs on this snapshot in memory instead of prism server.
     var fixture: URL?
@@ -28,8 +28,6 @@ struct LaunchOptions {
     var demoWhole = false
     /// Fixture only: leaves "fixture" out of the window subtitle, for the film on the website.
     var hideFixtureLabel = false
-    /// How a transcript draws the desk's and the system's prompts for this run, without keeping it (captures).
-    var promptStyle: PromptStyle?
     /// Fixture only: plays this script's timed changes (see scripts/motion-sample.json).
     var demoScript: URL?
     /// With --demo-script: waits for the recorder's flag here, then writes the step timings here (make motion).
@@ -61,10 +59,6 @@ struct LaunchOptions {
             case "--demo-notice": demoNotice = true
             case "--demo-whole": demoWhole = true
             case "--hide-fixture-label": hideFixtureLabel = true
-            case "--prompt-style":
-                let v = try Self.value(arg, &it)
-                guard let style = PromptStyle(rawValue: v) else { throw Invalid(description: "--prompt-style needs bubble, message or line: \(v)") }
-                promptStyle = style
             case "--demo-script": demoScript = URL(fileURLWithPath: try Self.value(arg, &it))
             case "--motion-dir": motionDir = URL(fileURLWithPath: try Self.value(arg, &it))
             case "--ui-dir": uiDir = URL(fileURLWithPath: try Self.value(arg, &it))

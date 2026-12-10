@@ -1,36 +1,12 @@
 import DeskCore
 import SwiftUI
 
-/// How a track's transcript draws a prompt the desk or the system sent, while Emil tries the three (View > Desk Prompts,
-/// `--prompt-style`). Emil's own prompts stay ink bubbles in every style.
-enum PromptStyle: String, CaseIterable {
-    /// On the right like Emil's, as an outlined bubble under a "Desk" label.
-    case bubble
-    /// On the left like an agent's message, under a "Desk" name line.
-    case message
-    /// One quiet line, the sender in ink and the words in grey, two lines until clicked.
-    case line
-
-    var title: String {
-        switch self {
-        case .bubble: "Outlined Bubbles"
-        case .message: "Named Messages"
-        case .line: "Quiet Lines"
-        }
-    }
-
-    static var current: PromptStyle {
-        get { UserDefaults.standard.string(forKey: "promptStyle").flatMap(PromptStyle.init(rawValue:)) ?? .bubble }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "promptStyle") }
-    }
-}
-
-/// A prompt from the desk or the system in a transcript, drawn in the style Emil is trying.
+/// A prompt from the desk or the system in a transcript, as one quiet line: who sent it in ink, the words after it in
+/// grey, cut at two lines until a click opens it whole. Emil's own prompts stay ink bubbles.
 struct SentPrompt: View {
     var from: String
     var text: String
-    var at: Date?
-    var style: PromptStyle
+    @State private var open = false
 
     private var who: String { from == "desk" ? "Desk" : "System" }
     /// The words without the desk's "[desk] " mark, which the label already says.
@@ -40,43 +16,8 @@ struct SentPrompt: View {
     }
 
     var body: some View {
-        switch style {
-        case .bubble:
-            HStack {
-                Spacer(minLength: Space.xxl * 3)
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Text(who).font(.prismMeta).foregroundStyle(.secondary).padding(.trailing, Space.l)
-                    FoldedText(text: shown)
-                        .padding(.horizontal, Space.l)
-                        .padding(.vertical, Space.s)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.bubbleRadius, style: .continuous).strokeBorder(Theme.hairline))
-                }
-            }
-        case .message:
-            VStack(alignment: .leading, spacing: Space.xs) {
-                HStack(spacing: Space.s) {
-                    Text(who).font(.body.weight(.semibold))
-                    if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
-                }
-                FoldedText(text: shown)
-            }
-            .conversationText()
-            .frame(maxWidth: .infinity, alignment: .leading)
-        case .line:
-            QuietLine(who: who, text: shown)
-        }
-    }
-}
-
-/// One line: who sent it in ink, the words after it in grey, cut at two lines until a click opens it whole.
-private struct QuietLine: View {
-    var who: String
-    var text: String
-    @State private var open = false
-
-    var body: some View {
         Button { withAnimation(Motion.quick) { open.toggle() } } label: {
-            (Text(who + "  ").foregroundStyle(.primary) + Text(text.trimmingCharacters(in: .whitespacesAndNewlines)).foregroundStyle(.secondary))
+            (Text(who + "  ").foregroundStyle(.primary) + Text(shown).foregroundStyle(.secondary))
                 .font(.body)
                 .lineLimit(open ? nil : 2)
                 .multilineTextAlignment(.leading)

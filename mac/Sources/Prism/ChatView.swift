@@ -394,7 +394,7 @@ struct TranscriptView: View {
                         Group {
                             switch entry.role {
                             case "user" where entry.from == "desk" || entry.from == "system":
-                                SentPrompt(from: entry.from ?? "", text: entry.text, at: entry.at, style: model.promptStyle)
+                                SentPrompt(from: entry.from ?? "", text: entry.text)
                             case "user": EmilBubble(text: entry.text)
                             case "compaction": CompactionDivider(summary: entry.summary ?? "", at: entry.at)
                             case "report": ReportCard(entry: ConversationEntry(id: "", at: entry.at, role: "report", text: entry.text, session: session.id, outcome: session.state.rawValue), session: session, readyToLand: false)
