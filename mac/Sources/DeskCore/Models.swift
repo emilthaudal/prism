@@ -614,16 +614,24 @@ public struct Transcript: Codable, Equatable, Sendable {
     public init(entries: [TranscriptEntry]) { self.entries = entries }
 }
 
+/// A transcript's entry: a prompt (`user`, `from` emil, desk or system), an assistant turn with its tool calls counted
+/// in `steps` and named in `work`, a report, or a `compaction` holding its summary.
 public struct TranscriptEntry: Codable, Equatable, Sendable {
     public var role: String
+    public var from: String?
     public var text: String
     public var steps: Int?
+    public var work: String?
+    public var summary: String?
     public var at: Date?
 
-    public init(role: String, text: String, steps: Int? = nil, at: Date? = nil) {
+    public init(role: String, from: String? = nil, text: String, steps: Int? = nil, work: String? = nil, summary: String? = nil, at: Date? = nil) {
         self.role = role
+        self.from = from
         self.text = text
         self.steps = steps
+        self.work = work
+        self.summary = summary
         self.at = at
     }
 }

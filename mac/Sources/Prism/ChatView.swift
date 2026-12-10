@@ -96,9 +96,7 @@ struct EmilBubble: View {
     var body: some View {
         HStack {
             Spacer(minLength: Space.xxl * 3)
-            Text(Theme.markdown(text))
-                .foregroundStyle(Theme.onInk)
-                .textSelection(.enabled)
+            FoldedText(text: text, foreground: Theme.onInk)
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.s)
                 .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.bubbleRadius, style: .continuous))
@@ -111,6 +109,8 @@ struct AgentMessage: View {
     var who: String
     var text: String
     var steps: Int?
+    /// What the tool calls did ("Edited 2 files · 3 reads"), drawn in place of the bare count when the server names it.
+    var work: String? = nil
     var at: Date?
     /// A follow-up within two minutes of Prism's last message drops its name line.
     var showsName = true
@@ -132,7 +132,12 @@ struct AgentMessage: View {
                     pick(id.uppercased())
                     return .handled
                 })
-            if let steps, steps > 0 {
+            if let work, !work.isEmpty {
+                Text(work)
+                    .font(.prismMeta)
+                    .foregroundStyle(.secondary)
+                    .help("\(steps ?? 0) tool call\(steps == 1 ? "" : "s"), folded")
+            } else if let steps, steps > 0 {
                 Text("\(steps) step\(steps == 1 ? "" : "s")")
                     .font(.prismMeta)
                     .foregroundStyle(.secondary)
@@ -361,13 +366,14 @@ struct TranscriptView: View {
     private var shownEntries: [TranscriptEntry] {
         (transcript?.entries ?? []).filter { e in
             !e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (e.role != "user" && (e.steps ?? 0) > 0)
+                || (e.role == "compaction" && !(e.summary ?? "").isEmpty)
         }
     }
 
     private static func kind(of entry: TranscriptEntry) -> Rhythm.Kind {
         switch entry.role {
-        case "user": .emil
-        case "report": .other
+        case "user": entry.from == "desk" || entry.from == "system" ? .other : .emil
+        case "report", "compaction": .other
         default: .prism
         }
     }
@@ -387,9 +393,12 @@ struct TranscriptView: View {
                         let prev = i > 0 ? (kind: kinds[i - 1], at: entries[i - 1].at) : nil
                         Group {
                             switch entry.role {
+                            case "user" where entry.from == "desk" || entry.from == "system":
+                                SentPrompt(from: entry.from ?? "", text: entry.text, at: entry.at, style: model.promptStyle)
                             case "user": EmilBubble(text: entry.text)
+                            case "compaction": CompactionDivider(summary: entry.summary ?? "", at: entry.at)
                             case "report": ReportCard(entry: ConversationEntry(id: "", at: entry.at, role: "report", text: entry.text, session: session.id, outcome: session.state.rawValue), session: session, readyToLand: false)
-                            default: AgentMessage(who: session.displayName, text: entry.text, steps: entry.steps, at: entry.at, showsName: !Rhythm.joins(kinds[i], at: entry.at, after: prev))
+                            default: AgentMessage(who: session.displayName, text: entry.text, steps: entry.steps, work: entry.work, at: entry.at, showsName: !Rhythm.joins(kinds[i], at: entry.at, after: prev))
                             }
                         }
                         .padding(.top, Rhythm.gap(kinds[i], at: entry.at, after: prev))

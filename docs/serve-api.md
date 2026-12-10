@@ -49,7 +49,7 @@ Status: the contract steps 5 (EMI-380, the server) and 6 (EMI-381, the native ap
 
 `GET /v1/events?since=SEQ` is a Server-Sent Events stream. Each event: `id: SEQ`, `data: {"seq": N, "op": "upsert" | "remove", "kind": "track" | "session" | "question" | "conversation" | "handled" | "desk", "value": {…}}` (`remove` carries `{"id": …}`; `conversation` and `handled` are windows of the newest entries and never send `remove`). A comment line every 15 s keeps it open. When `since` is older than the changes serve still keeps (2000), or newer than its `seq`, the stream closes at once: fetch the snapshot again.
 
-`GET /v1/sessions/{id}/transcript` → `{"entries": [{"role": "user" | "assistant" | "report", "text": "…", "steps": 3, "at": "…"}]}` from Claude's JSONL, tool calls folded into `steps`, the last 300 entries.
+`GET /v1/sessions/{id}/transcript` → `{"entries": [{"role": "user" | "assistant" | "report" | "compaction", "from": "emil" | "desk" | "system", "text": "…", "steps": 3, "work": "Edited 2 files · 3 reads, 1 command", "summary": "…", "at": "…"}]}` from Claude's JSONL, the last 300 entries. A `user` entry is a prompt, mid-turn ones included, with `from` taken from the session's `messages` row of the same text, else its mark (`[desk] `, `[check] `), else Emil; a slash command reads as typed (`/track NAME`). An `assistant` entry folds a turn's tool calls into `steps` and names them in `work`. A `compaction` has empty `text` and the summary in `summary`.
 
 ## Actions
 

@@ -72,8 +72,11 @@ func deskSend(s store.Session, text string, out io.Writer) error {
 }
 
 // senderFor is who a send from this process to the desk's session s is from: the desk when its
-// own session runs it, else Emil.
+// own session runs it, or the headless desk's process (its desk token) does, else Emil.
 func senderFor(s store.Session) string {
+	if os.Getenv(deskTokenEnv) != "" {
+		return "desk"
+	}
 	if p := os.Getenv("CLAUDE_CODE_SESSION_ID"); p != "" && p == s.ParentID {
 		return "desk"
 	}
