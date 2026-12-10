@@ -232,7 +232,13 @@ func prCreatedRef(h hookInput) string {
 	if h.ToolName != "Bash" || !strings.Contains(toolInput(h.ToolInput)["command"], "pr create") {
 		return ""
 	}
-	m := createdPRURL.FindSubmatch(h.ToolResponse)
+	// gh prints the new PR's URL on stdout; stderr can name another PR ("already exists: URL").
+	var resp struct{ Stdout string }
+	out := h.ToolResponse
+	if json.Unmarshal(h.ToolResponse, &resp) == nil {
+		out = []byte(resp.Stdout)
+	}
+	m := createdPRURL.FindSubmatch(out)
 	if m == nil {
 		return ""
 	}

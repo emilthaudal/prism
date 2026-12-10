@@ -29,6 +29,8 @@ func TestHookWatchesAPRASessionOpens(t *testing.T) {
 	prCreateHook(t, id, "gh-as emilthaudalwg gh pr create --fill", "https://github.com/whiteaway/service-portal-admin/pull/269\n")
 	prCreateHook(t, id, "export GH_TOKEN=x && gh pr view 5", "https://github.com/whiteaway/service-portal-admin/pull/5\n")
 	prCreateHook(t, id, "gh pr create --fill", "no url printed")
+	bgHook(t, map[string]any{"hook_event_name": "PostToolUse", "session_id": id, "tool_name": "Bash",
+		"tool_input": map[string]any{"command": "gh pr create --fill"}, "tool_response": map[string]any{"stdout": "", "stderr": "a pull request already exists: https://github.com/whiteaway/other/pull/9"}})
 	l := trackPRList(t)
 	if len(l) != 1 || l[0].PR != "whiteaway/service-portal-admin#269" || l[0].Session != id {
 		t.Fatalf("watched: %+v", l)
@@ -41,6 +43,12 @@ func TestHookWatchesAPRASessionOpens(t *testing.T) {
 	}
 	if l := trackPRList(t); len(l) != 2 {
 		t.Errorf("after add: %+v", l)
+	}
+	// The desk's track sessions run as stream-json (claude -p): their PRs count too.
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
+	prCreateHook(t, id, "gh pr create --fill", "https://github.com/acme/api/pull/7\n")
+	if l := trackPRList(t); len(l) != 3 {
+		t.Errorf("a stream session's PR: %+v", l)
 	}
 }
 
