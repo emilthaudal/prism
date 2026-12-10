@@ -44,7 +44,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let style = options.promptStyle { model.promptStyle = style }
         switch options.appearance {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
@@ -306,13 +305,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Menu
 
-    /// View > Desk Prompts: switches how a transcript draws the desk's prompts, live, and keeps it for the next launch.
-    @objc private func pickPromptStyle(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let style = PromptStyle(rawValue: raw) else { return }
-        model.promptStyle = style
-        sender.menu?.items.forEach { $0.state = ($0.representedObject as? String) == raw ? .on : .off }
-    }
-
     @objc private func takeRecommendation() { perform(.takeRecommendation) }
     @objc private func undoAnswer() { perform(.undo) }
     @objc private func sendStaged() { perform(.sendStaged) }
@@ -372,15 +364,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.addItem(withTitle: "Prism", action: #selector(showDesk), keyEquivalent: "0").target = self
         view.addItem(withTitle: "Show Board", action: #selector(toggleBoard), keyEquivalent: "b").target = self
         view.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s").keyEquivalentModifierMask = [.command, .control]
-        view.addItem(.separator())
-        let prompts = NSMenu(title: "Desk Prompts")
-        for style in PromptStyle.allCases {
-            let item = prompts.addItem(withTitle: style.title, action: #selector(pickPromptStyle(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = style.rawValue
-            item.state = style == model.promptStyle ? .on : .off
-        }
-        view.addItem(submenu: prompts, title: "Desk Prompts")
         main.addItem(submenu: view, title: "View")
 
         let answer = NSMenu(title: "Answer")

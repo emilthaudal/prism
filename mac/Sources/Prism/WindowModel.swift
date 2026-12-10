@@ -13,10 +13,6 @@ enum SidebarItem: Hashable {
 @Observable
 final class WindowModel {
     var selection: SidebarItem? = .desk
-    /// How a track's transcript draws the desk's and the system's prompts while Emil tries the styles (PromptStyle).
-    var promptStyle = PromptStyle.current {
-        didSet { PromptStyle.current = promptStyle }
-    }
     /// The question picked on the board; nil follows the first one that needs Emil.
     var pickedQuestion: String?
     /// Escape puts the composer back to messaging the desk until another question is picked.
