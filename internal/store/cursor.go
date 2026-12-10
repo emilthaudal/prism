@@ -263,3 +263,28 @@ func (s *Store) EmilSince(track string, seq int64) ([]EmilSaid, error) {
 const quoteLen = 120
 
 func oneLineText(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// Senders maps the text of each note and answer written for session, trimmed, to who wrote it
+// (desk, emil or system), so its transcript can say who sent each prompt.
+func (s *Store) Senders(session string) (map[string]string, error) {
+	if s.stale {
+		return nil, ErrStale
+	}
+	out := map[string]string{}
+	err := s.read(func(q querier) error {
+		rows, err := q.Query(`SELECT from_kind, text FROM messages WHERE session_id = ? AND kind IN ('note', 'answer') ORDER BY id`, session)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var from, text string
+			if err := rows.Scan(&from, &text); err != nil {
+				return err
+			}
+			out[strings.TrimSpace(text)] = from
+		}
+		return rows.Err()
+	})
+	return out, err
+}

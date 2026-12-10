@@ -761,14 +761,44 @@ func (l *liveSource) transcript(ctx context.Context, id string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var senders map[string]string
+	_ = withBareStore(func(st *store.Store) (err error) { senders, err = st.Senders(id); return err })
+	for i, e := range entries {
+		if e.Role == "user" {
+			entries[i].From = senderOf(e.Text, senders)
+		}
+	}
 	return map[string]any{"entries": entries}, nil
 }
 
+// senderOf is who sent a prompt: the writer of the session's row with its text, else what its
+// first word says (the desk's mark, a system wake), else Emil, who typed it.
+func senderOf(text string, senders map[string]string) string {
+	text = strings.TrimSpace(text)
+	if from, ok := senders[text]; ok {
+		return from
+	}
+	switch {
+	case strings.HasPrefix(text, deskMark):
+		return "desk"
+	case strings.HasPrefix(text, "[check] "), strings.HasPrefix(text, "[review] "), strings.HasPrefix(text, "[milestone] "):
+		return "system"
+	}
+	return "emil"
+}
+
+// apiTranscriptEntry is a prompt (role user, from emil, desk or system), an assistant turn with
+// its tool calls counted as steps and named as work, or a compaction with its summary. A
+// compaction's text is empty, so an app that doesn't know the role leaves it out.
 type apiTranscriptEntry struct {
-	Role  string    `json:"role"`
-	Text  string    `json:"text"`
-	Steps int       `json:"steps,omitempty"`
-	At    time.Time `json:"at"`
+	Role    string    `json:"role"`
+	From    string    `json:"from,omitempty"`
+	Text    string    `json:"text"`
+	Steps   int       `json:"steps,omitempty"`
+	Work    string    `json:"work,omitempty"`
+	Summary string    `json:"summary,omitempty"`
+	At      time.Time `json:"at"`
+	tally   *workTally
 }
 
 // foldLines folds r's complete transcript lines onto out and returns how many bytes they took: a
@@ -794,35 +824,153 @@ func foldLine(out []apiTranscriptEntry, line []byte) []apiTranscriptEntry {
 		Timestamp time.Time `json:"timestamp"`
 		IsMeta    bool      `json:"isMeta"`
 		// The summary a compaction writes as a user line is not a prompt anyone sent: Claude's
-		// window doesn't show it, and neither does the track view.
+		// window shows it as a divider, and so does the track view.
 		IsCompactSummary          bool `json:"isCompactSummary"`
 		IsVisibleInTranscriptOnly bool `json:"isVisibleInTranscriptOnly"`
 		Message                   struct {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
+		// A prompt delivered mid-turn is written as a queued command, not a user line.
+		Attachment struct {
+			Type        string `json:"type"`
+			Prompt      string `json:"prompt"`
+			CommandMode string `json:"commandMode"`
+		} `json:"attachment"`
 	}
-	if json.Unmarshal(line, &rec) != nil || rec.IsMeta || rec.IsCompactSummary || rec.IsVisibleInTranscriptOnly {
+	if json.Unmarshal(line, &rec) != nil || rec.IsMeta {
 		return out
 	}
-	text, steps, prompt := contentOf(rec.Message.Content)
+	at := apiTime(rec.Timestamp)
+	if rec.Type == "attachment" {
+		if a := rec.Attachment; a.Type == "queued_command" && a.CommandMode == "prompt" && strings.TrimSpace(a.Prompt) != "" {
+			out = append(out, apiTranscriptEntry{Role: "user", Text: a.Prompt, At: at})
+		}
+		return out
+	}
+	text, uses, prompt := contentOf(rec.Message.Content)
+	switch {
+	case rec.IsCompactSummary:
+		return append(out, apiTranscriptEntry{Role: "compaction", Summary: text, At: at})
+	case rec.IsVisibleInTranscriptOnly:
+		return out
+	}
 	switch rec.Type {
 	case "user":
 		if prompt && strings.TrimSpace(text) != "" {
-			out = append(out, apiTranscriptEntry{Role: "user", Text: text, At: apiTime(rec.Timestamp)})
+			out = append(out, apiTranscriptEntry{Role: "user", Text: commandText(text), At: at})
 		}
 	case "assistant":
-		if text == "" && steps == 0 {
+		if text == "" && len(uses) == 0 {
 			return out
 		}
-		if n := len(out); n > 0 && out[n-1].Role == "assistant" {
-			out[n-1].Text = joinText(out[n-1].Text, text)
-			out[n-1].Steps += steps
-			out[n-1].At = apiTime(rec.Timestamp)
-			return out
+		n := len(out)
+		if n == 0 || out[n-1].Role != "assistant" {
+			out = append(out, apiTranscriptEntry{Role: "assistant", tally: &workTally{}})
+			n++
 		}
-		out = append(out, apiTranscriptEntry{Role: "assistant", Text: text, Steps: steps, At: apiTime(rec.Timestamp)})
+		e := &out[n-1]
+		e.Text = joinText(e.Text, text)
+		e.Steps += len(uses)
+		e.At = at
+		if e.tally == nil {
+			e.tally = &workTally{}
+		}
+		for _, u := range uses {
+			e.tally.add(u)
+		}
+		e.Work = e.tally.label()
 	}
 	return out
+}
+
+// commandText is a slash command as it was typed ("/track NAME"), not the tags Claude writes it
+// down as; other text is as it was.
+func commandText(text string) string {
+	name, ok := between(text, "<command-name>", "</command-name>")
+	if !ok {
+		return text
+	}
+	if args, _ := between(text, "<command-args>", "</command-args>"); strings.TrimSpace(args) != "" {
+		return name + " " + args
+	}
+	return name
+}
+
+func between(s, open, close string) (string, bool) {
+	_, rest, ok := strings.Cut(s, open)
+	if !ok {
+		return "", false
+	}
+	in, _, ok := strings.Cut(rest, close)
+	return in, ok
+}
+
+// toolCall is a tool call in an assistant message: its tool and the file it names, if any.
+type toolCall struct {
+	Name  string `json:"name"`
+	Input struct {
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+	} `json:"input"`
+}
+
+// workTally counts a turn's tool calls by what they did, as opencode-rune names a turn's work:
+// "Edited 2 files · 3 reads, 1 command".
+type workTally struct {
+	edited                         map[string]bool
+	reads, searches, commands, web int
+	agents, other                  int
+}
+
+func (w *workTally) add(u toolCall) {
+	switch u.Name {
+	case "Edit", "MultiEdit", "Write", "NotebookEdit":
+		if w.edited == nil {
+			w.edited = map[string]bool{}
+		}
+		w.edited[u.Input.FilePath+u.Input.NotebookPath] = true
+	case "Read":
+		w.reads++
+	case "Grep", "Glob":
+		w.searches++
+	case "Bash":
+		w.commands++
+	case "WebFetch", "WebSearch":
+		w.web++
+	case "Agent", "Task":
+		w.agents++
+	default:
+		w.other++
+	}
+}
+
+func (w *workTally) label() string {
+	var parts []string
+	count := func(n int, one, many string) {
+		if n == 1 {
+			parts = append(parts, "1 "+one)
+		} else if n > 1 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, many))
+		}
+	}
+	count(w.reads, "read", "reads")
+	count(w.searches, "search", "searches")
+	count(w.commands, "command", "commands")
+	count(w.web, "web lookup", "web lookups")
+	count(w.agents, "agent", "agents")
+	count(w.other, "other tool", "other tools")
+	rest := strings.Join(parts, ", ")
+	if n := len(w.edited); n > 0 {
+		head := fmt.Sprintf("Edited %d file%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+		if rest == "" {
+			return head
+		}
+		return head + " · " + rest
+	}
+	if rest == "" {
+		return ""
+	}
+	return strings.ToUpper(rest[:1]) + rest[1:]
 }
 
 // transcriptCache keeps the folded tail of the transcripts read lately and how far each was
@@ -891,14 +1039,15 @@ func (c *transcriptCache) entries(path string) ([]apiTranscriptEntry, error) {
 
 // contentOf reads a message's content: its text, its tool calls, and whether it is a prompt
 // (text a person or a delivered message wrote) rather than tool results.
-func contentOf(raw json.RawMessage) (text string, steps int, prompt bool) {
+func contentOf(raw json.RawMessage) (text string, uses []toolCall, prompt bool) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s, 0, true
+		return s, nil, true
 	}
 	var blocks []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
+		toolCall
 	}
 	_ = json.Unmarshal(raw, &blocks)
 	prompt = len(blocks) > 0
@@ -907,12 +1056,12 @@ func contentOf(raw json.RawMessage) (text string, steps int, prompt bool) {
 		case "text":
 			text = joinText(text, b.Text)
 		case "tool_use":
-			steps++
+			uses = append(uses, b.toolCall)
 		case "tool_result":
 			prompt = false
 		}
 	}
-	return text, steps, prompt
+	return text, uses, prompt
 }
 
 func joinText(a, b string) string {

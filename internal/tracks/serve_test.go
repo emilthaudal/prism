@@ -812,14 +812,45 @@ func TestTranscriptCacheFoldsAppendsLikeAWholeRead(t *testing.T) {
 	}
 }
 
-// The summary a compaction writes is no prompt: the track view shows what came before and after.
-func TestTranscriptLeavesOutTheCompactionSummary(t *testing.T) {
-	got, _ := foldLines(nil, strings.NewReader(`{"type":"user","timestamp":"2026-12-10T08:00:00Z","message":{"content":"fix the bug"}}
+// A compaction is a divider holding its summary, not a prompt; a note delivered mid-turn is a
+// prompt; a slash command reads as typed; a turn's tool calls are named by what they did.
+func TestTranscriptFoldsCompactionsQueuedNotesCommandsAndWork(t *testing.T) {
+	got, _ := foldLines(nil, strings.NewReader(`{"type":"user","timestamp":"2026-12-10T08:00:00Z","message":{"content":"<command-message>track</command-message>\n<command-name>/track</command-name>\n<command-args>dash0</command-args>"}}
+{"type":"assistant","timestamp":"2026-12-10T08:00:01Z","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"a.go"}},{"type":"tool_use","name":"Edit","input":{"file_path":"a.go"}}]}}
+{"type":"assistant","timestamp":"2026-12-10T08:00:02Z","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"a.go"}},{"type":"tool_use","name":"Write","input":{"file_path":"b.go"}},{"type":"tool_use","name":"Bash","input":{}},{"type":"text","text":"Done."}]}}
+{"type":"attachment","timestamp":"2026-12-10T08:01:00Z","attachment":{"type":"queued_command","prompt":"[desk] fact: CI is green","commandMode":"prompt"}}
 {"type":"system","subtype":"compact_boundary","timestamp":"2026-12-10T08:05:00Z"}
-{"type":"user","timestamp":"2026-12-10T08:05:01Z","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"content":"This session is being continued from a previous conversation."}}
-{"type":"user","timestamp":"2026-12-10T08:06:00Z","message":{"content":"carry on"}}
+{"type":"user","timestamp":"2026-12-10T08:05:01Z","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"content":"This session is being continued."}}
+{"type":"assistant","timestamp":"2026-12-10T08:06:00Z","message":{"content":[{"type":"tool_use","name":"Grep","input":{}},{"type":"tool_use","name":"mcp__x__y","input":{}}]}}
 `))
-	if len(got) != 2 || got[0].Text != "fix the bug" || got[1].Text != "carry on" {
-		t.Errorf("entries %+v", got)
+	type row struct{ Role, Text, Work, Summary string }
+	var rows []row
+	for _, e := range got {
+		rows = append(rows, row{e.Role, e.Text, e.Work, e.Summary})
+	}
+	want := []row{
+		{"user", "/track dash0", "", ""},
+		{"assistant", "Done.", "Edited 2 files · 1 read, 1 command", ""},
+		{"user", "[desk] fact: CI is green", "", ""},
+		{"compaction", "", "", "This session is being continued."},
+		{"assistant", "", "1 search, 1 other tool", ""},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("entries\n%+v\nwant\n%+v", rows, want)
+	}
+}
+
+func TestSenderOfAPromptIsItsRowsWriterElseItsMark(t *testing.T) {
+	rows := map[string]string{"Continue with the PR.": "desk", "/track dash0": "desk"}
+	for text, want := range map[string]string{
+		" Continue with the PR.\n": "desk",
+		"/track dash0":              "desk",
+		"[desk] fact: green":        "desk",
+		"[check] pr 4 approved":     "system",
+		"looks good, merge it":      "emil",
+	} {
+		if got := senderOf(text, rows); got != want {
+			t.Errorf("senderOf(%q) = %s, want %s", text, got, want)
+		}
 	}
 }
