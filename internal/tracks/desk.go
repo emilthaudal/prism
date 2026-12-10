@@ -47,6 +47,7 @@ type deskDoc struct {
 	Handled     []deskLogDoc    `json:"handled"`
 	Answers     []deskAnswerDoc `json:"answers"`
 	Stalls      []Stall         `json:"stalls"`
+	PRs         []trackPRJSON   `json:"prs"`
 }
 
 type deskAskDoc struct {
@@ -314,11 +315,15 @@ func deskShow(args []string, out io.Writer) error {
 	now := time.Now()
 	var v store.DeskView
 	var answers []store.DeskAsk
+	var prs []store.TrackPR
 	if err := withStore(func(st *store.Store) (err error) {
 		if v, err = st.Desk(startOfDay(now)); err != nil {
 			return err
 		}
-		answers, err = st.DeskAnswers(now.Add(-deskAnswersFor))
+		if answers, err = st.DeskAnswers(now.Add(-deskAnswersFor)); err != nil {
+			return err
+		}
+		prs, err = st.WatchedTrackPRs()
 		return err
 	}); err != nil {
 		return err
@@ -329,7 +334,7 @@ func deskShow(args []string, out io.Writer) error {
 	}
 	if *asJSON {
 		doc := deskDoc{Schema: deskSchema, GeneratedAt: now.UTC().Format(time.RFC3339), Session: v.Session, IdleAfter: idle.String(),
-			Asks: []deskAskDoc{}, Handled: []deskLogDoc{}, Answers: []deskAnswerDoc{}, Stalls: stalls}
+			Asks: []deskAskDoc{}, Handled: []deskLogDoc{}, Answers: []deskAnswerDoc{}, Stalls: stalls, PRs: trackPRsDoc(prs)}
 		if doc.Stalls == nil {
 			doc.Stalls = []Stall{}
 		}

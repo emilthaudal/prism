@@ -76,6 +76,7 @@ type hookInput struct {
 	ToolName         string          `json:"tool_name"`
 	ToolUseID        string          `json:"tool_use_id"`
 	ToolInput        json.RawMessage `json:"tool_input"`
+	ToolResponse     json.RawMessage `json:"tool_response"`
 	Suggestions      json.RawMessage `json:"permission_suggestions"`
 	AgentID          string          `json:"agent_id"`
 	AgentType        string          `json:"agent_type"`
@@ -91,14 +92,24 @@ func hookEvent(in io.Reader) (handled bool, err error) {
 	start := time.Now()
 	// Headless runs (claude -p, the SDK) inherit REX_SESSION from the track's
 	// session; their prompts are not Emil typing, so only the interactive CLI counts.
-	// Background sessions (claude --bg) run as "cli" too.
-	if ep := os.Getenv("CLAUDE_CODE_ENTRYPOINT"); ep != "" && ep != "cli" {
-		return false, nil
-	}
+	// Background sessions (claude --bg) run as "cli" too. A PR any session opens counts, the
+	// desk's stream-json sessions (sdk-cli) above all, so PostToolUse skips that gate.
 	var h hookInput
 	b, _ := io.ReadAll(in)
 	if err := json.Unmarshal(b, &h); err != nil {
+		if ep := os.Getenv("CLAUDE_CODE_ENTRYPOINT"); ep != "" && ep != "cli" {
+			return false, nil
+		}
 		return true, fmt.Errorf("bad hook input: %w", err)
+	}
+	if h.Event == "PostToolUse" {
+		if prCreatedRef(h) == "" || !storeOn() {
+			return false, nil
+		}
+		return true, prCreatedHook(h, start)
+	}
+	if ep := os.Getenv("CLAUDE_CODE_ENTRYPOINT"); ep != "" && ep != "cli" {
+		return false, nil
 	}
 	// A refused prompt starts no turn, so it changes neither the card nor the session's row.
 	if h.Event == "UserPromptSubmit" && storeOn() && blockCopy(h, start) {

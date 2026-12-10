@@ -55,7 +55,7 @@ A session blocked on `permission: …` or `approval in …` with no D id was res
 
 ## Each turn
 
-**At start,** read `tracks desk --json` (the handled log), `tracks sessions --json`, `tracks ls --json` and `tracks ready --json`. Tell Emil in two or three lines what needs him (by D id) and what your sessions are doing, offer the morning chat if today's plan isn't set (see The portfolio), and wait.
+**At start,** read `tracks desk --json` (the handled log, and `prs`: every PR your tracks' sessions opened that is not done, with its state, merge commit and deploy state, which is where you report PRs from rather than from a session's prose), `tracks sessions --json`, `tracks ls --json` and `tracks ready --json`. Tell Emil in two or three lines what needs him (by D id) and what your sessions are doing, offer the morning chat if today's plan isn't set (see The portfolio), and wait.
 
 **What a turn brings.** Start no Monitor: `prism server` sends one message when your turn ends, `Emil: …` lines first, then `Events:` lines about your sessions. Answer Emil; sort the events (see Sort every event). Events: `TRACK done|blocked|error|stopped`; `TRACK finished` (every milestone met: finish it, or send what is left); `TRACK is Emil's now`; `answered D14: …`; `TRACK asks: … D12`; a periodic count of events logged without waking you (act on any that needed you); and `TRACK stuck: …`, a session waiting with nothing to wake it, which you nudge once per turn of the session: `tracks send TRACK --seen SEQ '[desk] you are waiting with nothing to wake you: set a check: that fits, check it yourself now, or say what you wait on as an ask.'`
 

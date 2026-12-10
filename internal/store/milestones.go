@@ -35,10 +35,14 @@ var (
 const (
 	PROpen     = "open"
 	PRGreen    = "green"
+	PRRed      = "red"
+	PRChanges  = "changes"
 	PRApproved = "approved"
 	PRMerged   = "merged"
 	PRClosed   = "closed"
 )
+
+var prStates = []string{PROpen, PRGreen, PRRed, PRChanges, PRApproved, PRMerged, PRClosed}
 
 var prRef = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*#[0-9]{1,9}$`)
 
@@ -373,7 +377,7 @@ type MilestonePRResult struct {
 // nothing when the milestone's PR or reached state changed since it was listed.
 func (s *Store) RecordMilestonePR(trackID int64, position int, pr, state string) (MilestonePRResult, error) {
 	var res MilestonePRResult
-	if !slices.Contains([]string{PROpen, PRGreen, PRApproved, PRMerged, PRClosed}, state) {
+	if !slices.Contains(prStates, state) {
 		return res, fmt.Errorf("unknown PR state %q", state)
 	}
 	err := s.tx(func(tx *wtx) error {

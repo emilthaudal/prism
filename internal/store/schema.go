@@ -1,6 +1,6 @@
 package store
 
-const schemaVersion = cursorSchema
+const schemaVersion = trackPRsSchema
 
 const schema = `
 CREATE TABLE IF NOT EXISTS tracks (
@@ -193,6 +193,19 @@ CREATE TABLE IF NOT EXISTS milestones (
   pr         TEXT,
   pr_state   TEXT,
   PRIMARY KEY (track_id, position)
+);
+CREATE TABLE IF NOT EXISTS track_prs (
+  track_id      INTEGER NOT NULL REFERENCES tracks(id),
+  pr            TEXT NOT NULL,
+  session_id    TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  state         TEXT NOT NULL DEFAULT '',
+  merge_sha     TEXT NOT NULL DEFAULT '',
+  deploy_state  TEXT NOT NULL DEFAULT '',
+  deploy_detail TEXT NOT NULL DEFAULT '',
+  updated_at    TEXT NOT NULL,
+  done_at       TEXT,
+  PRIMARY KEY (track_id, pr)
 );
 CREATE TABLE IF NOT EXISTS desk_queue (
   id         INTEGER PRIMARY KEY,

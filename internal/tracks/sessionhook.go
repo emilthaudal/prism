@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -221,4 +222,39 @@ func unseenPromptAsk(session, message string) string {
 	}
 	return fmt.Sprintf("Session %s waits on a prompt Prism can't show (%s); Emil answers it in the session itself (Open in Rex). 1) done 2) not now. Recommend: 1",
 		shortID(session), what)
+}
+
+var createdPRURL = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_][A-Za-z0-9_.-]*)/([A-Za-z0-9_][A-Za-z0-9_.-]*)/pull/([0-9]{1,9})`)
+
+// prCreatedRef is the PR a Bash call created, as owner/repo#N, or "" when the call was not a
+// `pr create` or printed no PR URL. A subagent's call carries its parent's session id.
+func prCreatedRef(h hookInput) string {
+	if h.ToolName != "Bash" || !strings.Contains(toolInput(h.ToolInput)["command"], "pr create") {
+		return ""
+	}
+	// gh prints the new PR's URL on stdout; stderr can name another PR ("already exists: URL").
+	var resp struct{ Stdout string }
+	out := h.ToolResponse
+	if json.Unmarshal(h.ToolResponse, &resp) == nil {
+		out = []byte(resp.Stdout)
+	}
+	m := createdPRURL.FindSubmatch(out)
+	if m == nil {
+		return ""
+	}
+	return string(m[1]) + "/" + string(m[2]) + "#" + string(m[3])
+}
+
+// prCreatedHook watches the PR a session just opened for the session's track, so tracks check
+// follows it with no help from the agent.
+func prCreatedHook(h hookInput, start time.Time) error {
+	ref := prCreatedRef(h)
+	left := hookBudget - time.Since(start)
+	if ref == "" || !claudeSessionID.MatchString(h.SessionID) {
+		return nil
+	}
+	if left <= 0 {
+		return errNoHookTime
+	}
+	return withBareStore(func(st *store.Store) error { return st.AddSessionPR(h.SessionID, ref) }, store.WithBusyTimeout(min(hookLockWait, left)))
 }
