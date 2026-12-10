@@ -233,16 +233,16 @@ func TestTheDeskWritesATracksCard(t *testing.T) {
 			})
 		}
 	}
-	t.Run("parks it but does not unpark it", func(t *testing.T) {
-		actsHome(t, "2: product code")
-		asDesk(t)
+	t.Run("parks and unparks it", func(t *testing.T) {
+		_, bin := actsHome(t, "2: product code")
+		asDeskInClaude(t, bin)
 		if out, code := do("mode", "solo", "parked"); code != 0 || out != "solo is parked\n" {
 			t.Fatalf("mode parked: %d %q", code, out)
 		}
-		if out, code := do("mode", "solo", "background"); code == 0 || !strings.Contains(out, "Only Emil unparks it") {
-			t.Fatalf("the desk unparked: %d %q", code, out)
+		if out, code := do("mode", "solo", "background"); code != 0 {
+			t.Fatalf("the desk could not unpark: %d %q", code, out)
 		}
-		if v, _ := withView("solo"); v.Track.Mode != "parked" {
+		if v, _ := withView("solo"); v.Track.Mode != "background" {
 			t.Errorf("mode now %q", v.Track.Mode)
 		}
 	})
