@@ -811,3 +811,15 @@ func TestTranscriptCacheFoldsAppendsLikeAWholeRead(t *testing.T) {
 		t.Errorf("replaced file: %+v", got)
 	}
 }
+
+// The summary a compaction writes is no prompt: the track view shows what came before and after.
+func TestTranscriptLeavesOutTheCompactionSummary(t *testing.T) {
+	got, _ := foldLines(nil, strings.NewReader(`{"type":"user","timestamp":"2026-12-10T08:00:00Z","message":{"content":"fix the bug"}}
+{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-10T08:05:00Z"}
+{"type":"user","timestamp":"2026-12-10T08:05:01Z","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"content":"This session is being continued from a previous conversation."}}
+{"type":"user","timestamp":"2026-12-10T08:06:00Z","message":{"content":"carry on"}}
+`))
+	if len(got) != 2 || got[0].Text != "fix the bug" || got[1].Text != "carry on" {
+		t.Errorf("entries %+v", got)
+	}
+}

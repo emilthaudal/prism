@@ -793,11 +793,15 @@ func foldLine(out []apiTranscriptEntry, line []byte) []apiTranscriptEntry {
 		Type      string    `json:"type"`
 		Timestamp time.Time `json:"timestamp"`
 		IsMeta    bool      `json:"isMeta"`
-		Message   struct {
+		// The summary a compaction writes as a user line is not a prompt anyone sent: Claude's
+		// window doesn't show it, and neither does the track view.
+		IsCompactSummary          bool `json:"isCompactSummary"`
+		IsVisibleInTranscriptOnly bool `json:"isVisibleInTranscriptOnly"`
+		Message                   struct {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 	}
-	if json.Unmarshal(line, &rec) != nil || rec.IsMeta {
+	if json.Unmarshal(line, &rec) != nil || rec.IsMeta || rec.IsCompactSummary || rec.IsVisibleInTranscriptOnly {
 		return out
 	}
 	text, steps, prompt := contentOf(rec.Message.Content)
