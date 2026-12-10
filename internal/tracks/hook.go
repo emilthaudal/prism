@@ -76,6 +76,7 @@ type hookInput struct {
 	ToolName         string          `json:"tool_name"`
 	ToolUseID        string          `json:"tool_use_id"`
 	ToolInput        json.RawMessage `json:"tool_input"`
+	ToolResponse     json.RawMessage `json:"tool_response"`
 	Suggestions      json.RawMessage `json:"permission_suggestions"`
 	AgentID          string          `json:"agent_id"`
 	AgentType        string          `json:"agent_type"`
@@ -105,6 +106,9 @@ func hookEvent(in io.Reader) (handled bool, err error) {
 		return true, nil
 	}
 	handled, err = attentionHook(h)
+	if h.Event == "PostToolUse" && storeOn() {
+		return true, errors.Join(err, prCreatedHook(h, start))
+	}
 	if se, ok := sessionEventOf(h); ok && storeOn() {
 		err = errors.Join(err, sessionHook(se, start))
 		if h.Event == "Notification" {

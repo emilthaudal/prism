@@ -97,6 +97,8 @@ func (c check) ghArgs() []string {
 			fields = "author,reviews"
 		case "runs":
 			fields = "headRefOid,statusCheckRollup"
+		case "mergesha":
+			fields = "mergeCommit"
 		}
 		if login, ok := strings.CutPrefix(c.want, "write "); ok {
 			repo, _, named := strings.Cut(c.arg, "#")
@@ -109,6 +111,12 @@ func (c check) ghArgs() []string {
 			return []string{"pr", "view", n, "--repo", repo, "--json", fields}
 		}
 		return []string{"pr", "view", c.arg, "--json", fields}
+	}
+	switch c.kind {
+	case "release": // the repo's releases, newest first
+		return []string{"release", "list", "--repo", c.arg, "--limit", "30", "--json", "tagName,isDraft"}
+	case "compare": // how the tag stands to the commit: want is SHA...TAG
+		return []string{"api", "repos/" + c.arg + "/compare/" + c.want}
 	}
 	// GraphQL variables carry the branch, so it never lands in a URL or a query string.
 	return []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", "ref=refs/heads/" + c.arg, "-f", "query=" + ciQuery}
@@ -165,7 +173,7 @@ func judgeGreen(items []rollupItem) string {
 }
 
 // prState is where a PR is on its way: merged and closed end it, an approved review beats green
-// checks, and anything else is open. While its checks still run it is "", so the last state
+// checks, requested changes and failing checks come next, and anything else is open. While its checks still run it is "", so the last state
 // stands and a CI re-run on a green PR doesn't wake the session twice.
 func prState(state, review string, rollup []rollupItem) string {
 	switch {
@@ -175,10 +183,14 @@ func prState(state, review string, rollup []rollupItem) string {
 		return store.PRClosed
 	case review == "APPROVED":
 		return store.PRApproved
+	case review == "CHANGES_REQUESTED":
+		return store.PRChanges
 	}
 	switch judgeGreen(rollup) {
 	case yes:
 		return store.PRGreen
+	case no:
+		return store.PRRed
 	case pending:
 		if len(rollup) > 0 {
 			return ""
@@ -188,6 +200,29 @@ func prState(state, review string, rollup []rollupItem) string {
 }
 
 func (c check) answer(b []byte) (string, error) {
+	switch c.kind {
+	case "release": // the tags of the published releases, space separated
+		var rels []struct {
+			TagName string
+			IsDraft bool
+		}
+		if err := json.Unmarshal(b, &rels); err != nil {
+			return "", err
+		}
+		var tags []string
+		for _, r := range rels {
+			if !r.IsDraft {
+				tags = append(tags, r.TagName)
+			}
+		}
+		return strings.Join(tags, " "), nil
+	case "compare":
+		var cmp struct{ Status string }
+		if err := json.Unmarshal(b, &cmp); err != nil {
+			return "", err
+		}
+		return cmp.Status, nil
+	}
 	if c.kind == "ci" {
 		var resp struct {
 			Data struct {
@@ -215,6 +250,7 @@ func (c check) answer(b []byte) (string, error) {
 	var pr struct {
 		State, ReviewDecision string
 		HeadRefOid            string
+		MergeCommit           struct{ Oid string }
 		Permission            string
 		StatusCheckRollup     []rollupItem
 		ReviewRequests        []struct{ Login string }
@@ -256,6 +292,8 @@ func (c check) answer(b []byte) (string, error) {
 		}
 		b, err := json.Marshal(runs)
 		return string(b), err
+	case "mergesha":
+		return pr.MergeCommit.Oid, nil
 	case "state":
 		return prState(pr.State, pr.ReviewDecision, pr.StatusCheckRollup), nil
 	case "unreviewed": // open, green, nobody asked to review it
@@ -305,7 +343,11 @@ func ghAccount(remote string) string {
 // "" means gh's own login.
 func ghAccountFor(dir string, c check, remote string) string {
 	owners, dirs := ghRules()
-	if repo, _, ok := strings.Cut(c.arg, "#"); ok && c.kind == "pr" {
+	repo, _, ok := strings.Cut(c.arg, "#")
+	if c.kind == "release" || c.kind == "compare" {
+		repo, ok = c.arg, true
+	}
+	if ok && c.kind != "ci" {
 		if a := ghAccount("github.com/" + repo); a != "" {
 			return a
 		}
