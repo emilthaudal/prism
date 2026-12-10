@@ -89,6 +89,14 @@ func TestSendDeliversANoteToAnIdleDeskSessionAtOnce(t *testing.T) {
 	if n := notes(t, id); len(n) != 2 || n[1].From != "emil" || n[1].Text != "thanks" || !n[1].Delivered {
 		t.Errorf("notes %+v", n)
 	}
+	// The headless desk carries its token, not the session id that started the session.
+	t.Setenv(deskTokenEnv, "secret")
+	if out, code := seenDo("send", "aaaaaaa1", "[desk] fact: CI is green"); code != 0 {
+		t.Fatalf("send from the headless desk: %d %q", code, out)
+	}
+	if n := notes(t, id); len(n) != 3 || n[2].From != "desk" {
+		t.Errorf("notes %+v", n)
+	}
 }
 
 // A session in a turn, or waiting on a prompt, takes each row at once: the stream runner writes
