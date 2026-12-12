@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.overnightSeed = OvernightLoop(goal: "Get p95 of /search under 120 ms on the bench set. Measure with make bench.", folder: "~/code/pantry-api", until: .sevenOClock)
             model.overnightShown = true
         }
+        if options.demoOverview, fixture != nil { model.overview = true }
         if options.demoWhole, fixture != nil { QuestionTextView.opensWhole = true }
         if options.select != nil || options.demoAnswer || options.demoStage || options.demoPick != nil || options.demoNotice { preselect(options.select) }
 
@@ -235,6 +236,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isReturn: event.keyCode == 36 || event.keyCode == 76,
             isEscape: event.keyCode == 53
         )
+        if model.overview, key.isEscape, flags.isEmpty {
+            model.overview = false
+            return true
+        }
         // ⇧⌘L is the menu's Run Overnight, not ⌘L.
         if flags.contains([.command, .shift]), key.characters.lowercased() == "l" { return false }
         let editing = window?.firstResponder is NSTextView
@@ -320,6 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleBoard() { model.boardShown.toggle() }
     @objc private func showDesk() { model.selection = .desk }
+    @objc private func showConversation() { model.overview = false }
+    @objc private func showOverview() { model.overview = true }
     @objc private func restartDesk() { Task { await store.restartDesk() } }
 
     @objc private func raiseTestQuestion() {
@@ -362,6 +369,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Prism", action: #selector(showDesk), keyEquivalent: "0").target = self
+        view.addItem(withTitle: "Conversation", action: #selector(showConversation), keyEquivalent: "1").target = self
+        view.addItem(withTitle: "Overview", action: #selector(showOverview), keyEquivalent: "2").target = self
+        view.addItem(.separator())
         view.addItem(withTitle: "Show Board", action: #selector(toggleBoard), keyEquivalent: "b").target = self
         view.addItem(withTitle: "Toggle Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s").keyEquivalentModifierMask = [.command, .control]
         main.addItem(submenu: view, title: "View")

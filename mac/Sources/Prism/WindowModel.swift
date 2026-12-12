@@ -28,6 +28,14 @@ final class WindowModel {
     var askDraft = ""
     var focus: FocusRequest?
     var boardShown = true
+    /// The Flow overview fills the window's content in place of the conversation and the board.
+    var overview = false
+    /// The board column's width while it is on screen, 0 when it is not; dragged past Theme.overviewAfter it opens the overview.
+    var boardWidth: CGFloat = 0 {
+        didSet {
+            if oldValue > 0, oldValue <= Theme.overviewAfter, boardWidth > Theme.overviewAfter { overview = true }
+        }
+    }
     /// The "Run overnight" sheet, and the values a demo launch fills it with.
     var overnightShown = false
     var overnightSeed: OvernightLoop?
