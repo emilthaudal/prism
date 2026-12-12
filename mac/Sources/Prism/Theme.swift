@@ -30,6 +30,8 @@ enum Motion {
     static let pour = Animation.snappy(duration: 0.24)
     /// Opacity alone.
     static let fade = Animation.easeOut(duration: 0.15)
+    /// An agent working: its dot's slow breath.
+    static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
     /// "Needs you" showing up, once.
     static let needsYou = Animation.smooth(duration: 0.4)
 
@@ -91,6 +93,10 @@ enum Theme {
     static let cardPadding = Space.l
     /// Board cards sit Space.l in from the column, so their text lands Space.l + Space.m in.
     static let boardCardPadding = Space.m
+    /// A track whose last move is older than this shows its time in warn.
+    static let staleAfter: TimeInterval = 6 * 3600
+    /// "Thu 22:40": when a milestone was reached.
+    static let reached = Date.FormatStyle().locale(locale).weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute()
     static let usageLabelWidth: CGFloat = 32
     /// How soon a follow-up from Prism joins the message before it.
     static let followUpWindow: TimeInterval = 120

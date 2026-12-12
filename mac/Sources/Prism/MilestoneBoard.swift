@@ -68,7 +68,7 @@ struct MilestoneSection: View {
 
 struct MilestoneCard: View {
     var brief: TrackBrief
-    /// Open shows every milestone, the check and the links; closed shows the rail and the next one.
+    /// Open shows the checklist with its times, "Wakes when" and the links; closed shows the progress line and the next step.
     var open: Bool
     var now: Date
     var toggle: () -> Void
@@ -76,9 +76,8 @@ struct MilestoneCard: View {
     var land: (String) -> Void
 
     @Environment(\.lanes) private var lanes
+    @Environment(\.accessibilityReduceMotion) private var reduce
     private var steps: [Milestone] { brief.track.milestones ?? [] }
-    /// The rail's dots and the checklist's marks are the same marks: folding out moves each dot to its line.
-    @Namespace private var marks
 
     var body: some View {
         Button(action: toggle) { card }
@@ -92,31 +91,36 @@ struct MilestoneCard: View {
                 LaneChip(color: lane)
                 Text(brief.track.name).font(.prismName).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
-                if !steps.isEmpty {
-                    Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(Theme.ink2).monospacedDigit().fixedSize()
+                if let moved = brief.lastMoved {
+                    Text(Theme.ago(moved, now: now)).font(.prismMeta).monospacedDigit().fixedSize()
+                        .foregroundStyle(now.timeIntervalSince(moved) > Theme.staleAfter ? Theme.warn : Theme.ink2)
                 }
             }
-            if let goal = brief.goal {
-                Text(goal).font(.body).foregroundStyle(Theme.ink2).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            holderLine
+            if let lead = brief.summaryLead {
+                (Text(lead).foregroundStyle(Theme.ink) + Text(brief.summaryRest.map { " · " + $0 } ?? "").foregroundStyle(Theme.ink2))
+                    .font(.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(brief.openPRs) { pr in
+                PRRow(pr: pr, url: Landing.url(pr: pr.pr, links: brief.track.links ?? []), now: now)
             }
             if steps.isEmpty {
-                // No milestones written: today's plan is the nearest thing to "how far".
                 if let today = brief.today { labelled("Today", today) }
                 if let landing = brief.landing { landingLine(landing) }
             } else if open {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in row(i, step, next: i == brief.track.milestonesDone, lane: lane) }
+                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in row(step, next: i == brief.track.milestonesDone, lane: lane) }
                 }
                 .padding(.top, Space.xxs)
                 staleNote
                 if let landing = brief.landing { landingLine(landing) }
             } else {
-                MilestoneRail(steps: steps, lane: lane, marks: marks).padding(.vertical, Space.xxs)
+                MilestoneBar(steps: steps, lane: lane)
                 if let next = brief.track.nextMilestone {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text("Next").font(.body).foregroundStyle(Theme.ink2)
-                        nextTitle(next.title)
-                        Spacer(minLength: 0)
+                        (Text("Next: ").foregroundStyle(Theme.ink2) + Text(next.title).foregroundStyle(Theme.ink))
+                            .font(.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize()
                     }
                     staleNote
                     if let landing = brief.landing { landingLine(landing) }
@@ -126,35 +130,38 @@ struct MilestoneCard: View {
                     labelled("Done", steps.last?.title ?? "")
                 }
             }
-            if let live = brief.live {
-                HStack(spacing: Space.s) {
-                    MilestoneMark(state: .next, lane: lane, size: MilestoneMark.dot)
-                    Text(live).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 0)
-                }
-            }
-            if open {
-                if let check = brief.check {
-                    Text(check.wakeLine + (check.ranAt.map { " · checked " + Theme.ago($0, now: now) + " ago" } ?? ""))
-                        .font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2)
-                }
-                let keys = brief.links.filter { $0.jiraKey != nil }
-                if !keys.isEmpty {
-                    WrapLayout(spacing: Space.s) {
-                        ForEach(keys) { link in JiraChip(key: link.jiraKey ?? "", url: link.url) }
-                    }
-                }
-            }
+            if open { openExtras }
         }
         .padding(Theme.boardCardPadding)
         // While the card grows, the checklist shows only as far as the card has got.
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
-    /// The next milestone's name, the same text closed ("Next Merged") and in the checklist: it moves, it is not redrawn.
-    private func nextTitle(_ title: String) -> some View {
-        Text(title).font(.body).lineLimit(1).truncationMode(.tail)
-            .matchedGeometryEffect(id: "next", in: marks, properties: .position, anchor: .leading)
+    /// Who has the track: the mark and the sentence, crossfading when the holder changes.
+    private var holderLine: some View {
+        HStack(alignment: .top, spacing: Space.s) {
+            Text("A").font(.body).hidden().frame(width: Theme.dotSize).overlay { HolderMark(holder: brief.holder.holder) }
+            (Text(brief.holder.lead).foregroundStyle(Theme.ink) + Text(brief.holder.detail.map { brief.holder.separator + $0 } ?? "").foregroundStyle(Theme.ink2))
+                .font(.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .id(brief.holder.holder)
+        .transition(.opacity)
+        .animation(Motion.fades(Motion.settle, reduce: reduce), value: brief.holder.holder)
+    }
+
+    /// "Wakes when", then the Jira keys and the other links as quiet chips. A pull link is in its PR's row.
+    @ViewBuilder
+    private var openExtras: some View {
+        if let check = brief.check {
+            Text(check.wakeLine + (check.ranAt.map { " · checked " + Theme.ago($0, now: now) + " ago" } ?? ""))
+                .font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2)
+        }
+        let links = brief.links.filter { !$0.isPull }
+        if !links.isEmpty {
+            WrapLayout(spacing: Space.s) {
+                ForEach(links) { link in LinkChip(title: link.jiraKey ?? link.title, url: link.url) }
+            }
+        }
     }
 
     /// Quiet, and only once the milestones have sat over a day while the track moved on.
@@ -191,27 +198,85 @@ struct MilestoneCard: View {
     private func labelled(_ label: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(label).font(.body).foregroundStyle(Theme.ink2)
-            Text(text).font(.body).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 0)
+            Text(text).font(.body).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func row(_ i: Int, _ step: Milestone, next: Bool, lane: Color) -> some View {
-        HStack(spacing: Space.s) {
-            MilestoneMark(state: step.done ? .reached : next ? .next : .later, lane: lane, size: MilestoneMark.listed)
-                .matchedGeometryEffect(id: i, in: marks)
-            if next {
-                nextTitle(step.title)
-            } else {
-                Text(step.title).font(.body).foregroundStyle(step.done ? Theme.ink3 : Theme.ink).lineLimit(1).truncationMode(.tail)
+    /// A checklist step: its mark, its name (the next one in ink and marked), its PR, and when it was reached.
+    private func row(_ step: Milestone, next: Bool, lane: Color) -> some View {
+        HStack(alignment: .top, spacing: Space.s) {
+            Text("A").font(.body).hidden().frame(width: MilestoneMark.dot).overlay { MilestoneMark(state: step.done ? .reached : next ? .next : .later, lane: lane, size: MilestoneMark.dot) }
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    Text(step.title).font(.body).foregroundStyle(step.done ? Theme.ink3 : next ? Theme.ink : Theme.ink2).lineLimit(next ? nil : 2)
+                    if next { Text("next").font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize() }
+                }
+                if let pr = step.pr {
+                    let name = [PRName.short(pr), step.prState].compactMap { $0 }.joined(separator: " · ")
+                    if let url = Landing.url(pr: pr, links: brief.track.links ?? []) { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1) }
+                }
             }
-            if next { Text("next").font(.prismMeta).foregroundStyle(Theme.ink2) }
-            Spacer(minLength: 0)
-            if let pr = step.pr {
-                let name = [PRName.short(pr), step.prState].compactMap { $0 }.joined(separator: " · ")
-                if let url = Landing.url(pr: pr, links: brief.track.links ?? []) { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let at = step.reachedAt {
+                Text(at.formatted(Theme.reached)).font(.prismMeta).foregroundStyle(Theme.ink3).fixedSize()
             }
         }
+    }
+}
+
+/// The holder's mark, from the app's own shapes: a diamond for Emil, a breathing dot while the agent works, a ring for
+/// someone else or a PR stage or a watch, a short bar for a stalled track.
+struct HolderMark: View {
+    var holder: Holder
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var dim = false
+
+    var body: some View {
+        switch holder {
+        case .you: StatusDiamond(color: Theme.question)
+        case .agent: Dot(color: Theme.done).opacity(dim && !reduce ? 0.35 : 1)
+            .animation(reduce ? nil : Motion.breathe, value: dim)
+            .onAppear { dim = true }
+        case .others, .stage, .watching: Dot(color: Theme.warn, hollow: true)
+        case .stalled: StatusDash(color: Theme.warn)
+        }
+    }
+}
+
+/// One open PR: its name, the five-step pipe and the stage with its age.
+struct PRRow: View {
+    var pr: TrackPR
+    var url: URL?
+    var now: Date
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Group {
+                if let url { PRLink(title: PRName.short(pr.pr), url: url, lines: 2) } else { Text(PRName.short(pr.pr)).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PRPipe(stage: pr.stage)
+            Text("\(pr.stage.label) · \(Theme.ago(pr.since, now: now))").font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// CI, Review, Approved, Staging, Production: the steps passed in ink3, the one it waits at in warn, the rest in ink4.
+struct PRPipe: View {
+    var stage: TrackPR.Stage
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private static let steps = TrackPR.Stage.allCases.filter { $0 != .done }
+
+    var body: some View {
+        let at = Self.steps.firstIndex(of: stage) ?? Self.steps.count
+        HStack(spacing: Space.xxs) {
+            ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, _ in
+                Capsule().fill(i < at ? Theme.ink3 : i == at ? Theme.warn : Theme.ink4).frame(width: 14, height: 4)
+            }
+        }
+        .animation(Motion.fades(Motion.settle, reduce: reduce), value: stage)
+        .accessibilityElement()
+        .accessibilityLabel("At \(stage.label)")
     }
 }
 
@@ -219,11 +284,13 @@ struct MilestoneCard: View {
 struct PRLink: View {
     var title: String
     var url: URL
+    /// A long repo name wraps at its hyphens rather than cut off.
+    var lines = 1
     @State private var hovering = false
 
     var body: some View {
         Button { NSWorkspace.shared.open(url) } label: {
-            Text(title).font(.prismMeta).underline(hovering).lineLimit(1).foregroundStyle(Theme.accent)
+            Text(title).font(.prismMeta).underline(hovering).lineLimit(lines).multilineTextAlignment(.leading).foregroundStyle(Theme.accent)
         }
         .buttonStyle(.plain)
         .onHover { inside in
@@ -234,14 +301,14 @@ struct PRLink: View {
     }
 }
 
-/// A Jira key as a quiet capsule: no border, a faint fill, opens the issue.
-struct JiraChip: View {
-    var key: String
+/// A Jira key or another link (CircleCI, a dashboard) as a quiet capsule: no border, a faint fill, opens it.
+struct LinkChip: View {
+    var title: String
     var url: URL
 
     var body: some View {
         Button { NSWorkspace.shared.open(url) } label: {
-            Text(key).font(.prismMeta).foregroundStyle(Theme.ink2)
+            Text(title).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1)
                 .padding(.horizontal, Space.s)
                 .frame(height: Theme.chipHeight)
                 .background(.quaternary, in: Capsule())
@@ -268,30 +335,32 @@ struct MilestoneMark: View {
             case .next: Circle().strokeBorder(lane, lineWidth: 2)
             // A faint dot on the rail; in the list a hairline ring, so an open step doesn't read as a grey blob.
             case .later:
-                if size >= Self.listed { Circle().strokeBorder(.tertiary, lineWidth: 1.5) } else { Circle().fill(.quaternary) }
+                if size >= Self.listed { Circle().strokeBorder(Theme.ink4, lineWidth: 1.5) } else { Circle().strokeBorder(Theme.ink4, lineWidth: 1.2) }
             }
         }
         .frame(width: size, height: size)
     }
 }
 
-/// The milestones as a line of dots in the track's colour.
-struct MilestoneRail: View {
+/// The milestones as one line of segments in the track's colour: reached ones full, the next one part filled.
+struct MilestoneBar: View {
     var steps: [Milestone]
     var lane: Color
-    var marks: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private static let nextFill = 0.5
 
     var body: some View {
         let done = steps.filter(\.done).count
         HStack(spacing: Space.xxs) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, _ in
-                if i > 0 {
-                    Capsule().fill(i <= done ? AnyShapeStyle(lane.opacity(i < done ? 1 : 0.45)) : AnyShapeStyle(.quaternary)).frame(height: 2)
-                }
-                MilestoneMark(state: i < done ? .reached : i == done ? .next : .later, lane: lane, size: MilestoneMark.dot)
-                    .matchedGeometryEffect(id: i, in: marks)
+                let fill = i < done ? 1 : i == done ? Self.nextFill : 0
+                Capsule().fill(Theme.ink4.opacity(0.5)).frame(height: 4)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { g in Capsule().fill(lane).frame(width: g.size.width * fill) }
+                    }
             }
         }
+        .animation(Motion.fades(Motion.settle, reduce: reduce), value: done)
         .accessibilityElement()
         .accessibilityLabel("\(done) of \(steps.count) milestones reached")
     }

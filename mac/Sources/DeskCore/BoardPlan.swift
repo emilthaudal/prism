@@ -39,6 +39,15 @@ public struct TrackBrief: Equatable, Sendable, Identifiable {
     /// What a working session of the track does now, as a person would say it.
     public var live: String?
     public var landing: Landing?
+    /// Who has the track's work, and the sentence for it.
+    public var holder: HolderLine
+    /// The card's paragraph: the headline (else the goal) leads, the track's where (else its goal) follows.
+    public var summaryLead: String?
+    public var summaryRest: String?
+    /// When the track last moved: its own update, a session's or a PR's, whichever is newest.
+    public var lastMoved: Date?
+    /// The PRs still on their way, in the snapshot's order.
+    public var openPRs: [TrackPR] { (track.prs ?? []).filter { $0.stage != .done } }
     public var id: String { track.id }
     /// Whether the card says anything beyond the track's state: a goal, today's plan, a check or links.
     public var hasPlan: Bool { goal != nil || today != nil || check != nil || !links.isEmpty }
@@ -71,7 +80,8 @@ public enum BoardPlan {
         entries.filter { $0.at.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false }
     }
 
-    static func brief(_ row: SidebarTrack, sessions: [Session]) -> TrackBrief {
+    static func brief(_ row: SidebarTrack, sessions: [Session], questions: [Question] = []) -> TrackBrief {
+        let summary = summary(row.track)
         let working = sessions.filter { $0.liveActivity != nil }.max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
         return TrackBrief(
             track: row.track,
@@ -83,14 +93,27 @@ public enum BoardPlan {
             person: row.track.waitingOnPerson,
             links: (row.track.links ?? []).compactMap(BriefLink.init),
             live: working?.liveActivity.map(Activity.readable),
-            landing: Landing.of(row.track, sessions: sessions)
+            landing: Landing.of(row.track, sessions: sessions),
+            holder: HolderLine.of(row.track, sessions: sessions, questions: questions),
+            summaryLead: summary.lead,
+            summaryRest: summary.rest,
+            lastMoved: HolderLine.lastMoved(row.track, sessions: sessions)
         )
+    }
+
+    /// With a headline: it, then the where, else the goal. Without: the goal, then the where.
+    static func summary(_ t: Track) -> (lead: String?, rest: String?) {
+        let goal = text(t.goal), place = text(t.where)
+        let headline = text(t.headline)
+        let lead = headline ?? goal
+        let follows = headline == nil ? [place] : [place, goal]
+        return (lead, follows.compactMap { $0 }.first { $0 != lead })
     }
 
     /// A brief per focus, background and waiting track without a live loop, whatever the board's state.
     public static func openBriefs(_ s: Snapshot) -> [TrackBrief] {
         let looping = Set(LoopBrief.all(s).compactMap { $0.track?.id })
-        return Sidebar(s).sections.filter { ["focus", "background", "waiting"].contains($0.mode) }.flatMap(\.tracks).filter { !looping.contains($0.track.id) }.map { row in brief(row, sessions: s.sessions.filter { $0.track == row.track.id }) }
+        return Sidebar(s).sections.filter { ["focus", "background", "waiting"].contains($0.mode) }.flatMap(\.tracks).filter { !looping.contains($0.track.id) }.map { row in brief(row, sessions: s.sessions.filter { $0.track == row.track.id }, questions: s.openQuestions) }
     }
 
     /// The board's track cards: a track with an open question first, then the rest, each in the plan's own order.
