@@ -193,6 +193,11 @@ func (s *Store) migrate() error {
 				return err
 			}
 		}
+		if v < headlineSchema {
+			if _, err := tx.Exec(`UPDATE track_prs SET stage_at = updated_at WHERE stage_at IS NULL`); err != nil {
+				return err
+			}
+		}
 		_, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
 		return err
 	})
@@ -219,6 +224,10 @@ var addedColumns = []struct{ table, name, def string }{
 	{"questions", "control", "TEXT NOT NULL DEFAULT ''"},
 	{"sessions", "cursor", "INTEGER NOT NULL DEFAULT 0"},
 	{"questions", "message_id", "INTEGER"},
+	{"tracks", "headline", "TEXT NOT NULL DEFAULT ''"},
+	{"track_prs", "title", "TEXT NOT NULL DEFAULT ''"},
+	{"track_prs", "stage_at", "TEXT"},
+	{"events", "text", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func ensureColumn(tx *wtx, col struct{ table, name, def string }) error {
@@ -430,6 +439,7 @@ type Event struct {
 	Cwd        string
 	Len        int
 	Kind       string
+	Text       string
 }
 
 // Check is one row of checks.
@@ -588,8 +598,8 @@ func logEvent(q querier, e Event) error {
 	if e.TrackID != 0 {
 		track = e.TrackID
 	}
-	if _, err := q.Exec(`INSERT INTO events (at, event, track_id, track_name, rex_session, rex_block, cwd, len, kind)
-	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, fmtTime(e.At), e.Event, track, e.TrackName, e.RexSession, e.RexBlock, e.Cwd, e.Len, e.Kind); err != nil {
+	if _, err := q.Exec(`INSERT INTO events (at, event, track_id, track_name, rex_session, rex_block, cwd, len, kind, text)
+	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, fmtTime(e.At), e.Event, track, e.TrackName, e.RexSession, e.RexBlock, e.Cwd, e.Len, e.Kind, e.Text); err != nil {
 		return err
 	}
 	if e.TrackID != 0 && seenEvent(e) {

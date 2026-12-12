@@ -75,12 +75,80 @@ public struct Milestone: Codable, Equatable, Sendable {
     /// The PR this step follows as owner/repo#N, and the state tracks check last saw it in (EMI-474); nil when it has none.
     public var pr: String?
     public var prState: String?
+    /// When the step was reached; nil while it is open, or from a server that does not send it.
+    public var reachedAt: Date?
 
-    public init(title: String, done: Bool = false, pr: String? = nil, prState: String? = nil) {
+    public init(title: String, done: Bool = false, pr: String? = nil, prState: String? = nil, reachedAt: Date? = nil) {
         self.title = title
         self.done = done
         self.pr = pr
         self.prState = prState
+        self.reachedAt = reachedAt
+    }
+}
+
+/// A PR a track follows, as the snapshot's `prs` lists it: the watched ones and those done in the last 24 hours.
+public struct TrackPR: Codable, Equatable, Sendable, Identifiable {
+    /// owner/repo#N
+    public var pr: String
+    public var title: String
+    /// open, green, red, changes, approved, merged or closed; empty until tracks check has looked.
+    public var state: String
+    /// none, waiting, held, deploying, failed, production or released; empty before a deploy is followed.
+    public var deployState: String
+    /// When the state or deploy state last changed.
+    public var since: Date
+    public var done: Bool
+
+    public var id: String { pr }
+
+    public init(pr: String, title: String = "", state: String = "", deployState: String = "", since: Date, done: Bool = false) {
+        self.pr = pr
+        self.title = title
+        self.state = state
+        self.deployState = deployState
+        self.since = since
+        self.done = done
+    }
+
+    /// Where the PR is on its way, in order.
+    public enum Stage: String, CaseIterable, Comparable, Sendable {
+        case ci, review, approved, staging, production, done
+
+        public static func < (a: Stage, b: Stage) -> Bool { allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)! }
+    }
+
+    /// From state and deploy state: a done or closed PR is done; a deploy that reached production is production;
+    /// a deploy under way (waiting, held, deploying, failed) is staging; an approved or merged PR is approved;
+    /// green or with changes requested it waits for review; anything else (open, red, not looked at) is in CI.
+    public var stage: Stage {
+        if done || state == "closed" { return .done }
+        switch deployState {
+        case "production", "released": return .production
+        case "waiting", "held", "deploying", "failed": return .staging
+        default: break
+        }
+        switch state {
+        case "approved", "merged": return .approved
+        case "green", "changes": return .review
+        default: return .ci
+        }
+    }
+}
+
+/// One row of `GET /v1/activity?since=TIME`: a milestone, mode, check or PR event of a track.
+public struct TrackEvent: Codable, Equatable, Sendable {
+    public var at: Date
+    public var track: String
+    /// milestones, mode, check or pr
+    public var kind: String
+    public var text: String
+
+    public init(at: Date, track: String, kind: String, text: String) {
+        self.at = at
+        self.track = track
+        self.kind = kind
+        self.text = text
     }
 }
 
@@ -106,8 +174,12 @@ public struct Track: Codable, Equatable, Sendable, Identifiable {
     public var milestones: [Milestone]?
     /// When the track's milestones were last set, ticked or unticked; nil when the server has no log of it yet.
     public var milestonesChangedAt: Date?
+    /// The track's work as a plain outcome, up to 60 characters, written by its agent with its milestones; nil until it has one.
+    public var headline: String?
+    /// The PRs the track follows; nil when it follows none.
+    public var prs: [TrackPR]?
 
-    public init(id: String, name: String, goal: String? = nil, mode: String = "focus", shownMode: String? = nil, tier: String? = nil, rank: Int? = nil, today: String? = nil, where: String? = nil, waitingOn: String? = nil, check: TrackCheck? = nil, links: [String]? = nil, blockedBy: [String]? = nil, updatedAt: Date? = nil, milestones: [Milestone]? = nil, milestonesChangedAt: Date? = nil) {
+    public init(id: String, name: String, goal: String? = nil, mode: String = "focus", shownMode: String? = nil, tier: String? = nil, rank: Int? = nil, today: String? = nil, where: String? = nil, waitingOn: String? = nil, check: TrackCheck? = nil, links: [String]? = nil, blockedBy: [String]? = nil, updatedAt: Date? = nil, milestones: [Milestone]? = nil, milestonesChangedAt: Date? = nil, headline: String? = nil, prs: [TrackPR]? = nil) {
         self.id = id
         self.name = name
         self.goal = goal
@@ -124,6 +196,8 @@ public struct Track: Codable, Equatable, Sendable, Identifiable {
         self.updatedAt = updatedAt
         self.milestones = milestones
         self.milestonesChangedAt = milestonesChangedAt
+        self.headline = headline
+        self.prs = prs
     }
 
     /// A day without a milestone change while the track moved on.

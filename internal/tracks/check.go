@@ -99,6 +99,8 @@ func (c check) ghArgs() []string {
 			fields = "headRefOid,statusCheckRollup"
 		case "mergesha":
 			fields = "mergeCommit"
+		case "title":
+			fields = "title"
 		}
 		if login, ok := strings.CutPrefix(c.want, "write "); ok {
 			repo, _, named := strings.Cut(c.arg, "#")
@@ -253,6 +255,7 @@ func (c check) answer(b []byte) (string, error) {
 		MergeCommit           struct{ Oid string }
 		Permission            string
 		StatusCheckRollup     []rollupItem
+		Title                 string
 		ReviewRequests        []struct{ Login string }
 		Author                struct{ Login string }
 		Reviews               []struct {
@@ -294,6 +297,8 @@ func (c check) answer(b []byte) (string, error) {
 		return string(b), err
 	case "mergesha":
 		return pr.MergeCommit.Oid, nil
+	case "title":
+		return pr.Title, nil
 	case "state":
 		return prState(pr.State, pr.ReviewDecision, pr.StatusCheckRollup), nil
 	case "unreviewed": // open, green, nobody asked to review it

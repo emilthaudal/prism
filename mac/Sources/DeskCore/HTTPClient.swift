@@ -58,6 +58,12 @@ public struct HTTPClient: DeskClient {
         return try DeskJSON.decoder().decode(Transcript.self, from: try await send(try request("v1/sessions/\(escaped)/transcript")))
     }
 
+    public func activity(since: Date) async throws -> [TrackEvent] {
+        struct Reply: Decodable { var events: [TrackEvent] }
+        let time = since.formatted(.iso8601).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return try DeskJSON.decoder().decode(Reply.self, from: try await send(try request("v1/activity?since=\(time)"))).events
+    }
+
     public func perform(_ action: DeskAction) async throws -> ActionReply {
         let (path, body) = action.request
         let data = try await send(try request(path, method: "POST", body: body))

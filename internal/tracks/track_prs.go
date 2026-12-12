@@ -108,6 +108,15 @@ func refreshTrackPR(st *store.Store, dry bool, eval evaluator, p store.TrackPR, 
 		}
 		return true
 	}
+	if p.Title == "" && !dry {
+		tchk, _ := parseCheck("pr " + p.PR + " merged")
+		tchk.want = "title"
+		if title, err := eval(dir, tchk); err == nil && title != "" {
+			if err := st.SetTrackPRTitle(p.TrackID, p.PR, title); err != nil {
+				fmt.Fprintf(errw, "%s: pr %s: title: %v\n", p.Track, p.PR, err)
+			}
+		}
+	}
 	if p.State != store.PRMerged {
 		chk, _ := parseCheck("pr " + p.PR + " merged")
 		chk.want = "state"

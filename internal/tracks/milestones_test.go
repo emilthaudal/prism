@@ -112,7 +112,7 @@ func TestTheSnapshotCarriesMilestonesInTheAppsShape(t *testing.T) {
 		} else if _, err := time.Parse(time.RFC3339, at); err != nil {
 			t.Errorf("milestones_changed_at %q: %v", at, err)
 		}
-		want := []any{map[string]any{"title": "design agreed", "done": true}, map[string]any{"title": "store done", "done": false}}
+		want := []any{map[string]any{"title": "design agreed", "done": true, "reached_at": tr["milestones"].([]any)[0].(map[string]any)["reached_at"]}, map[string]any{"title": "store done", "done": false}}
 		if got, _ := json.Marshal(tr["milestones"]); string(got) != mustJSON(want) {
 			t.Errorf("milestones: %s", got)
 		}
@@ -159,7 +159,7 @@ func TestFirstOpenOfASchema15DatabaseBacksUpAndAddsMilestones(t *testing.T) {
 	var v int
 	chk, _ := sql.Open("sqlite", "file:"+dbPath())
 	defer chk.Close()
-	if err := chk.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 20 {
+	if err := chk.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 21 {
 		t.Errorf("user_version %d %v", v, err)
 	}
 }

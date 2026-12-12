@@ -23,6 +23,7 @@ type Fixture struct {
 	wake        chan struct{} // closed and replaced when the log grows
 	now         func() time.Time
 	posts       []string // every action path, in order; tests read it
+	activity    []Activity
 }
 
 // LoadFixture reads a snapshot file, and serve-transcripts.json beside it when there is one.
@@ -35,6 +36,13 @@ func LoadFixture(path string) (*Fixture, error) {
 	if err := json.Unmarshal(b, &f.snap); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	var extra struct {
+		Events []Activity `json:"events"`
+	}
+	if err := json.Unmarshal(b, &extra); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	f.activity = extra.Events
 	if tb, err := os.ReadFile(filepath.Join(filepath.Dir(path), "serve-transcripts.json")); err == nil {
 		var ts map[string]struct {
 			Entries []Entry `json:"entries"`
@@ -47,6 +55,19 @@ func LoadFixture(path string) (*Fixture, error) {
 		}
 	}
 	return f, nil
+}
+
+// Activity lists the fixture's events log since a time, oldest first.
+func (f *Fixture) Activity(since time.Time) []Activity {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []Activity{}
+	for _, a := range f.activity {
+		if !a.At.Before(since) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func (f *Fixture) Label() string { return "fixture · " + filepath.Base(f.path) }

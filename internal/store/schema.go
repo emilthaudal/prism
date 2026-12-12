@@ -1,6 +1,6 @@
 package store
 
-const schemaVersion = trackPRsSchema
+const schemaVersion = headlineSchema
 
 const schema = `
 CREATE TABLE IF NOT EXISTS tracks (
@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS tracks (
   version     INTEGER NOT NULL DEFAULT 1,
   render_hash TEXT NOT NULL DEFAULT '',
   rank        INTEGER,
-  today       TEXT NOT NULL DEFAULT ''
+  today       TEXT NOT NULL DEFAULT '',
+  headline    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS names (
   name       TEXT PRIMARY KEY COLLATE NOCASE,
@@ -75,7 +76,8 @@ CREATE TABLE IF NOT EXISTS events (
   rex_block   TEXT,
   cwd         TEXT,
   len         INTEGER,
-  kind        TEXT
+  kind        TEXT,
+  text        TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS events_track_at ON events(track_id, at);
 CREATE TABLE IF NOT EXISTS desk (
@@ -205,6 +207,8 @@ CREATE TABLE IF NOT EXISTS track_prs (
   deploy_detail TEXT NOT NULL DEFAULT '',
   updated_at    TEXT NOT NULL,
   done_at       TEXT,
+  title         TEXT NOT NULL DEFAULT '',
+  stage_at      TEXT,
   PRIMARY KEY (track_id, pr)
 );
 CREATE TABLE IF NOT EXISTS desk_queue (

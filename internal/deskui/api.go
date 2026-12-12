@@ -52,6 +52,36 @@ type Track struct {
 	Links     []string  `json:"links"`
 	BlockedBy []string  `json:"blocked_by"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Headline  string    `json:"headline,omitempty"`
+	// Milestones and PRs are served as the live server does (docs/serve-api.md).
+	Milestones          []Milestone `json:"milestones,omitempty"`
+	MilestonesChangedAt *time.Time  `json:"milestones_changed_at,omitempty"`
+	PRs                 []TrackPR   `json:"prs,omitempty"`
+}
+
+type Milestone struct {
+	Title     string     `json:"title"`
+	Done      bool       `json:"done"`
+	ReachedAt *time.Time `json:"reached_at,omitempty"`
+	PR        string     `json:"pr,omitempty"`
+	PRState   string     `json:"pr_state,omitempty"`
+}
+
+type TrackPR struct {
+	PR          string    `json:"pr"`
+	Title       string    `json:"title"`
+	State       string    `json:"state"`
+	DeployState string    `json:"deploy_state"`
+	Since       time.Time `json:"since"`
+	Done        bool      `json:"done"`
+}
+
+// Activity is one row of GET /v1/activity?since=TIME.
+type Activity struct {
+	At    time.Time `json:"at"`
+	Track string    `json:"track"`
+	Kind  string    `json:"kind"`
+	Text  string    `json:"text"`
 }
 
 type Changes struct {

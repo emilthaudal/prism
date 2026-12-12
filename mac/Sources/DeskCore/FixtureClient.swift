@@ -5,12 +5,14 @@ import Foundation
 public actor FixtureClient: DeskClient {
     private var state: Snapshot
     private let transcripts: [String: Transcript]
+    private let events: [TrackEvent]
     private let clock: @Sendable () -> Date
     private var subscribers: [UUID: AsyncThrowingStream<StreamEvent, any Error>.Continuation] = [:]
 
-    public init(snapshot: Snapshot, transcripts: [String: Transcript] = [:], clock: @escaping @Sendable () -> Date = { Date() }) {
+    public init(snapshot: Snapshot, transcripts: [String: Transcript] = [:], events: [TrackEvent] = [], clock: @escaping @Sendable () -> Date = { Date() }) {
         state = snapshot
         self.transcripts = transcripts
+        self.events = events
         self.clock = clock
     }
 
@@ -20,10 +22,14 @@ public actor FixtureClient: DeskClient {
         let snapshot = try decoder.decode(Snapshot.self, from: try Data(contentsOf: file))
         let side = file.deletingLastPathComponent().appendingPathComponent("serve-transcripts.json")
         let transcripts = (try? Data(contentsOf: side)).flatMap { try? decoder.decode([String: Transcript].self, from: $0) } ?? [:]
-        return FixtureClient(snapshot: snapshot, transcripts: transcripts, clock: clock)
+        struct Log: Decodable { var events: [TrackEvent]? }
+        let events = try decoder.decode(Log.self, from: try Data(contentsOf: file)).events ?? []
+        return FixtureClient(snapshot: snapshot, transcripts: transcripts, events: events, clock: clock)
     }
 
     public func snapshot() -> Snapshot { state }
+
+    public func activity(since: Date) -> [TrackEvent] { events.filter { $0.at >= since } }
 
     public func transcript(session: String) -> Transcript {
         transcripts[session] ?? Transcript(entries: [])
