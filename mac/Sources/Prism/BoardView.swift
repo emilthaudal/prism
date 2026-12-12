@@ -39,9 +39,12 @@ struct BoardView: View {
         let loops = LoopBrief.all(s)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.m) {
-                title(needs: board.needsYou.count, handled: Self.handledToday(s.handled, now: now), loops: loops.isEmpty)
-                if let digest = Away.digest(lastLooked: model.away.since, now: now, snapshot: s) {
-                    AwaySection(digest: digest, model: model, now: now).arrives("away")
+                let digest = Away.digest(lastLooked: model.away.since, now: now, snapshot: s)
+                let handled = Self.handledToday(s.handled, now: now)
+                title(now: now, handled: digest == nil ? handled : 0, loops: loops.isEmpty)
+                PulseView(pulse: Pulse.of(FlowPlan.of(cards), needsYou: s.waitingOnYou, now: now))
+                if let digest {
+                    SinceSection(digest: digest, handled: s.handled.isEmpty ? 0 : handled, model: model) { handledShown = true }.arrives("away")
                 }
                 // What a track card holds is in its card; this is the rest, and counts only itself (the title line counts all).
                 if !loose.isEmpty {
@@ -130,21 +133,19 @@ struct BoardView: View {
         return (Arrivals(fade: moved ? Motion.settle : Motion.fade, fresh: fresh, leaving: reduce ? nil : Motion.fade), Motion.moves(layout, reduce: reduce))
     }
 
-    /// "Board", what needs Emil, and the day's handled count at the trailing edge, which opens the log.
-    private func title(needs: Int, handled: Int, loops: Bool) -> some View {
+    /// "Board" and the time at the trailing edge; the handled log's button sits here only while "Since you looked" is not up to hold it.
+    private func title(now: Date, handled: Int, loops: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text("Board").font(.prismTitle)
-            if needs > 0 {
-                Text(needs == 1 ? "1 needs you" : "\(needs) need you").font(.body).foregroundStyle(Theme.question)
-            }
             Spacer(minLength: Space.s)
-            if !store.work.handled.isEmpty {
+            if !store.work.handled.isEmpty && !model.away.showing {
                 Button("Today: \(handled) handled") { handledShown = true }
                     .buttonStyle(.plain)
                     .font(.body.monospacedDigit())
                     .foregroundStyle(Theme.ink2)
             }
             if loops { OvernightButton(model: model) }
+            Text(now.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(Theme.locale))).font(.prismMeta.monospacedDigit()).foregroundStyle(Theme.ink3)
         }
         .boardText()
     }
