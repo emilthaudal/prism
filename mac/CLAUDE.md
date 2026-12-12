@@ -12,6 +12,7 @@ Prism is the desk's native window (renamed from Desk on 2026-11-25; the CLI keep
 - `make shots` captures the window from the fixture into docs/ in the background: `open -g`, `--background` (no Dock
   icon, never active, no notifications), `screencapture -l` by window id, quit. Never activate the app, steal focus or
   drive the UI on Emil's Mac.
+- `--timeline` opens the Timeline window (Window > Timeline, ⌥⌘T) at launch; with `--snapshot` it draws that window instead of the main one.
 - `make motion` plays `scripts/motion-sample.json` on the fixture, films the window in the background with
   ScreenCaptureKit and fails on a step that hitches, plays twice or shows doubles (docs/motion.md). Run it before and
   after a motion change.

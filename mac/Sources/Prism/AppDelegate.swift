@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let fixture: FixtureClient?
     private let model = WindowModel()
     private var window: NSWindow?
+    private var timelineWindow: NSWindow?
     private var notifier: Notifier?
     private var syncTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
@@ -115,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
         }
+        if options.timeline { showTimeline() }
 
         if !options.background, Notifier.available {
             let notifier = Notifier(store: store) { [weak self] id in self?.showQuestion(id) }
@@ -151,7 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Draws the window's frame view (title bar included) into a PNG, in-process, so no Screen Recording grant is needed.
     private func writeSnapshot(to url: URL) {
-        guard let view = window?.contentView?.superview ?? window?.contentView,
+        let shown = options.timeline ? timelineWindow : window
+        guard let view = shown?.contentView?.superview ?? shown?.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         do {
@@ -318,6 +321,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.windowVisible = window.occlusionState.contains(.visible) && !window.isMiniaturized
     }
 
+    @objc private func showTimeline() {
+        if timelineWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            w.title = "Timeline"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: TimelineWindowView(store: store))
+            w.setContentSize(NSSize(width: 1100, height: 560))
+            w.center()
+            if !options.background { w.setFrameAutosaveName("TimelineWindow") }
+            timelineWindow = w
+        }
+        guard let w = timelineWindow else { return }
+        if options.background {
+            w.orderBack(nil)
+        } else {
+            if w.isMiniaturized { w.deminiaturize(nil) }
+            w.makeKeyAndOrderFront(nil)
+        }
+    }
+
     @objc private func toggleBoard() { model.boardShown.toggle() }
     @objc private func showDesk() { model.selection = .desk }
     @objc private func restartDesk() { Task { await store.restartDesk() } }
@@ -387,6 +410,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(.separator())
+        let timeline = windowMenu.addItem(withTitle: "Timeline", action: #selector(showTimeline), keyEquivalent: "t")
+        timeline.keyEquivalentModifierMask = [.command, .option]
+        timeline.target = self
         main.addItem(submenu: windowMenu, title: "Window")
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = main
