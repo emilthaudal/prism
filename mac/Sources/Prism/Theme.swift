@@ -116,6 +116,12 @@ enum Theme {
     static let chatMaxWidth: CGFloat = 720
     /// Prose wraps here, about 90 characters a line, inside the wider column.
     static let proseMaxWidth: CGFloat = 560
+    /// A board dragged wider than this becomes the Flow overview.
+    static let overviewAfter: CGFloat = 720
+    static let flowHeadWidth: CGFloat = 200
+    static let flowGutterWidth: CGFloat = 96
+    /// The least a Flow column gets, so a token's name and age fit; the grid scrolls sideways below it.
+    static let flowColumnMinWidth: CGFloat = 132
     static let boardMinWidth: CGFloat = 300
     static let boardIdealWidth: CGFloat = 340
     static let sidebarMinWidth: CGFloat = 220
@@ -277,6 +283,8 @@ extension Font {
     static let prismDisplay = Font.system(size: 22, weight: .regular)
     /// 17 pt semibold: window and board titles, a track's title.
     static let prismTitle = Font.system(size: 17, weight: .semibold)
+    /// 28 pt medium, tabular digits: a stat's number at the Flow header's trailing edge.
+    static let prismStat = Font.system(size: 28, weight: .medium).monospacedDigit()
     /// 15 pt: the board's pulse sentence.
     static let prismLead = Font.system(size: 15, weight: .regular)
     /// 14 pt medium: a track's name.
@@ -383,16 +391,21 @@ struct PrismWall: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.windowSize) private var window
 
-    var body: some View {
-        let stops: [UInt32] = scheme == .dark
+    static func stops(_ scheme: ColorScheme) -> [Color] {
+        let hex: [UInt32] = scheme == .dark
             ? [0x4A2436, 0x1D3352, 0x173B2C, 0x4A3B16, 0x4A2436]
             : [0xF4B8C8, 0xB9D7F7, 0xC6F0D8, 0xF8E3A8, 0xF4B8C8]
+        return hex.map { Color(hex: $0) }
+    }
+
+    var body: some View {
+        let stops = Self.stops(scheme)
         GeometryReader { geo in
             let frame = geo.frame(in: .global)
             let w = max(frame.width, 1), h = max(frame.height, 1)
             let size = window == .zero ? frame.size : window
             let center = UnitPoint(x: (size.width * 0.6 - frame.minX) / w, y: (size.height * 0.4 - frame.minY) / h)
-            AngularGradient(colors: stops.map { Color(hex: $0) }, center: center, angle: .degrees(200 - 90))
+            AngularGradient(colors: stops, center: center, angle: .degrees(200 - 90))
                 .blur(radius: Theme.wallBlur, opaque: true)
         }
     }

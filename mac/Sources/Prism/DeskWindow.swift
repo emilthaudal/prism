@@ -10,17 +10,27 @@ struct DeskWindow: View {
     var body: some View {
         @Bindable var model = model
         let board = store.board
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: Binding(get: { model.overview ? .detailOnly : model.columns }, set: { if !model.overview { model.columns = $0 } })) {
             SidebarView(store: store, model: model)
                 .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: Theme.sidebarIdealWidth(names: store.snapshot.tracks.map(\.name)), max: Theme.sidebarMaxWidth)
         } detail: {
             MiddleColumn(store: store, model: model)
                 // The conversation sits on paper over the wall; the wall runs on under the sidebar's and board's glass.
                 .background { PrismWall().ignoresSafeArea().overlay(Theme.paper.ignoresSafeArea()).backgroundExtensionEffect() }
-                .inspector(isPresented: $model.boardShown) {
+                .overlay {
+                    if model.overview {
+                        FlowView(store: store, model: model)
+                            .background { PrismWall().ignoresSafeArea().overlay(Theme.paper.ignoresSafeArea()) }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(Motion.fade, value: model.overview)
+                .inspector(isPresented: Binding(get: { model.boardShown && !model.overview }, set: { model.boardShown = $0 })) {
                     BoardView(store: store, model: model, board: board)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.boardWidth = $0 }
+                        .onDisappear { model.boardWidth = 0 }
                         .background { PrismWall().ignoresSafeArea().overlay(Theme.glass.ignoresSafeArea()) }
-                        .inspectorColumnWidth(min: Theme.boardMinWidth, ideal: Theme.boardIdealWidth, max: 460)
+                        .inspectorColumnWidth(min: Theme.boardMinWidth, ideal: Theme.boardIdealWidth, max: 900)
                 }
         }
         .navigationTitle(title)

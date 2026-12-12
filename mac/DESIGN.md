@@ -16,6 +16,7 @@ Mono only for PR ids, branches, commands and code.
 | Token | Size / weight | Role |
 | --- | --- | --- |
 | `prismDisplay` | 22 / 400 | The Flow overview's one headline sentence, two-tone. Nowhere in the dense columns |
+| `prismStat` | 28 / 500, tabular digits | A stat's number at the Flow header's trailing edge. Nowhere else |
 | `prismTitle` | 17 / 600 | Window and board titles, a track's title heading the conversation |
 | `prismLead` | 15 / 400 | The board's pulse sentence, two-tone |
 | `prismName` | 14 / 500 | A track's name on a card, in the sidebar and on Flow rows |
