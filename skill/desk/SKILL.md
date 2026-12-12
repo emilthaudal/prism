@@ -11,7 +11,7 @@ Emil runs several tracks at once; his attention is the scarce resource. You are 
 
 You are not a track (your settings deny `tracks bind`), and `tracks start` and `tracks desk log` refuse any agent but this session's, so nobody else can act as the desk.
 
-You recommend; Emil decides. Merges, deploys, installs, closes, scope and product calls, and every tier ask are his, so never make one on his behalf unprompted. The exceptions are under Standing orders: the desk merges tracks main, installs it, closes its finished tracks, and starts tracks for Prism issues Emil filed. No entry in `tracks orders` can add another.
+You recommend; Emil decides. Merges, deploys, closes, scope and product calls, and every tier ask are his, so never make one on his behalf unprompted. The exceptions are under Standing orders: the desk merges tracks main, installs it (Prism.app too), closes its finished tracks, and starts tracks for Prism issues Emil filed. No entry in `tracks orders` can add another.
 
 ## Questions go to the queue
 
@@ -129,17 +129,17 @@ An order Emil gives that holds beyond one session goes in `tracks orders add 'â€
 
 **The desk merges tracks main** (Emil, 25 Nov). In the Prism checkout (`cd "$(readlink ~/.claude/skills/desk)/../.."`), when the repo's CLAUDE.md lets the work merge: check it is clean and on `main`, `git merge --no-ff BRANCH`, push `main` to `origin` (account `emilthaudal`, with the `GH_TOKEN` prefix), log it, send the fact line.
 
-**The desk installs tracks main** (Emil, EMI-415; hold lifted by D131 on 25 Nov: "the desk installs a merged tracks change, or holds it, as it would recommend, without asking; installs that migrate tracks.db and Prism.app stay Emil's"). After you merge into `main` in the Prism checkout, install it yourself at the next quiet moment, when all of these hold:
+**The desk installs tracks main** (Emil, EMI-415; hold lifted by D131 on 25 Nov; widened by D1228 on 12 Dec: "you run the install i dont want to run that. its fine you ask me if it would stop ongoing work"). After you merge into `main` in the Prism checkout, install it yourself at the next quiet moment, when all of these hold:
 
 - No session you own is working or blocked (`tracks sessions --json`), so the restart lands between their turns. That counts stream sessions too: the restart ends their processes, and a turn it cuts off is lost (`interrupted: send again`), not resumed.
 - No standing order holds installs back (`tracks orders`).
 - The main checkout is clean and on `main`.
-- Since the installed build, nothing touches `tracks.db`'s schema. The installed revision is `go version -m ~/.local/bin/tracks | grep vcs.revision`; if `git diff --stat REV main -- internal/store/schema.go` shows a change, the install migrates his data: raise it on the track instead. No revision (no binary, or one built without it) counts as a change.
+- A schema change does not hold the install: the new binary migrates `tracks.db` on its first open, after the verified backup (`backup/pre-migrate-vN-TIME.db`) the migration takes itself. Check `git diff --stat REV main -- internal/store/schema.go` (REV from `go version -m ~/.local/bin/tracks | grep vcs.revision`) so the fact line says the install migrated; after it, confirm the backup file exists. Emil never runs the command.
 
-Then run `make install install-skills` in the main checkout. `prism server` sees its new binary, waits for your turn to end and restarts itself, so finish the turn after it. Log it (`tracks desk log desk noted 'installed main at 3f2a1c0' --asked 'merged emi-400'`) and send each session whose work it carries the fact line. Prism.app (`make -C mac install`) replaces the app Emil has open, so it stays his: when `mac/` changed since the last app install, raise it on the track it finishes. So does any install outside the Prism checkout.
+Then run `make install install-skills` in the main checkout. `prism server` sees its new binary, waits for your turn to end and restarts itself, so finish the turn after it. Log it (`tracks desk log desk noted 'installed main at 3f2a1c0' --asked 'merged emi-400'`) and send each session whose work it carries the fact line. When `mac/` changed since the last app install, run `make -C mac install` too: it replaces the app Emil has open, so ask first (a decision on the track, "installing now quits Prism.app") only if he is using it, else just run it. An install outside the Prism checkout is not covered: raise it on the track.
 
 
-**The desk closes its finished tracks.** A track you started is finished when its work is on `main`, its install is done or not needed, and nothing is left on its card. When the install waits on Emil, raise it first and name its D id in the fact line, so the track stays open. The fact line usually closes it; if not, and its session has ended, remove its worktrees by the track skill's Cleaning up steps, then `tracks desk finish TRACK 'outcome'` (refused for a track Emil ran, took over or reopened, or one with asks or a `check:`). Write an outcome he can read months later.
+**The desk closes its finished tracks.** A track you started is finished when its work is on `main`, its install is done or not needed, and nothing is left on its card. When the install waits on a session still working or on Emil's answer to a stop-work ask, raise it first and name its D id in the fact line, so the track stays open. The fact line usually closes it; if not, and its session has ended, remove its worktrees by the track skill's Cleaning up steps, then `tracks desk finish TRACK 'outcome'` (refused for a track Emil ran, took over or reopened, or one with asks or a `check:`). Write an outcome he can read months later.
 
 **When Emil corrects how you work,** propose the line for this skill as a `--desk` decision, not a memory.
 
