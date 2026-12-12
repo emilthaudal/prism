@@ -11,18 +11,18 @@ import Testing
         FlowPlan.of(BoardPlan.cards(Snapshot(tracks: tracks, sessions: sessions)))
     }
 
-    @Test func youAndOthersShrinkToAGutterOnlyWhileEmpty() {
+    @Test func anEmptyColumnShrinksToAGutter() {
         let empty = plan([Track(id: "1", name: "a", prs: [pr(1, "green", hoursAgo: 1)])])
         let widths = FlowLayout.widths(in: empty, total: 1000, head: 220, gutter: 96)
         #expect(widths.map(\.column) == FlowColumn.allCases)
-        #expect(widths.filter(\.gutter).map(\.column) == [.you, .others])
+        #expect(widths.filter { !$0.gutter }.map(\.column) == [.review])
         #expect(widths.filter(\.gutter).allSatisfy { $0.width == 96 })
-        let share = (1000.0 - 220 - 192) / 6
+        let share = 1000.0 - 220 - 96 * 7
         #expect(widths.filter { !$0.gutter }.allSatisfy { abs($0.width - share) < 0.001 })
 
         let busy = plan([Track(id: "1", name: "a", waitingOn: "Alex"), Track(id: "2", name: "b", prs: [pr(1, "green", hoursAgo: 1)])])
         let busyWidths = FlowLayout.widths(in: busy, total: 1000, head: 220, gutter: 96)
-        #expect(busyWidths.filter(\.gutter).map(\.column) == [.you])
+        #expect(busyWidths.filter { !$0.gutter }.map(\.column) == [.others, .review])
         #expect(abs(busyWidths.map(\.width).reduce(0, +) + 220 - 1000) < 0.001)
     }
 
@@ -36,7 +36,7 @@ import Testing
     @Test func theFixtureGridFollowsItsPlan() throws {
         let plan = FlowPlan.of(BoardPlan.cards(try loadFixture()))
         let widths = FlowLayout.widths(in: plan, total: 1000, head: 220, gutter: 96)
-        for w in widths { #expect(w.gutter == (FlowLayout.gutterColumns.contains(w.column) && plan.count(w.column) == 0)) }
+        for w in widths { #expect(w.gutter == (plan.count(w.column) == 0)) }
         #expect(abs(widths.map(\.width).reduce(0, +) + 220 - 1000) < 0.001)
     }
 

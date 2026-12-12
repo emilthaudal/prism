@@ -118,7 +118,7 @@ enum Theme {
     static let proseMaxWidth: CGFloat = 560
     /// A board dragged wider than this becomes the Flow overview.
     static let overviewAfter: CGFloat = 720
-    static let flowHeadWidth: CGFloat = 220
+    static let flowHeadWidth: CGFloat = 200
     static let flowGutterWidth: CGFloat = 96
     /// The least a Flow column gets, so a token's name and age fit; the grid scrolls sideways below it.
     static let flowColumnMinWidth: CGFloat = 132

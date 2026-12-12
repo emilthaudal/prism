@@ -2,11 +2,9 @@ import Foundation
 
 /// How the Flow overview lays its columns out and what its header and callout say (mac/DESIGN.md, "The board's model").
 public enum FlowLayout {
-    /// The columns that shrink to a gutter while nothing is in them.
-    public static let gutterColumns: Set<FlowColumn> = [.you, .others]
-
+    /// Any column shrinks to a gutter while nothing is in it, so eight columns fit beside the sidebar.
     public static func isGutter(_ column: FlowColumn, in plan: FlowPlan) -> Bool {
-        gutterColumns.contains(column) && plan.count(column) == 0
+        plan.count(column) == 0
     }
 
     /// The columns in order with the width each gets: a gutter its fixed width, the rest an equal share of what is left,
