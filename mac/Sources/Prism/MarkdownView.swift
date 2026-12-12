@@ -41,7 +41,7 @@ struct MessageText: View {
         case .quote(let s):
             HStack(alignment: .top, spacing: Space.m) {
                 RoundedRectangle(cornerRadius: Theme.laneRail / 2, style: .continuous).fill(.tertiary).frame(width: Theme.laneRail)
-                Text(inline(s)).foregroundStyle(.secondary).textSelection(.enabled).prose().fixedSize(horizontal: false, vertical: true)
+                Text(inline(s)).foregroundStyle(Theme.ink2).textSelection(.enabled).prose().fixedSize(horizontal: false, vertical: true)
             }
         case .rule:
             Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, Space.xs)
@@ -52,8 +52,8 @@ struct MessageText: View {
     static func headingFont(_ level: Int) -> Font {
         switch level {
         case 1: .prismTitle
-        case 2: .title3.weight(.semibold)
-        default: .body.weight(.semibold)
+        case 2: .prismName
+        default: .body.weight(.medium)
         }
     }
 }
@@ -87,7 +87,7 @@ struct CopyButton: View {
         }
         .buttonStyle(.plain)
         .font(.prismMeta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.ink2)
         .padding(.horizontal, Space.s)
         .padding(.vertical, Space.xs)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Space.s, style: .continuous))
@@ -285,7 +285,7 @@ struct ListBlock: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(item.ordinal.map { "\($0)." } ?? (item.depth == 0 ? "\u{2022}" : "\u{25E6}"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.ink2)
                         .monospacedDigit()
                         .frame(minWidth: Space.l, alignment: .trailing)
                     Text(inline(item.text)).textSelection(.enabled).lineSpacing(Space.xxs).fixedSize(horizontal: false, vertical: true)

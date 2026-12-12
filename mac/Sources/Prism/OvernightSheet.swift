@@ -71,7 +71,7 @@ struct OvernightSheet: View {
             .formStyle(.grouped)
             HStack(spacing: Space.s) {
                 if let failure {
-                    Text(failure).font(.body).foregroundStyle(.secondary).lineLimit(2)
+                    Text(failure).font(.body).foregroundStyle(Theme.ink2).lineLimit(2)
                 }
                 Spacer(minLength: Space.s)
                 Button("Cancel") { model.overnightShown = false }

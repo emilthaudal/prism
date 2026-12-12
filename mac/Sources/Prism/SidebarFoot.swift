@@ -19,7 +19,7 @@ struct SidebarFoot: View {
             usage(now: now)
         }
         .font(.prismMeta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.ink2)
         .lineLimit(1)
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)

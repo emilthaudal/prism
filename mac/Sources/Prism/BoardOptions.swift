@@ -31,7 +31,7 @@ struct BoardOptionButton: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(option.label).font(.body.weight(recommended ? .medium : .regular)).lineLimit(3)
             Spacer(minLength: Space.s)
-            if recommended { Text("Recommended").font(.prismMeta).foregroundStyle(.secondary) }
+            if recommended { Text("Recommended").font(.prismMeta).foregroundStyle(Theme.ink2) }
         }
         .padding(.horizontal, Space.m)
         .padding(.vertical, Space.s)

@@ -90,14 +90,14 @@ struct MilestoneCard: View {
         return VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 LaneChip(color: lane)
-                Text(brief.track.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(brief.track.name).font(.prismName).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
                 if !steps.isEmpty {
-                    Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(Theme.ink2).monospacedDigit().fixedSize()
                 }
             }
             if let goal = brief.goal {
-                Text(goal).font(.body).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                Text(goal).font(.body).foregroundStyle(Theme.ink2).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if steps.isEmpty {
                 // No milestones written: today's plan is the nearest thing to "how far".
@@ -114,7 +114,7 @@ struct MilestoneCard: View {
                 MilestoneRail(steps: steps, lane: lane, marks: marks).padding(.vertical, Space.xxs)
                 if let next = brief.track.nextMilestone {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text("Next").font(.body).foregroundStyle(.secondary)
+                        Text("Next").font(.body).foregroundStyle(Theme.ink2)
                         nextTitle(next.title)
                         Spacer(minLength: 0)
                     }
@@ -129,14 +129,14 @@ struct MilestoneCard: View {
             if let live = brief.live {
                 HStack(spacing: Space.s) {
                     MilestoneMark(state: .next, lane: lane, size: MilestoneMark.dot)
-                    Text(live).font(.prismMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Text(live).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 0)
                 }
             }
             if open {
                 if let check = brief.check {
                     Text(check.wakeLine + (check.ranAt.map { " · checked " + Theme.ago($0, now: now) + " ago" } ?? ""))
-                        .font(.prismMeta).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2)
                 }
                 let keys = brief.links.filter { $0.jiraKey != nil }
                 if !keys.isEmpty {
@@ -161,7 +161,7 @@ struct MilestoneCard: View {
     @ViewBuilder
     private var staleNote: some View {
         if let changed = brief.track.staleMilestonesAt(now: now) {
-            Text("milestones set \(Theme.ago(changed, now: now)) ago").font(.prismMeta).foregroundStyle(.secondary)
+            Text("milestones set \(Theme.ago(changed, now: now)) ago").font(.prismMeta).foregroundStyle(Theme.ink2)
         }
     }
 
@@ -172,13 +172,13 @@ struct MilestoneCard: View {
             switch landing {
             case .inReview(let pr, let state, let url, let changes):
                 let name = [PRName.short(pr), state].compactMap { $0 }.joined(separator: " · ")
-                Text("In review").font(.prismMeta).foregroundStyle(.secondary)
+                Text("In review").font(.prismMeta).foregroundStyle(Theme.ink2)
                 if let url { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).lineLimit(1) }
                 Spacer(minLength: Space.xs)
                 if let changes { DiffStat(changes: changes).fixedSize() }
             case .ready(let branch, let changes):
-                Text("Ready").font(.body).foregroundStyle(.secondary)
-                Text(branch).font(.prismMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text("Ready").font(.body).foregroundStyle(Theme.ink2)
+                Text(branch).font(.prismMono).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Space.xs)
                 DiffStat(changes: changes)
                 Button("Land") { land(branch) }
@@ -190,7 +190,7 @@ struct MilestoneCard: View {
 
     private func labelled(_ label: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text(label).font(.body).foregroundStyle(.secondary)
+            Text(label).font(.body).foregroundStyle(Theme.ink2)
             Text(text).font(.body).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
         }
@@ -203,13 +203,13 @@ struct MilestoneCard: View {
             if next {
                 nextTitle(step.title)
             } else {
-                Text(step.title).font(.body).foregroundStyle(step.done ? .secondary : .primary).lineLimit(1).truncationMode(.tail)
+                Text(step.title).font(.body).foregroundStyle(step.done ? Theme.ink3 : Theme.ink).lineLimit(1).truncationMode(.tail)
             }
-            if next { Text("next").font(.prismMeta).foregroundStyle(.secondary) }
+            if next { Text("next").font(.prismMeta).foregroundStyle(Theme.ink2) }
             Spacer(minLength: 0)
             if let pr = step.pr {
                 let name = [PRName.short(pr), step.prState].compactMap { $0 }.joined(separator: " · ")
-                if let url = Landing.url(pr: pr, links: brief.track.links ?? []) { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1) }
+                if let url = Landing.url(pr: pr, links: brief.track.links ?? []) { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1) }
             }
         }
     }
@@ -241,7 +241,7 @@ struct JiraChip: View {
 
     var body: some View {
         Button { NSWorkspace.shared.open(url) } label: {
-            Text(key).font(.prismMeta).foregroundStyle(.secondary)
+            Text(key).font(.prismMeta).foregroundStyle(Theme.ink2)
                 .padding(.horizontal, Space.s)
                 .frame(height: Theme.chipHeight)
                 .background(.quaternary, in: Capsule())

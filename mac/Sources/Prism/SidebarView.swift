@@ -23,7 +23,7 @@ struct SidebarView: View {
             if sidebar.sections.isEmpty && sidebar.deskSessions.isEmpty {
                 Text("No tracks yet. Ask Prism to start one.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .padding(.top, Space.s)
                     .selectionDisabled()
             }
@@ -35,7 +35,7 @@ struct SidebarView: View {
                         HStack {
                             Text(section.title).padding(.leading, Space.xxs)
                             Spacer()
-                            Text("\(section.tracks.count)").foregroundStyle(.tertiary)
+                            Text("\(section.tracks.count)").foregroundStyle(Theme.ink3)
                         }
                         .padding(.trailing, Space.m)
                     }
@@ -122,11 +122,11 @@ struct DeskRow: View {
             Text("Prism").fontWeight(.semibold)
             Spacer(minLength: Space.xs)
             if let queued = desk.queuedEvents, queued > 0 {
-                Text("\(queued) queued").font(.prismMeta).foregroundStyle(.secondary)
+                Text("\(queued) queued").font(.prismMeta).foregroundStyle(Theme.ink2)
             } else if desk.status == "working" {
                 Spinner(color: Theme.accent)
             } else {
-                Text(desk.status ?? "").font(.prismMeta).foregroundStyle(.secondary)
+                Text(desk.status ?? "").font(.prismMeta).foregroundStyle(Theme.ink2)
             }
         }
     }
@@ -156,10 +156,10 @@ struct TrackRow: View {
                 }
                 .frame(width: Space.l)
             Text(row.track.name)
-                .fontWeight(.medium)
+                .font(.prismName)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .foregroundStyle(quiet ? .secondary : .primary)
+                .foregroundStyle(quiet ? Theme.ink2 : Theme.ink)
                 .layoutPriority(1)
             Spacer(minLength: Space.xs)
             ChipView(chip: chip, mine: !expanded && row.ownedByEmil && row.primary != nil, now: now, lane: lane)
@@ -168,7 +168,7 @@ struct TrackRow: View {
                 Button(action: toggle) {
                     Image(systemName: "chevron.right")
                         .font(.prismMeta.weight(.medium))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.ink3)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .iconTarget()
                 }
@@ -200,7 +200,7 @@ struct SessionRow: View {
                     .fontWeight(session.isUnseenDone ? .medium : .regular)
                 Spacer(minLength: Space.xs)
                 if session.isEmils {
-                    Image(systemName: "person.fill").font(.prismMeta).foregroundStyle(.tertiary).help("Yours")
+                    Image(systemName: "person.fill").font(.prismMeta).foregroundStyle(Theme.ink3).help("Yours")
                 }
                 // The state is never the part that is cut: the name gives way first.
                 ChipLabel(chip: item.chip, now: now, updated: session.updatedAt)
@@ -209,7 +209,7 @@ struct SessionRow: View {
             if let activity = item.activityLine(under: track) {
                 Text(activity)
                     .font(.prismMeta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .lineLimit(2)
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
@@ -229,7 +229,7 @@ struct SubagentRow: View {
     var body: some View {
         HStack(spacing: Space.s) {
             Group {
-                if agent.isWorking { Spinner(color: lane) } else { Dot(color: .secondary, hollow: true) }
+                if agent.isWorking { Spinner(color: lane) } else { Dot(color: Theme.ink3, hollow: true) }
             }
             .frame(width: Space.l)
             Text(agent.name)
@@ -237,7 +237,7 @@ struct SubagentRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: Space.xs)
-            if !agent.isWorking { Text("done").font(.prismMeta).foregroundStyle(.secondary) }
+            if !agent.isWorking { Text("done").font(.prismMeta).foregroundStyle(Theme.ink2) }
         }
         .opacity(agent.isWorking ? 1 : 0.6)
         .help(agent.name)
@@ -259,10 +259,10 @@ struct ChipIcon: View {
             switch chip {
             case .working: Spinner(color: lane).transition(Motion.fadeTransition)
             case .doneUnseen, .ready: Dot(color: Theme.done).transition(Motion.fadeTransition)
-            case .inReview: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
-            case .done: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
+            case .inReview: Dot(color: Theme.ink3, hollow: true).transition(Motion.fadeTransition)
+            case .done: Dot(color: Theme.ink3, hollow: true).transition(Motion.fadeTransition)
             case .idle: StatusDash(color: Theme.queued).transition(Motion.fadeTransition)
-            case .stopped: Dot(color: .secondary, hollow: true).transition(Motion.fadeTransition)
+            case .stopped: Dot(color: Theme.ink3, hollow: true).transition(Motion.fadeTransition)
             case .question: StatusDiamond(color: Theme.question).transition(Motion.needsYouTransition(reduce: reduce))
             case .permission, .error: StatusDiamond(color: Theme.alert).transition(Motion.needsYouTransition(reduce: reduce))
             default: Color.clear.frame(width: Theme.dotSize, height: Theme.dotSize)
@@ -326,7 +326,7 @@ struct ChipLabel: View {
     }
 
     private func meta(_ s: String) -> some View {
-        Text(s).font(.prismMeta).foregroundStyle(.secondary).monospacedDigit()
+        Text(s).font(.prismMeta).foregroundStyle(Theme.ink2).monospacedDigit()
     }
 }
 
@@ -343,17 +343,17 @@ struct ChipView: View {
             ChipLabel(chip: chip, now: now)
         case .working:
             HStack(spacing: Space.xs) {
-                if mine { Text("yours").font(.prismMeta).foregroundStyle(.secondary) }
+                if mine { Text("yours").font(.prismMeta).foregroundStyle(Theme.ink2) }
                 Spinner(color: lane)
             }
         default:
             HStack(spacing: Space.xs) {
                 switch chip {
                 case .doneUnseen, .ready: Dot(color: Theme.done)
-                case .inReview: Dot(color: .secondary, hollow: true)
+                case .inReview: Dot(color: Theme.ink3, hollow: true)
                 default: EmptyView()
                 }
-                Text(mine ? "yours · \(word)" : word).font(.prismMeta).foregroundStyle(.secondary)
+                Text(mine ? "yours · \(word)" : word).font(.prismMeta).foregroundStyle(Theme.ink2)
             }
         }
     }

@@ -59,7 +59,7 @@ private struct RailMark: View {
             HStack(spacing: Space.s) {
                 if on {
                     HStack(spacing: Space.s) {
-                        if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
+                        if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2) }
                         Text(Theme.markdown(entry.text)).font(.body).lineLimit(1)
                     }
                     .padding(.horizontal, Space.m)
@@ -201,11 +201,11 @@ struct DirectAnswerRow: View {
                     LaneChip(color: Theme.ink)
                     Text(Theme.markdown(row.question?.text ?? "Prism")).font(.body.weight(.medium)).lineLimit(1)
                     Spacer(minLength: Space.s)
-                    if let at = row.answer.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary).fixedSize() }
+                    if let at = row.answer.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize() }
                 }
                 Text(Theme.markdown(row.gist))
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }

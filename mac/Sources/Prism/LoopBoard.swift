@@ -42,9 +42,9 @@ struct LoopCard: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 LaneChip(color: Theme.lane(lanes[brief.session.track ?? brief.session.id]))
-                Text(brief.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(brief.name).font(.prismName).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
-                Text(brief.loop.iteration).font(.prismMeta).foregroundStyle(.secondary).fixedSize()
+                Text(brief.loop.iteration).font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize()
             }
             // What the loop does now is on its sidebar row.
             if brief.goal != nil {
@@ -55,7 +55,7 @@ struct LoopCard: View {
             ProgressView(value: brief.loop.fraction).controlSize(.small)
             HStack(spacing: Space.s) {
                 if let footer = brief.loop.footer() {
-                    Text(footer).font(.prismMeta).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
+                    Text(footer).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2).truncationMode(.tail)
                 }
                 Spacer(minLength: Space.xs)
                 if let track = brief.session.track {
@@ -77,7 +77,7 @@ struct LoopCard: View {
     private func line(_ label: String, _ text: String?) -> some View {
         if let text {
             GridRow(alignment: .firstTextBaseline) {
-                Text(label).font(.body).foregroundStyle(.secondary)
+                Text(label).font(.body).foregroundStyle(Theme.ink2)
                 Text(text).font(.body).lineLimit(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
         }

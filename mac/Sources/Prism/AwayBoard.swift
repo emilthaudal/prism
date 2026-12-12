@@ -55,7 +55,7 @@ struct AwaySection: View {
                     }
                     .buttonStyle(.plain)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .padding(.horizontal, Space.m)
                     .padding(.top, Space.xs)
                 }
@@ -69,7 +69,7 @@ struct AwaySection: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(row.title).font(.body)
                     Spacer(minLength: Space.s)
-                    if let trailing = row.trailing { Text(trailing).font(.prismMeta).foregroundStyle(.secondary) }
+                    if let trailing = row.trailing { Text(trailing).font(.prismMeta).foregroundStyle(Theme.ink2) }
                 }
             }
         }
@@ -100,11 +100,11 @@ struct AwayTimelineRow: View {
 
     private var row: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text(Away.clock(entry.at)).font(.prismMeta).foregroundStyle(.secondary).frame(width: Space.xxl + Space.l, alignment: .leading)
+            Text(Away.clock(entry.at)).font(.prismMeta).foregroundStyle(Theme.ink2).frame(width: Space.xxl + Space.l, alignment: .leading)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(entry.title).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail)
                 if let detail = entry.detail {
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
+                    Text(detail).font(.subheadline).foregroundStyle(Theme.ink2).lineLimit(2).truncationMode(.tail)
                 }
             }
             Spacer(minLength: Space.s)

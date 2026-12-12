@@ -94,7 +94,7 @@ struct MissingFile: View {
     var body: some View {
         Text((path as NSString).abbreviatingWithTildeInPath)
             .font(.prismMono)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Theme.ink3)
             .lineLimit(1)
             .truncationMode(.middle)
             .help("Not found: \(path)")
@@ -112,7 +112,7 @@ struct AttachmentButton: View {
         } else {
             HStack(spacing: Space.s) {
                 Button("Open", action: action).controlSize(.small)
-                Text(attachment.label).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(attachment.label).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.middle)
             }
         }
     }
