@@ -1,8 +1,8 @@
 import Foundation
 
-/// `Prism [--fixture PATH] [--appearance light|dark] [--background] [--select ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--demo-overview] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]`.
+/// `Prism [--fixture PATH] [--appearance light|dark] [--background] [--select ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--demo-overview] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG] [--timeline]`.
 struct LaunchOptions {
-    static let usage = "usage: Prism [--fixture PATH] [--appearance light|dark] [--background] [--select QUESTION-OR-SESSION-ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--demo-overview] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG]"
+    static let usage = "usage: Prism [--fixture PATH] [--appearance light|dark] [--background] [--select QUESTION-OR-SESSION-ID] [--away-since ISO8601] [--demo-answer] [--demo-stage] [--demo-pick N] [--demo-overnight] [--demo-notice] [--demo-whole] [--demo-overview] [--hide-fixture-label] [--demo-script FILE [--motion-dir DIR | --ui-dir DIR]] [--snapshot PNG] [--timeline]"
 
     /// Runs on this snapshot in memory instead of prism server.
     var fixture: URL?
@@ -40,6 +40,8 @@ struct LaunchOptions {
     /// materials (glass, blur) don't draw this way, and on macOS 26 neither does the sidebar, whose glass panel draws
     /// in its own layers: it shows the conversation and the board.
     var snapshot: URL?
+    /// Opens the Timeline window at launch, and --snapshot draws it instead of the main window.
+    var timeline = false
 
     struct Invalid: Error, CustomStringConvertible { var description: String }
 
@@ -70,6 +72,7 @@ struct LaunchOptions {
                 guard let date = try? Date.ISO8601FormatStyle().parse(v) else { throw Invalid(description: "--away-since needs an ISO 8601 time: \(v)") }
                 awaySince = date
             case "--select": select = try Self.value(arg, &it)
+            case "--timeline": timeline = true
             case "--snapshot": snapshot = URL(fileURLWithPath: try Self.value(arg, &it))
             // AppKit and Xcode pass these; they are not ours. AppKit reads -reduceMotion YES as Reduce Motion for this
             // process alone.
