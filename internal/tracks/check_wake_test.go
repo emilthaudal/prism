@@ -249,13 +249,18 @@ func TestGreenCheckWakesAgainAfterAPush(t *testing.T) {
 		t.Fatalf("card: %d %s", code, out)
 	}
 	a := yes
-	eval := func(string, check) (string, error) { return a, nil }
+	eval := func(_ string, c check) (string, error) {
+		if c.want == "state" { // the check's PR is watched too
+			return "", nil
+		}
+		return a, nil
+	}
 	if out, _ := checks(t, false, eval); !strings.Contains(out, "woke its session") {
 		t.Fatalf("first green: %q", out)
 	}
 	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Pushed fixes; CI reruns."})
 	a = pending
-	if out, _ := checks(t, false, eval); !strings.Contains(out, "pending again, re-armed") {
+	if out, errs := checks(t, false, eval); !strings.Contains(out, "pending again, re-armed") || errs != "" {
 		t.Fatalf("pending: %q", out)
 	}
 	if out, _ := checks(t, false, eval); !strings.Contains(out, "is pending, not recorded") {
