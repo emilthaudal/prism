@@ -536,7 +536,7 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		return nil
 	}
 	refreshMilestones(st, dry, eval, out, errw)
-	refreshTrackPRs(st, dry, eval, out, errw)
+	refreshTrackPRs(st, vs, dry, eval, out, errw)
 	syncIssues(cardsOf(vs), milestonePRsByTrack(st, vs), dry, issueSyncDeps, out, errw)
 	askFinishedTracks(st, dry, out, errw)
 	if dry {

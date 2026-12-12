@@ -201,6 +201,8 @@ func TestNewReviewWakesTheDeskSession(t *testing.T) {
 			return review, nil
 		case "write jensrotne":
 			return yes, nil
+		case "state": // the check's PR is watched too
+			return store.PROpen, nil
 		}
 		return no, nil
 	}
