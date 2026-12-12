@@ -139,12 +139,11 @@ public struct Pulse: Equatable, Sendable {
         }
         if let column = plan.bottleneck {
             let n = plan.count(column)
-            let noun = switch column {
-            case .you: n == 1 ? "decision waits" : "decisions wait"
-            case .others: n == 1 ? "track waits" : "tracks wait"
-            default: n == 1 ? "PR waits" : "PRs wait"
+            var line = switch column {
+            case .you: "You are the bottleneck: \(Words.count(n)) \(n == 1 ? "decision waits" : "decisions wait") on you"
+            case .others: "Other people are the bottleneck: \(Words.count(n)) \(n == 1 ? "track waits" : "tracks wait") on them"
+            default: "\(column.title) is the bottleneck: \(Words.count(n)) \(n == 1 ? "PR waits" : "PRs wait") there"
             }
-            var line = "\(column.title) is the bottleneck: \(Words.count(n)) \(noun) there"
             if let since = plan.oldest(in: column)?.since, now.timeIntervalSince(since) >= 3600 {
                 line += ", the oldest for \(Words.hours(now.timeIntervalSince(since)))"
             }
