@@ -211,7 +211,7 @@ struct FoldHeading: View {
         Button(action: toggle) {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Image(systemName: "chevron.right")
-                    .font(.prismMeta.weight(.semibold))
+                    .font(.prismMeta.weight(.medium))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 90 : 0))
                 SectionHeading(title, count: count, bare: true)
@@ -288,7 +288,7 @@ struct HandledRow: View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Text(trackName)
-                    .font(.body.weight(.semibold))
+                    .font(.body.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let kind = entry.kind, !kind.isEmpty {
@@ -301,7 +301,7 @@ struct HandledRow: View {
                 } else if entry.canUndo && hovering {
                     Button(entry.undoLabel) { Task { await store.undoHandled(entry.id) } }
                         .buttonStyle(.link)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                         .fixedSize()
                 } else {
                     Text(Theme.ago(entry.at, now: now)).font(.prismMeta).foregroundStyle(.secondary).fixedSize()
@@ -337,7 +337,7 @@ struct QueuedRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Image(systemName: "clock").font(.prismMeta).foregroundStyle(.secondary).frame(width: Space.l)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text("\(question.id) \(track?.name ?? "Prism")").font(.body.weight(.semibold)).lineLimit(1)
+                Text("\(question.id) \(track?.name ?? "Prism")").font(.body.weight(.medium)).lineLimit(1)
                 Text("Sent when its agent can take it").font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: Space.s)
@@ -349,6 +349,7 @@ struct QueuedRow: View {
 
 /// One decision: the id, where it came from, the evidence, and an answer in one click.
 struct QuestionCard: View {
+    @Environment(\.lanes) private var lanes
     var store: DeskStore
     var question: Question
     var track: Track?
@@ -378,8 +379,8 @@ struct QuestionCard: View {
                 StatusDiamond(color: permission ? Theme.alert : Theme.question, size: Theme.spinnerSize)
                 Text(question.id).font(.prismID).foregroundStyle(.secondary).fixedSize()
                 if !inline {
-                    if let lane = Theme.lane(of: track?.id) { LaneChip(color: lane) }
-                    Text(track?.name ?? session?.displayName ?? "Prism").font(.body.weight(.semibold)).lineLimit(1).layoutPriority(1)
+                    if let lane = track.map { Theme.lane(lanes[$0.id]) } { LaneChip(color: lane) }
+                    Text(track?.name ?? session?.displayName ?? "Prism").font(.body.weight(.medium)).lineLimit(1).layoutPriority(1)
                 }
                 Spacer(minLength: Space.xs)
                 Text([question.from.map { $0 == "agent" ? "agent" : "from \($0)" }, Theme.ago(question.createdAt, now: now)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -505,6 +506,7 @@ struct OptionButtons: View {
 
 /// A session on the board: what it does now and how much it changed.
 struct LaneRow: View {
+    @Environment(\.lanes) private var lanes
     var session: Session
     var detail: String
     /// Opens the session; a row with nothing to open is plain.
@@ -522,10 +524,10 @@ struct LaneRow: View {
 
     private var row: some View {
         HStack(spacing: Space.s) {
-            ChipIcon(chip: Sidebar.chip(for: session, questions: []), lane: Theme.lane(of: session.track))
+            ChipIcon(chip: Sidebar.chip(for: session, questions: []), lane: session.track.map { Theme.lane(lanes[$0]) })
                 .frame(width: Space.l)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(session.displayName).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(session.displayName).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: Space.s)
@@ -556,7 +558,7 @@ struct DoneReport: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 Dot(color: Theme.done)
-                Text(session.displayName).font(.body.weight(.semibold)).lineLimit(1)
+                Text(session.displayName).font(.body.weight(.medium)).lineLimit(1)
                 Text("finished").font(.body).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 Button("Dismiss") { Task { await store.opened(session.id) } }

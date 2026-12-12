@@ -122,7 +122,7 @@ struct AgentMessage: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             if showsName {
                 HStack(spacing: Space.s) {
-                    Text(who).font(.body.weight(.semibold))
+                    Text(who).font(.body.weight(.medium))
                     if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
                 }
             }
@@ -181,7 +181,7 @@ struct DecisionRecord: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(question.id).font(.prismID)
             Text(Theme.markdown(question.question)).lineLimit(1)
-            Text(question.chipSummary.replacingOccurrences(of: "answered: ", with: "")).fontWeight(.semibold).lineLimit(1)
+            Text(question.chipSummary.replacingOccurrences(of: "answered: ", with: "")).fontWeight(.medium).lineLimit(1)
             Image(systemName: "checkmark")
         }
         .font(.prismMeta)
@@ -226,7 +226,7 @@ struct DecisionChip: View {
                     .font(.prismID)
                     .foregroundStyle(question.isOpen ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.secondary))
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(Theme.questionMarkdown(Theme.questionText(question.question).headline)).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(Theme.questionMarkdown(Theme.questionText(question.question).headline)).font(.body.weight(.medium)).lineLimit(2)
                     Text(question.chipSummary).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.s)
@@ -282,7 +282,7 @@ struct ReportCard: View {
         if isEmpty {
             HStack(spacing: Space.s) {
                 Dot(color: .secondary)
-                Text(name).font(.body.weight(.semibold))
+                Text(name).font(.body.weight(.medium))
                 Text("stopped without a report").font(.body).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
@@ -298,7 +298,7 @@ struct ReportCard: View {
             HStack(spacing: Space.s) {
                 // The sidebar's marks: a dot for finished, the diamond for a session that is stuck on Emil.
                 if ["blocked", "error"].contains(entry.outcome) { StatusDiamond(color: color) } else { Dot(color: color) }
-                Text(name).font(.body.weight(.semibold))
+                Text(name).font(.body.weight(.medium))
                 Text(outcome).font(.body).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
@@ -464,7 +464,7 @@ struct OwnerBar: View {
                     } else {
                         Button { Task { await store.openInRex(session.id) } } label: {
                             HStack(spacing: Space.xs) { Text("Open in Rex"); Text("t").font(.body.monospaced()).opacity(0.6) }
-                                .font(.body.weight(.semibold))
+                                .font(.body.weight(.medium))
                         }
                         .buttonStyle(InkButtonStyle())
                     }

@@ -67,9 +67,13 @@ public final class DeskStore {
     public private(set) var work = Snapshot.empty {
         didSet {
             boardCache = nil
+            let open = Sidebar(work).lanes
+            if open != lanes { lanes = open }
             if !work.sessions.isEmpty, dismissedLanded.pruned(to: work.sessions.map(\.id)) != dismissedLanded { dismissedLanded = dismissedLanded.pruned(to: work.sessions.map(\.id)) }
         }
     }
+    /// Each open track's lane colour, by board order: what sidebar, board and conversation draw.
+    public private(set) var lanes = Lanes()
     /// The landed sessions Emil cleared from the board.
     public private(set) var dismissedLanded = LandedDismissals() {
         didSet {

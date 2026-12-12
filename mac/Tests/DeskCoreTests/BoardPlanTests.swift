@@ -61,7 +61,7 @@ import Testing
         var s = Snapshot()
         s.tracks = [Track(id: "1", name: "a")]
         s.sessions = [Session(id: "s", track: "1", status: "working", activity: "Bash: cd mac && swift test")]
-        #expect(BoardPlan.openBriefs(s)[0].live == "Running swift test")
+        #expect(BoardPlan.openBriefs(s)[0].live == "Running a command")
         s.sessions[0].status = "done"
         #expect(BoardPlan.openBriefs(s)[0].live == nil)
     }

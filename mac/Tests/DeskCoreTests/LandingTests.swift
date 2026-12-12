@@ -82,6 +82,6 @@ import Testing
         let by = Dictionary(uniqueKeysWithValues: briefs.map { ($0.track.name, $0) })
         if case .ready(let branch, _)? = by["recipe-search"]?.landing { #expect(branch == "emi-377") } else { Issue.record("no Land") }
         if case .inReview(let pr, _, _, _)? = by["scanner-skips-shop-api"]?.landing { #expect(pr == "whiteaway/shop-api#212") } else { Issue.record("no In review") }
-        #expect(by["bun-rollout"]?.live == "Running bun test")
+        #expect(by["bun-rollout"]?.live == "Running a command")
     }
 }

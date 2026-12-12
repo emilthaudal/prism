@@ -8,6 +8,7 @@ struct SidebarView: View {
     @State private var parkedOpen = false
     @State private var folds = SidebarFolds()
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.lanes) private var lanes
 
     var body: some View {
         @Bindable var model = model
@@ -84,7 +85,7 @@ struct SidebarView: View {
             .contextMenu { TrackMenu(store: store, row: row) }
             if expanded {
                 ForEach(Array(row.nested.enumerated()), id: \.element.id) { i, item in
-                    sessionRows(item, now: now, lane: Theme.lane(of: row.id), track: row.track.name, last: i == row.nested.count - 1)
+                    sessionRows(item, now: now, lane: Theme.lane(lanes[row.id]), track: row.track.name, last: i == row.nested.count - 1)
                 }
             }
         }
@@ -136,10 +137,11 @@ struct TrackRow: View {
     var expanded: Bool
     var now: Date
     var toggle: () -> Void
+    @Environment(\.lanes) private var lanes
 
     var body: some View {
         let chip = row.chip(expanded: expanded)
-        let lane = Theme.lane(Lane.of(row.id))
+        let lane = Theme.lane(lanes[row.id])
         // A track whose one session has stopped, and that waits on nobody, reads quieter than one at work.
         let quiet = row.nested.isEmpty && [.stopped, .idle].contains(row.primary?.state) && row.track.waitingOnPerson == nil
         HStack(spacing: Space.s) {
@@ -154,6 +156,7 @@ struct TrackRow: View {
                 }
                 .frame(width: Space.l)
             Text(row.track.name)
+                .fontWeight(.medium)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(quiet ? .secondary : .primary)
@@ -164,7 +167,7 @@ struct TrackRow: View {
             if !row.nested.isEmpty {
                 Button(action: toggle) {
                     Image(systemName: "chevron.right")
-                        .font(.prismMeta.weight(.semibold))
+                        .font(.prismMeta.weight(.medium))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .iconTarget()
@@ -194,7 +197,7 @@ struct SessionRow: View {
                 Text(item.title(under: track))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .fontWeight(session.isUnseenDone ? .semibold : .regular)
+                    .fontWeight(session.isUnseenDone ? .medium : .regular)
                 Spacer(minLength: Space.xs)
                 if session.isEmils {
                     Image(systemName: "person.fill").font(.prismMeta).foregroundStyle(.tertiary).help("Yours")
@@ -410,10 +413,10 @@ struct WaitingHeader: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Text("Waiting on you").font(.body.weight(.semibold))
+            Text("Waiting on you").font(.body.weight(.medium))
             Spacer(minLength: Space.s)
             Text("\(count)")
-                .font(.body.monospacedDigit().weight(.semibold))
+                .font(.body.monospacedDigit().weight(.medium))
                 .foregroundStyle(count > 0 ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.tertiary))
         }
         .padding(.horizontal, Space.l)

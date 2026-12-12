@@ -75,6 +75,7 @@ struct MilestoneCard: View {
     /// Lands the branch: sends the desk the message that merges it.
     var land: (String) -> Void
 
+    @Environment(\.lanes) private var lanes
     private var steps: [Milestone] { brief.track.milestones ?? [] }
     /// The rail's dots and the checklist's marks are the same marks: folding out moves each dot to its line.
     @Namespace private var marks
@@ -85,11 +86,11 @@ struct MilestoneCard: View {
     }
 
     private var card: some View {
-        let lane = Theme.lane(Lane.of(brief.id))
+        let lane = Theme.lane(lanes[brief.id])
         return VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 LaneChip(color: lane)
-                Text(brief.track.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(brief.track.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
                 if !steps.isEmpty {
                     Text("\(brief.track.milestonesDone) of \(steps.count)").font(.prismMeta).foregroundStyle(.secondary).monospacedDigit().fixedSize()
@@ -134,17 +135,13 @@ struct MilestoneCard: View {
             }
             if open {
                 if let check = brief.check {
-                    Text("Check: " + check.summary + (check.ranAt.map { " · " + Theme.ago($0, now: now) + " ago" } ?? ""))
+                    Text(check.wakeLine + (check.ranAt.map { " · checked " + Theme.ago($0, now: now) + " ago" } ?? ""))
                         .font(.prismMeta).foregroundStyle(.secondary).lineLimit(2)
                 }
-                if !brief.links.isEmpty {
+                let keys = brief.links.filter { $0.jiraKey != nil }
+                if !keys.isEmpty {
                     WrapLayout(spacing: Space.s) {
-                        ForEach(brief.links) { link in
-                            Button { NSWorkspace.shared.open(link.url) } label: { Text(link.title).lineLimit(1) }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .help(link.url.absoluteString)
-                        }
+                        ForEach(keys) { link in JiraChip(key: link.jiraKey ?? "", url: link.url) }
                     }
                 }
             }
@@ -156,7 +153,7 @@ struct MilestoneCard: View {
 
     /// The next milestone's name, the same text closed ("Next Merged") and in the checklist: it moves, it is not redrawn.
     private func nextTitle(_ title: String) -> some View {
-        Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+        Text(title).font(.body).lineLimit(1).truncationMode(.tail)
             .matchedGeometryEffect(id: "next", in: marks, properties: .position, anchor: .leading)
     }
 
@@ -174,9 +171,9 @@ struct MilestoneCard: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             switch landing {
             case .inReview(let pr, let state, let url, let changes):
-                let name = [pr, state].compactMap { $0 }.joined(separator: " · ")
+                let name = [PRName.short(pr), state].compactMap { $0 }.joined(separator: " · ")
                 Text("In review").font(.prismMeta).foregroundStyle(.secondary)
-                if let url { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).lineLimit(1).truncationMode(.middle) }
+                if let url { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).lineLimit(1) }
                 Spacer(minLength: Space.xs)
                 if let changes { DiffStat(changes: changes).fixedSize() }
             case .ready(let branch, let changes):
@@ -194,7 +191,7 @@ struct MilestoneCard: View {
     private func labelled(_ label: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             Text(label).font(.body).foregroundStyle(.secondary)
-            Text(text).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+            Text(text).font(.body).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
         }
     }
@@ -211,7 +208,8 @@ struct MilestoneCard: View {
             if next { Text("next").font(.prismMeta).foregroundStyle(.secondary) }
             Spacer(minLength: 0)
             if let pr = step.pr {
-                Text([pr, step.prState].compactMap { $0 }.joined(separator: " · ")).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                let name = [PRName.short(pr), step.prState].compactMap { $0 }.joined(separator: " · ")
+                if let url = Landing.url(pr: pr, links: brief.track.links ?? []) { PRLink(title: name, url: url) } else { Text(name).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1) }
             }
         }
     }
@@ -225,7 +223,7 @@ struct PRLink: View {
 
     var body: some View {
         Button { NSWorkspace.shared.open(url) } label: {
-            Text(title).font(.prismMeta).underline(hovering).lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
+            Text(title).font(.prismMeta).underline(hovering).lineLimit(1).foregroundStyle(Theme.accent)
         }
         .buttonStyle(.plain)
         .onHover { inside in
@@ -236,8 +234,24 @@ struct PRLink: View {
     }
 }
 
-/// One milestone's mark, the same in the rail and in the checklist: filled in the track's colour when reached (with a
-/// tick once it is large enough to hold one), a ring for the next, faint after it.
+/// A Jira key as a quiet capsule: no border, a faint fill, opens the issue.
+struct JiraChip: View {
+    var key: String
+    var url: URL
+
+    var body: some View {
+        Button { NSWorkspace.shared.open(url) } label: {
+            Text(key).font(.prismMeta).foregroundStyle(.secondary)
+                .padding(.horizontal, Space.s)
+                .frame(height: Theme.chipHeight)
+                .background(.quaternary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(url.absoluteString)
+    }
+}
+
+/// One milestone's mark, the same in the rail and in the checklist: filled in the track's colour when reached, a ring for the next, faint after it.
 struct MilestoneMark: View {
     enum State { case reached, next, later }
     var state: State
@@ -250,12 +264,7 @@ struct MilestoneMark: View {
         Group {
             switch state {
             case .reached:
-                Circle().fill(lane).overlay {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: size * 0.5, weight: .bold))
-                        .foregroundStyle(.white)
-                        .opacity(size >= Self.listed ? 1 : 0)
-                }
+                Circle().fill(lane)
             case .next: Circle().strokeBorder(lane, lineWidth: 2)
             // A faint dot on the rail; in the list a hairline ring, so an open step doesn't read as a grey blob.
             case .later:

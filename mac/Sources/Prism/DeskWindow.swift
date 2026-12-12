@@ -40,6 +40,7 @@ struct DeskWindow: View {
         .frame(minWidth: 900, minHeight: 560)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
         .environment(\.windowSize, windowSize)
+        .environment(\.lanes, store.lanes)
         .environment(model)
         .environment(\.openURL, Theme.openFiles)
         .tint(Theme.accent)

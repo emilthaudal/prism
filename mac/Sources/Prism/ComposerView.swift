@@ -206,7 +206,7 @@ struct DecisionDialog: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 Image(systemName: "square.stack.3d.up").foregroundStyle(.tint)
-                Text(track ?? "Decisions").font(.body.weight(.semibold)).lineLimit(1)
+                Text(track ?? "Decisions").font(.body.weight(.medium)).lineLimit(1)
                 Text("\(questions.count) decisions, answered together").font(.prismMeta).foregroundStyle(.secondary)
                 Spacer(minLength: Space.s)
                 Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
@@ -477,10 +477,10 @@ struct StagedRow: View {
             Image(systemName: "tray.and.arrow.up").foregroundStyle(.tint)
             // On one line where it fits; in a narrow card the label gets a line of its own instead of breaking mid-name.
             ViewThatFits(in: .horizontal) {
-                Text("Staged: \(label)").fontWeight(.semibold).lineLimit(1)
+                Text("Staged: \(label)").fontWeight(.medium).lineLimit(1)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Staged").font(.subheadline).foregroundStyle(.secondary)
-                    Text(label).fontWeight(.semibold).lineLimit(2)
+                    Text(label).fontWeight(.medium).lineLimit(2)
                 }
             }
             Spacer(minLength: Space.s)
@@ -509,8 +509,8 @@ struct AnswerRow: View {
         HStack(spacing: Space.s) {
             Button { model.dismissQuestion() } label: {
                 HStack(spacing: Space.xs) {
-                    Text("Answering \(question.id)").font(.prismMeta.weight(.semibold))
-                    Image(systemName: "xmark").font(.prismMeta.weight(.semibold))
+                    Text("Answering \(question.id)").font(.prismMeta.weight(.medium))
+                    Image(systemName: "xmark").font(.prismMeta.weight(.medium))
                 }
                 .foregroundStyle(Theme.question)
                 .padding(.horizontal, Space.s)
@@ -539,7 +539,7 @@ struct AnswerRow: View {
                         Text(staging && !empty ? "Stage" : sendLabel(stagedChoice: stagedChoice)).lineLimit(1).truncationMode(.tail)
                         Text("\u{21A9}").fixedSize()
                     }
-                    .font(.body.weight(.semibold))
+                    .font(.body.weight(.medium))
                 }
                 .buttonStyle(InkButtonStyle())
                 .disabled(!canSend)
@@ -629,7 +629,7 @@ struct RecommendationRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Image(systemName: "largecircle.fill.circle").foregroundStyle(.tint)
-                Text(Theme.markdown("Recommended: \(text)")).fontWeight(.semibold).multilineTextAlignment(.leading)
+                Text(Theme.markdown("Recommended: \(text)")).fontWeight(.medium).multilineTextAlignment(.leading)
                 Spacer(minLength: Space.s)
                 KeyHint(text: "\u{21A9}")
             }
