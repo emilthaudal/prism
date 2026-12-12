@@ -8,8 +8,8 @@ colour, magenta, which means "Emil, this is yours".
 
 ## Type
 
-SF Pro (the system face), because a dense work tool uses one family and Prism is native. Three sizes, two weights, and
-nothing outside them:
+SF Pro (the system face), because a dense work tool uses one family and Prism is native. Three sizes. Weights: 600 for window and board titles and decisions, 500 for a track's name, 400 for everything else;
+nothing at 700 or `.bold`. Digits are tabular wherever they count or tell time:
 
 | Token | Size | Role |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ nothing outside them:
 | `prismMeta` / `.subheadline` | 11 pt, tabular digits | Times, ages, counts, stats, labels beside text |
 | `prismMono`, `prismCode`, `prismID` | 11 / 13 pt SF Mono | Code spans, ids, branches |
 
-**Hierarchy lever: tone.** Weight is kept for titles and decisions. Everything else ranks by tone: ink, `.secondary`, `.tertiary`;
+**Hierarchy lever: tone.** Weight is kept for titles, decisions and track names. Everything else ranks by tone: ink, `.secondary`, `.tertiary`;
 and a row leads with its name in ink, the rest in `.secondary` (`queue-api finished`), as Rex does it.
 
 ## Palette
@@ -37,7 +37,7 @@ Ink carries a cool violet cast (`#141418`, not `#000`). Text that follows ink us
 | `alert` | `#D63A1A` | `#FF6B4A` | Something failed |
 | `warn` | `#B26A00` | `#F5A524` | Usage past 75 %, queued, a notice to read |
 | `done` | `#13985A` | `#3DD68C` | Merged, landed, finished |
-| lanes | pink, amber, teal, blue, violet | same | A track's identity: its lane chip, tree line and working ring. Never status |
+| lanes | pink, amber, teal, blue, violet | same | Handed out in board order among open tracks (`Lanes`), so five open tracks never share one. A track's identity: its lane chip, tree line and working ring. Never status |
 | `paper` | white 38 % | `#16161A` 42 % | The veil under the conversation (decided; fix text, not the veil) |
 | `hairline` | ink 9 % | ink 9 % | Every structural line and card edge |
 

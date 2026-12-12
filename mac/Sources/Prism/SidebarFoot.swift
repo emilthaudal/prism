@@ -58,10 +58,10 @@ struct UsageMeter: View {
         let pct = limit.shownPercentage(now: now)
         let reset = limit.resetsAt.flatMap { $0 > now ? Self.when($0, now: now) : nil }
         HStack(spacing: Space.s) {
-            Text(label).foregroundStyle(.primary.opacity(0.75)).fontWeight(.semibold)
+            Text(label).foregroundStyle(.primary.opacity(0.75)).fontWeight(.medium)
                 .frame(width: Theme.usageLabelWidth, alignment: .leading)
             if level == .reached {
-                Text(reset.map { "Limit reached, back \($0)" } ?? "Limit reached").fontWeight(.semibold).foregroundStyle(color(level))
+                Text(reset.map { "Limit reached, back \($0)" } ?? "Limit reached").fontWeight(.medium).foregroundStyle(color(level))
                 Spacer(minLength: 0)
             } else {
                 Capsule().fill(Theme.hairline)
@@ -73,7 +73,7 @@ struct UsageMeter: View {
                     }
                 Group {
                     if hovering, let reset { Text("resets \(reset)") } else {
-                        Text("\(pct)%").monospacedDigit().fontWeight(.semibold)
+                        Text("\(pct)%").monospacedDigit().fontWeight(.medium)
                             .foregroundStyle(level == .plenty ? AnyShapeStyle(.primary) : AnyShapeStyle(color(level)))
                     }
                 }

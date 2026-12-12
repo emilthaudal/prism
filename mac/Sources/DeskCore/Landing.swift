@@ -41,7 +41,7 @@ public enum Landing: Equatable, Sendable {
     }
 
     /// `owner/repo#N` is GitHub's pull N; a PR written as a link is that link; else the track's link to pull N.
-    static func url(pr: String, links: [String]) -> URL? {
+    public static func url(pr: String, links: [String]) -> URL? {
         let text = pr.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("http") { return URL(string: text) }
         guard let hash = text.lastIndex(of: "#"), let number = Int(text[text.index(after: hash)...]) else { return nil }

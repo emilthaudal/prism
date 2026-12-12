@@ -27,6 +27,7 @@ struct LoopsSection: View {
 
 /// One loop: its goal, its progress and a way to stop it.
 struct LoopCard: View {
+    @Environment(\.lanes) private var lanes
     var store: DeskStore
     var brief: LoopBrief
     var open: () -> Void
@@ -40,8 +41,8 @@ struct LoopCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
-                LaneChip(color: Theme.lane(Lane.of(brief.session.track ?? brief.session.id)))
-                Text(brief.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                LaneChip(color: Theme.lane(lanes[brief.session.track ?? brief.session.id]))
+                Text(brief.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: Space.xs)
                 Text(brief.loop.iteration).font(.prismMeta).foregroundStyle(.secondary).fixedSize()
             }

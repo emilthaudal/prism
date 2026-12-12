@@ -127,7 +127,7 @@ import Testing
         let sidebar = Sidebar(try loadFixture())
         let platform = try #require(sidebar.sections[0].tracks[1].nested.first { $0.session.name == "pantry-api" })
         #expect(platform.chip == .working)
-        #expect(platform.activity == "Running bun test")
+        #expect(platform.activity == "Running a command")
         #expect(platform.subagents == [Subagent(name: "PHP 8.5 delta rerun", status: "working"), Subagent(name: "lint sweep", status: "done")])
         #expect(platform.subagents.map(\.isWorking) == [true, false])
     }

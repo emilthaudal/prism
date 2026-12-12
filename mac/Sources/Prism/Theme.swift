@@ -154,7 +154,6 @@ enum Theme {
         }
     }
 
-    static func lane(of trackID: String?) -> Color? { trackID.map { lane(Lane.of($0)) } }
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -272,7 +271,7 @@ extension Font {
     /// 11 pt, tabular digits: times, ages, counts, stats.
     static let prismMeta = Font.subheadline.monospacedDigit()
     /// A decision id.
-    static let prismID = Font.subheadline.monospaced().weight(.semibold)
+    static let prismID = Font.subheadline.monospaced().weight(.medium)
     static let prismMono = Font.subheadline.monospaced()
     /// A code span inside a decision's title.
     static let prismCode = Font.body.monospaced()
@@ -387,6 +386,8 @@ struct PrismWall: View {
 extension EnvironmentValues {
     /// The window's content size, for the wall's shared centre.
     @Entry var windowSize: CGSize = .zero
+    /// Each open track's lane, by board order.
+    @Entry var lanes = Lanes()
 }
 
 struct Dot: View {
@@ -496,7 +497,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.subheadline.weight(.semibold))
+            .font(.subheadline.weight(.medium))
             // The word a step toward ink from its mark, so it reads as text (Superego's status-*-text).
             .foregroundStyle(color.mix(with: Theme.ink, by: 0.3))
             .padding(.horizontal, Space.s)

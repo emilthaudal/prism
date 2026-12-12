@@ -6,6 +6,13 @@ public struct BriefLink: Equatable, Sendable, Identifiable {
     /// The host and the last path part: "github.com #418", "circleci.com pipelines", "github.com" for a bare host.
     public var title: String
     public var id: String { url.absoluteString }
+    /// A pull request link: it opens from the PR's own text, not from a button.
+    public var isPull: Bool { url.pathComponents.contains("pull") }
+    /// The Jira key a browse link names ("AS-2370"), else nil.
+    public var jiraKey: String? {
+        guard let last = url.pathComponents.last, last.range(of: #"^[A-Z][A-Z0-9]+-\d+$"#, options: .regularExpression) != nil else { return nil }
+        return last
+    }
 
     init?(_ text: String) {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespaces)), url.scheme == "https" || url.scheme == "http", let host = url.host() else { return nil }
