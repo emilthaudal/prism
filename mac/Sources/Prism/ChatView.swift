@@ -68,7 +68,7 @@ struct ChatView: View {
             if s.conversation.isEmpty {
                 VStack(spacing: Space.xs) {
                     Text("Nothing here yet").font(.prismTitle)
-                    Text("Tell Prism what to work on, and it starts a track.").foregroundStyle(.secondary)
+                    Text("Tell Prism what to work on, and it starts a track.").foregroundStyle(Theme.ink2)
                 }
                 .multilineTextAlignment(.center)
                 .padding(Space.xl)
@@ -123,7 +123,7 @@ struct AgentMessage: View {
             if showsName {
                 HStack(spacing: Space.s) {
                     Text(who).font(.body.weight(.medium))
-                    if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
+                    if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2) }
                 }
             }
             MessageText(text: text) { Self.linked($0, open: openIDs) }
@@ -135,12 +135,12 @@ struct AgentMessage: View {
             if let work, !work.isEmpty {
                 Text(work)
                     .font(.prismMeta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .help("\(steps ?? 0) tool call\(steps == 1 ? "" : "s"), folded")
             } else if let steps, steps > 0 {
                 Text("\(steps) step\(steps == 1 ? "" : "s")")
                     .font(.prismMeta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .help("Tool calls, folded")
             }
         }
@@ -185,7 +185,7 @@ struct DecisionRecord: View {
             Image(systemName: "checkmark")
         }
         .font(.prismMeta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.ink2)
         .conversationText()
     }
 }
@@ -198,13 +198,13 @@ struct ReaskedMessage: View {
     var body: some View {
         DisclosureGroup {
             Text(Theme.markdown(text))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         } label: {
             HStack(spacing: Space.s) {
-                Text("Prism re-asked these as decisions").font(.body).foregroundStyle(.secondary)
-                if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
+                Text("Prism re-asked these as decisions").font(.body).foregroundStyle(Theme.ink2)
+                if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2) }
             }
         }
         .conversationText()
@@ -224,16 +224,16 @@ struct DecisionChip: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text(question.id)
                     .font(.prismID)
-                    .foregroundStyle(question.isOpen ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(question.isOpen ? AnyShapeStyle(Theme.question) : AnyShapeStyle(Theme.ink2))
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(Theme.questionMarkdown(Theme.questionText(question.question).headline)).font(.body.weight(.medium)).lineLimit(2)
-                    Text(question.chipSummary).font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
+                    Text(question.chipSummary).font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1)
                 }
                 Spacer(minLength: Space.s)
                 if question.isOpen {
                     Pill(text: picked ? "In the composer" : "Answer", color: Theme.question)
                 } else {
-                    Image(systemName: "checkmark").foregroundStyle(.secondary)
+                    Image(systemName: "checkmark").foregroundStyle(Theme.ink2)
                 }
             }
             .padding(.horizontal, Space.m)
@@ -281,11 +281,11 @@ struct ReportCard: View {
     var body: some View {
         if isEmpty {
             HStack(spacing: Space.s) {
-                Dot(color: .secondary)
+                Dot(color: Theme.ink3)
                 Text(name).font(.body.weight(.medium))
-                Text("stopped without a report").font(.body).foregroundStyle(.secondary)
+                Text("stopped without a report").font(.body).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Space.s)
-                if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
+                if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2) }
             }
             .conversationText()
         } else {
@@ -299,9 +299,9 @@ struct ReportCard: View {
                 // The sidebar's marks: a dot for finished, the diamond for a session that is stuck on Emil.
                 if ["blocked", "error"].contains(entry.outcome) { StatusDiamond(color: color) } else { Dot(color: color) }
                 Text(name).font(.body.weight(.medium))
-                Text(outcome).font(.body).foregroundStyle(.secondary)
+                Text(outcome).font(.body).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Space.s)
-                if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.secondary) }
+                if let at = entry.at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink2) }
             }
             if expanded, !MarkdownBlocks.isPlain(blocks) {
                 MessageText(text: entry.text)
@@ -321,8 +321,8 @@ struct ReportCard: View {
             if let changes = session?.changes {
                 HStack(spacing: Space.s) {
                     DiffStat(changes: changes)
-                    if let files = changes.files { Text("\(files) file\(files == 1 ? "" : "s")").font(.prismMeta).foregroundStyle(.secondary) }
-                    if let branch = changes.branch { Text(branch).font(.prismMono).foregroundStyle(.secondary).lineLimit(1) }
+                    if let files = changes.files { Text("\(files) file\(files == 1 ? "" : "s")").font(.prismMeta).foregroundStyle(Theme.ink2) }
+                    if let branch = changes.branch { Text(branch).font(.prismMono).foregroundStyle(Theme.ink2).lineLimit(1) }
                     Spacer(minLength: Space.s)
                     if readyToLand { Pill(text: "Ready to land", color: Theme.done) }
                 }
@@ -384,9 +384,9 @@ struct TranscriptView: View {
             ArrivalScroll(ids: entries.indices.map(String.init), scrollRequest: nil, windowVisible: model.windowVisible) {
                 LazyVStack(alignment: .leading, spacing: Space.none) {
                     if let failure {
-                        Text(failure).foregroundStyle(.secondary).conversationText()
+                        Text(failure).foregroundStyle(Theme.ink2).conversationText()
                     } else if transcript != nil, entries.isEmpty {
-                        Text("No transcript yet.").foregroundStyle(.secondary).conversationText()
+                        Text("No transcript yet.").foregroundStyle(Theme.ink2).conversationText()
                     }
                     let kinds = entries.map { Self.kind(of: $0) }
                     ForEach(Array(entries.enumerated()), id: \.offset) { i, entry in
@@ -407,7 +407,7 @@ struct TranscriptView: View {
                     if let activity = session.activity, !activity.isEmpty, session.state == .working || session.state == .blocked {
                         Label(activity, systemImage: session.state == .working ? "ellipsis" : "hand.raised")
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.ink2)
                             .conversationText()
                             .padding(.top, Space.m)
                     }
@@ -452,9 +452,9 @@ struct OwnerBar: View {
                         }
                 }
                 HStack(spacing: Space.m) {
-                    Image(systemName: session.isEmils ? "person" : "apple.terminal").foregroundStyle(.secondary)
+                    Image(systemName: session.isEmils ? "person" : "apple.terminal").foregroundStyle(Theme.ink2)
                     Text(session.isEmils ? "Yours. Prism leaves it alone." : "Prism's session. Read-only here.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.ink2)
                     Spacer()
                     if session.isEmils {
                         Button { Task { await store.handBack(session.id) } } label: {

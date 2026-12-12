@@ -142,7 +142,7 @@ struct BoardView: View {
                 Button("Today: \(handled) handled") { handledShown = true }
                     .buttonStyle(.plain)
                     .font(.body.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
             }
             if loops { OvernightButton(model: model) }
         }
@@ -212,7 +212,7 @@ struct FoldHeading: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Image(systemName: "chevron.right")
                     .font(.prismMeta.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .rotationEffect(.degrees(open ? 90 : 0))
                 SectionHeading(title, count: count, bare: true)
             }
@@ -266,8 +266,8 @@ struct SectionHeading: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text(title).font(.body.weight(.semibold)).foregroundStyle(.secondary)
-            Text(count).font(.body.monospacedDigit()).foregroundStyle(.secondary)
+            Text(title).font(.body.weight(.medium)).foregroundStyle(Theme.ink2)
+            Text(count).font(.body.monospacedDigit()).foregroundStyle(Theme.ink2)
         }
         .padding(.top, bare ? 0 : Space.m)
         .padding(.horizontal, bare ? 0 : Space.m)
@@ -292,25 +292,25 @@ struct HandledRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let kind = entry.kind, !kind.isEmpty {
-                    Text(kind).font(.subheadline).foregroundStyle(.secondary).fixedSize()
+                    Text(kind).font(.subheadline).foregroundStyle(Theme.ink2).fixedSize()
                 }
                 Spacer(minLength: Space.s)
                 // The way back is there when the pointer is on the row; at rest the list reads as a log.
                 if entry.undone == true {
-                    Text("Taken back").font(.prismMeta).foregroundStyle(.secondary).fixedSize()
+                    Text("Taken back").font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize()
                 } else if entry.canUndo && hovering {
                     Button(entry.undoLabel) { Task { await store.undoHandled(entry.id) } }
                         .buttonStyle(.link)
                         .font(.subheadline.weight(.medium))
                         .fixedSize()
                 } else {
-                    Text(Theme.ago(entry.at, now: now)).font(.prismMeta).foregroundStyle(.secondary).fixedSize()
+                    Text(Theme.ago(entry.at, now: now)).font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize()
                 }
             }
             if let did = entry.did, !did.isEmpty {
                 Text(did)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -335,10 +335,10 @@ struct QueuedRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Image(systemName: "clock").font(.prismMeta).foregroundStyle(.secondary).frame(width: Space.l)
+            Image(systemName: "clock").font(.prismMeta).foregroundStyle(Theme.ink2).frame(width: Space.l)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text("\(question.id) \(track?.name ?? "Prism")").font(.body.weight(.medium)).lineLimit(1)
-                Text("Sent when its agent can take it").font(.prismMeta).foregroundStyle(.secondary).lineLimit(1)
+                Text("Sent when its agent can take it").font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1)
             }
             Spacer(minLength: Space.s)
         }
@@ -377,7 +377,7 @@ struct QuestionCard: View {
             HStack(spacing: Space.s) {
                 // The same diamond as a session's row that needs Emil, at the card's size.
                 StatusDiamond(color: permission ? Theme.alert : Theme.question, size: Theme.spinnerSize)
-                Text(question.id).font(.prismID).foregroundStyle(.secondary).fixedSize()
+                Text(question.id).font(.prismID).foregroundStyle(Theme.ink2).fixedSize()
                 if !inline {
                     if let lane = track.map { Theme.lane(lanes[$0.id]) } { LaneChip(color: lane) }
                     Text(track?.name ?? session?.displayName ?? "Prism").font(.body.weight(.medium)).lineLimit(1).layoutPriority(1)
@@ -385,7 +385,7 @@ struct QuestionCard: View {
                 Spacer(minLength: Space.xs)
                 Text([question.from.map { $0 == "agent" ? "agent" : "from \($0)" }, Theme.ago(question.createdAt, now: now)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.prismMeta)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -401,7 +401,7 @@ struct QuestionCard: View {
                             // The app's own done dot, not a glyph (DESIGN.md: status marks are the app's shapes).
                             Dot(color: Theme.done).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Theme.dotSize / 2 }
                             Text(Theme.markdown(line.text))
-                            if let source = line.source { Text(source).italic().foregroundStyle(.secondary) }
+                            if let source = line.source { Text(source).italic().foregroundStyle(Theme.ink2) }
                         }
                         .font(.prismMeta)
                     }
@@ -424,14 +424,14 @@ struct QuestionCard: View {
                 Label("Answering in the composer", systemImage: "circle.fill")
                     .labelStyle(AnsweringLabel())
                     .font(.prismMeta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .transition(Motion.fadeTransition)
             } else {
                 Group {
                     if let text = question.recommendationText {
                         Text(Theme.markdown("Recommended: \(text)"))
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     OptionButtons(question: question) { i in store.answer(question.id, choice: .option(i)) }
@@ -477,7 +477,7 @@ struct OptionAttachments: View {
                         } else {
                             AttachmentButton(attachment: a) { Attachments.open(a, among: question) }
                         }
-                        Text("\(i + 1) \(option.label)").font(.prismMeta).foregroundStyle(.secondary)
+                        Text("\(i + 1) \(option.label)").font(.prismMeta).foregroundStyle(Theme.ink2)
                             .lineLimit(2...3).multilineTextAlignment(.center)
                     }
                     // Equal columns, the name on up to two lines under its picture rather than cut short.
@@ -528,7 +528,7 @@ struct LaneRow: View {
                 .frame(width: Space.l)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(session.displayName).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Text(detail).font(.subheadline).foregroundStyle(Theme.ink2).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: Space.s)
             if let changes = session.changes { DiffStat(changes: changes) }
@@ -559,7 +559,7 @@ struct DoneReport: View {
             HStack(spacing: Space.s) {
                 Dot(color: Theme.done)
                 Text(session.displayName).font(.body.weight(.medium)).lineLimit(1)
-                Text("finished").font(.body).foregroundStyle(.secondary)
+                Text("finished").font(.body).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Space.s)
                 Button("Dismiss") { Task { await store.opened(session.id) } }
                     .buttonStyle(.link)
@@ -571,8 +571,8 @@ struct DoneReport: View {
             if let changes = session.changes {
                 HStack(spacing: Space.s) {
                     DiffStat(changes: changes)
-                    if let files = changes.files { Text("\(files) file\(files == 1 ? "" : "s")").font(.prismMeta).foregroundStyle(.secondary) }
-                    if let branch = changes.branch { Text(branch).font(.prismMono).foregroundStyle(.secondary).lineLimit(1) }
+                    if let files = changes.files { Text("\(files) file\(files == 1 ? "" : "s")").font(.prismMeta).foregroundStyle(Theme.ink2) }
+                    if let branch = changes.branch { Text(branch).font(.prismMono).foregroundStyle(Theme.ink2).lineLimit(1) }
                     Spacer(minLength: Space.s)
                     Pill(text: changes.merged == true ? "Merged" : "Not merged", color: Theme.done)
                 }

@@ -122,7 +122,7 @@ struct DraftAttachment: View {
             }
             Button(action: remove) { Image(systemName: "xmark.circle.fill").iconTarget() }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink2)
                 .help("Remove \(url.lastPathComponent)")
         }
         .help(url.lastPathComponent)
@@ -207,12 +207,12 @@ struct DecisionDialog: View {
             HStack(spacing: Space.s) {
                 Image(systemName: "square.stack.3d.up").foregroundStyle(.tint)
                 Text(track ?? "Decisions").font(.body.weight(.medium)).lineLimit(1)
-                Text("\(questions.count) decisions, answered together").font(.prismMeta).foregroundStyle(.secondary)
+                Text("\(questions.count) decisions, answered together").font(.prismMeta).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Space.s)
                 Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
                     .buttonStyle(.borderless)
                     // Closing is not an action on the decision, so it takes no accent.
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .help("Hide these decisions (esc)")
             }
             .padding(.horizontal, Space.s)
@@ -278,17 +278,17 @@ struct QuestionComposer: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text(question.id)
                     .font(.prismID)
-                    .foregroundStyle(keyed ? AnyShapeStyle(Theme.question) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(keyed ? AnyShapeStyle(Theme.question) : AnyShapeStyle(Theme.ink2))
                 QuestionTextView(question: question.question)
                     .id(question.id)
                 Spacer(minLength: Space.s)
                 if !embedded {
                     if let (n, of) = position, of > 1 {
-                        Text("\(n) of \(of)").font(.prismMeta).foregroundStyle(.secondary)
+                        Text("\(n) of \(of)").font(.prismMeta).foregroundStyle(Theme.ink2)
                     }
                     Button { model.dismissQuestion() } label: { Image(systemName: "xmark").iconTarget() }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.ink2)
                         .help("Hide this question (esc)")
                 }
             }
@@ -380,13 +380,13 @@ struct QuestionComposer: View {
                 HStack(spacing: Space.xs) { Text("Ask for more\u{2026}"); KeyHint(text: "m") }
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.ink2)
             .font(.body)
             if question.canShowOptions {
                 let asked = store.optionsRequested.contains(question.id)
                 Button(asked ? "Asked for pictures\u{2026}" : "Show me the options") { Task { await store.showOptions(question.id) } }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .font(.body)
                     .disabled(asked)
                     .help(asked ? "Waiting for the agent to ask again with a picture per option, if its options are visual" : "Asks the agent to render each visual option to an image and ask again")
@@ -456,9 +456,9 @@ struct EvidenceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             ForEach(Array(evidence.enumerated()), id: \.offset) { _, line in
-                (Text(Theme.markdown(line.text)) + Text(line.source.map { " · \($0)" } ?? "").foregroundStyle(.tertiary))
+                (Text(Theme.markdown(line.text)) + Text(line.source.map { " · \($0)" } ?? "").foregroundStyle(Theme.ink3))
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     // No fixed height: measured at a narrow width it grew taller than the window, which then drew
                     // off both ends with the sidebar under the traffic lights (D942, 8 Dec), as QuestionTextView's title did.
                     .textSelection(.enabled)
@@ -479,7 +479,7 @@ struct StagedRow: View {
             ViewThatFits(in: .horizontal) {
                 Text("Staged: \(label)").fontWeight(.medium).lineLimit(1)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text("Staged").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Staged").font(.subheadline).foregroundStyle(Theme.ink2)
                     Text(label).fontWeight(.medium).lineLimit(2)
                 }
             }
@@ -600,7 +600,7 @@ struct StagedBar: View {
         let count = store.stagedCount(for: dialog)
         if count > 0 {
             HStack(spacing: Space.s) {
-                Image(systemName: "tray.and.arrow.up").foregroundStyle(.secondary)
+                Image(systemName: "tray.and.arrow.up").foregroundStyle(Theme.ink2)
                 // The board's column is narrow: the short form rather than a wrap beside the button.
                 ViewThatFits(in: .horizontal) {
                     Text("\(count) staged, \(store.snapshot.openQuestions.filter { $0.dialog == dialog }.count - count) not answered yet")
@@ -608,7 +608,7 @@ struct StagedBar: View {
                 }
                 .lineLimit(1)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink2)
                 Spacer(minLength: Space.s)
                 Button { store.sendStaged(dialog: dialog) } label: {
                     HStack(spacing: Space.s) { Text("Send \(count) answer\(count == 1 ? "" : "s")"); KeyHint(text: "\u{2318}\u{21A9}") }
@@ -662,7 +662,7 @@ struct VisualOptionCard: View {
             Button(action: action) {
                 HStack(spacing: Space.s) {
                     Image(systemName: staged ? "checkmark.circle.fill" : (recommended && !otherStaged ? "largecircle.fill.circle" : "circle"))
-                        .foregroundStyle(staged || (recommended && !otherStaged) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(staged || (recommended && !otherStaged) ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.ink2))
                     // Two lines of room for every card, so a one-line name doesn't make its card shorter than its neighbours.
                     ZStack(alignment: .leading) {
                         Text(" ").lineLimit(2, reservesSpace: true).hidden()
@@ -723,18 +723,18 @@ struct OptionRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Image(systemName: staged ? "checkmark.circle.fill" : (recommended && !otherStaged ? "largecircle.fill.circle" : "circle"))
-                    .foregroundStyle(staged || (recommended && !otherStaged) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(staged || (recommended && !otherStaged) ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.ink2))
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(option.label)
                     if let d = option.description, !d.isEmpty {
-                        Text(Theme.markdown(d)).font(.body).foregroundStyle(.secondary)
+                        Text(Theme.markdown(d)).font(.body).foregroundStyle(Theme.ink2)
                     }
                     if let reason {
-                        Text(Theme.markdown(reason)).font(.body).foregroundStyle(.secondary)
+                        Text(Theme.markdown(reason)).font(.body).foregroundStyle(Theme.ink2)
                     }
                 }
                 Spacer(minLength: Space.s)
-                if recommended { Text("Recommended").font(.prismMeta).foregroundStyle(.secondary) }
+                if recommended { Text("Recommended").font(.prismMeta).foregroundStyle(Theme.ink2) }
                 if showsKey { KeyHint(text: "\(index + 1)") }
             }
             .padding(.horizontal, Space.s)

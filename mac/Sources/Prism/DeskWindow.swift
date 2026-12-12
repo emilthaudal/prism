@@ -173,7 +173,7 @@ struct ConnectionBanner: View {
     var body: some View {
         Label("\(text) Retrying\u{2026}", systemImage: "exclamationmark.triangle.fill")
             .font(.body)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.ink2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l)
             .padding(.vertical, Space.s)
@@ -225,7 +225,7 @@ struct TrackSummaryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.m) {
                 Text(track.name).font(.prismTitle)
-                if let goal = track.goal, !goal.isEmpty { Text(goal).foregroundStyle(.secondary) }
+                if let goal = track.goal, !goal.isEmpty { Text(goal).foregroundStyle(Theme.ink2) }
                 Grid(alignment: .leading, horizontalSpacing: Space.l, verticalSpacing: Space.s) {
                     row("Mode", track.mode.capitalized)
                     if let w = track.waitingOnPerson { row("Waiting on", "\(w), \(Theme.ago(track.updatedAt, now: now))") }
@@ -237,7 +237,7 @@ struct TrackSummaryView: View {
                 .font(.body)
                 Text("No session yet. Ask Prism to start one.")
                     .font(.body)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.ink3)
             }
             .padding(Space.xxl)
             .frame(maxWidth: Theme.chatMaxWidth, alignment: .leading)
@@ -247,7 +247,7 @@ struct TrackSummaryView: View {
 
     private func row(_ label: String, _ value: String) -> some View {
         GridRow {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Theme.ink2)
             Text(value)
         }
     }

@@ -17,7 +17,7 @@ struct SentPrompt: View {
 
     var body: some View {
         Button { withAnimation(Motion.quick) { open.toggle() } } label: {
-            (Text(who + "  ").foregroundStyle(.primary) + Text(shown).foregroundStyle(.secondary))
+            (Text(who + "  ").foregroundStyle(.primary) + Text(shown).foregroundStyle(Theme.ink2))
                 .font(.body)
                 .lineLimit(open ? nil : 2)
                 .multilineTextAlignment(.leading)
@@ -70,8 +70,8 @@ struct CompactionDivider: View {
             Button { withAnimation(Motion.quick) { open.toggle() } } label: {
                 HStack(spacing: Space.s) {
                     Rectangle().fill(Theme.hairline).frame(height: 1)
-                    Text(open ? "Compacted · hide summary" : "Compacted").font(.prismMeta).foregroundStyle(.secondary).fixedSize()
-                    if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(.tertiary).fixedSize() }
+                    Text(open ? "Compacted · hide summary" : "Compacted").font(.prismMeta).foregroundStyle(Theme.ink2).fixedSize()
+                    if let at { Text(at.formatted(Theme.time)).font(.prismMeta).foregroundStyle(Theme.ink3).fixedSize() }
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                 }
                 .contentShape(Rectangle())
@@ -80,7 +80,7 @@ struct CompactionDivider: View {
             .help(open ? "Hide the summary" : "Show the summary Claude kept when it compacted")
             if open {
                 Text(Theme.markdown(summary))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
