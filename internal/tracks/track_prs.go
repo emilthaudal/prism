@@ -49,7 +49,10 @@ func deployState(repo, sha string) (state, detail string, err error) {
 // refreshTrackPRs follows every PR a track's sessions opened: its state while open, its merge
 // commit, then its deploy or the release that carries it, waking the track's desk session on each
 // change. A gh or deploy command error leaves the row as it is.
-func refreshTrackPRs(st *store.Store, dry bool, eval evaluator, out, errw io.Writer) {
+func refreshTrackPRs(st *store.Store, vs []store.View, dry bool, eval evaluator, out, errw io.Writer) {
+	if !dry {
+		watchCardPRs(st, vs, errw)
+	}
 	list, err := st.WatchedTrackPRs()
 	if err != nil {
 		fmt.Fprintf(errw, "track prs: %v\n", err)
@@ -60,13 +63,41 @@ func refreshTrackPRs(st *store.Store, dry bool, eval evaluator, out, errw io.Wri
 	}
 }
 
+// watchCardPRs adds to the watched PRs every PR an open track's card names in links: or as
+// owner/repo#N in check:, so a PR opened before the hook saw it, by hand or in another repo is
+// followed to merge and production too.
+func watchCardPRs(st *store.Store, vs []store.View, errw io.Writer) {
+	for _, v := range vs {
+		c := cardOf(v)
+		if c.mode() == "parked" {
+			continue
+		}
+		var refs []string
+		for _, m := range createdPRURL.FindAllStringSubmatch(c.Meta["links"], -1) {
+			refs = append(refs, m[1]+"/"+m[2]+"#"+m[3])
+		}
+		if chk, ok := parseCheck(c.Meta["check"]); ok && chk.kind == "pr" && strings.Contains(chk.arg, "#") {
+			refs = append(refs, chk.arg)
+		}
+		for _, r := range refs {
+			if err := st.AddTrackPR(c.Name, r, store.CardPR); err != nil {
+				fmt.Fprintf(errw, "%s: watching %s: %v\n", c.Name, r, err)
+			}
+		}
+	}
+}
+
 func refreshTrackPR(st *store.Store, dry bool, eval evaluator, p store.TrackPR, out, errw io.Writer) {
 	dir := p.Dir
 	if !filepath.IsAbs(dir) {
 		dir = home()
 	}
 	repo, _, _ := strings.Cut(p.PR, "#")
+	// A PR found on the card may be long merged or deployed when first looked at: its session
+	// knows that, so the first look records without a wake and later changes wake as usual.
+	quiet := p.State == "" && p.Session == store.CardPR
 	record := func(u store.TrackPRUpdate, note string) bool {
+		u.Quiet = quiet
 		res, err := st.RecordTrackPR(p.TrackID, p.PR, u)
 		if err != nil {
 			fmt.Fprintf(errw, "%s: pr %s: %v\n", p.Track, p.PR, err)

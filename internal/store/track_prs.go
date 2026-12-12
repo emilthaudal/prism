@@ -12,6 +12,10 @@ import (
 // watched by tracks check from open through merge to production.
 const trackPRsSchema = 20
 
+// CardPR is the session_id of a PR tracks check found on the track's card (links: or check:)
+// rather than one a session was seen opening.
+const CardPR = "card"
+
 // TrackPR is a PR a track's session opened.
 type TrackPR struct {
 	TrackID      int64
@@ -136,9 +140,11 @@ func (s *Store) TrackPRs(name string) ([]TrackPR, error) {
 
 // TrackPRUpdate is what tracks check found: an empty field leaves the stored one as it is.
 // Notify wakes the session beyond a change of state, which always does.
+// Quiet records without waking anyone: the first look at a PR found on the card, whose state so
+// far the track's session already knows.
 type TrackPRUpdate struct {
 	State, MergeSHA, DeployState, DeployDetail string
-	Notify, Done                               bool
+	Notify, Done, Quiet                        bool
 }
 
 // TrackPRResult says what RecordTrackPR did.
@@ -187,7 +193,7 @@ func (s *Store) RecordTrackPR(trackID int64, pr string, u TrackPRUpdate) (TrackP
 			u.State, u.MergeSHA, u.DeployState, u.DeployDetail, fmtTime(now), doneAt, trackID, pr); err != nil {
 			return err
 		}
-		if !u.Notify && (u.State == cur || cur == "" && u.State == PROpen) {
+		if u.Quiet || !u.Notify && (u.State == cur || cur == "" && u.State == PROpen) {
 			return nil
 		}
 		var sid, owner string

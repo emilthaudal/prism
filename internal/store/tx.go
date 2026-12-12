@@ -579,6 +579,27 @@ func (s *Store) RecordCheck(name, text string, answer bool) (CheckResult, error)
 	return res, err
 }
 
+// RearmCheck quietly sets a yes check of the open track name back to no, so its next yes fires
+// and wakes the track again: a green check whose PR got a new push is waiting anew. It reports
+// whether it changed anything; no ask is added or closed.
+func (s *Store) RearmCheck(name, text string) (bool, error) {
+	var changed bool
+	err := s.tx(func(tx *wtx) error {
+		t, err := openTrack(tx, name)
+		if err != nil {
+			return err
+		}
+		rs, err := tx.Exec(`UPDATE checks SET answer = 0 WHERE track_id = ? AND text = ? AND answer = 1`, t.ID, text)
+		if err != nil {
+			return err
+		}
+		n, err := rs.RowsAffected()
+		changed = n > 0
+		return err
+	})
+	return changed, err
+}
+
 // ApplyCheckAsk is the pane taking a check ask's recommendation: it closes the ask by id, sets
 // mode focus when that is what it recommends and logs an answer event. Applied is false when the
 // ask is not an open check ask any more, which makes a second apply a no-op.

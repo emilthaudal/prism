@@ -489,6 +489,16 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		}
 		delete(fails, key)
 		if got == pending {
+			// A green check that already fired and now runs again had a push since: re-arm it, so
+			// the next green wakes the track instead of reading as unchanged.
+			if chk.want == "green" && prev[key].Answer && !dry {
+				if re, err := st.RearmCheck(c.Name, text); err != nil {
+					fmt.Fprintf(errw, "%s: re-arming %q: %v\n", c.Name, text, err)
+				} else if re {
+					fmt.Fprintf(out, "%s: %q is pending again, re-armed\n", c.Name, text)
+					continue
+				}
+			}
 			fmt.Fprintf(out, "%s: %q is pending, not recorded\n", c.Name, text)
 			continue
 		}
@@ -526,7 +536,7 @@ func runChecksStoreFor(only string, dry bool, eval evaluator, out, errw io.Write
 		return nil
 	}
 	refreshMilestones(st, dry, eval, out, errw)
-	refreshTrackPRs(st, dry, eval, out, errw)
+	refreshTrackPRs(st, vs, dry, eval, out, errw)
 	syncIssues(cardsOf(vs), milestonePRsByTrack(st, vs), dry, issueSyncDeps, out, errw)
 	askFinishedTracks(st, dry, out, errw)
 	if dry {

@@ -191,3 +191,55 @@ func TestDeskJSONListsTheWatchedPRs(t *testing.T) {
 		t.Errorf("desk --json: %s", out)
 	}
 }
+
+// 11 Dec, wag-aws-cis#11: a PR only the card's links: named merged and nothing told the track.
+func TestCheckFollowsAPRTheCardLinks(t *testing.T) {
+	t.Setenv(freshEnv, "off")
+	id, bin := deskStarted(t)
+	t.Setenv("TRACKS_DEPLOY_CMD", "")
+	if out, code := cardIn("links: https://github.com/acme/infra/pull/11\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("card: %d %s", code, out)
+	}
+	gh := &prGH{state: "open", sha: "abc123"}
+	if _, errs := checks(t, false, gh.eval); errs != "" {
+		t.Fatal(errs)
+	}
+	if l := trackPRList(t); len(l) != 1 || l[0].PR != "acme/infra#11" || l[0].State != "open" || delivered(t, bin) != "" {
+		t.Fatalf("first look: %+v", l)
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "waits on review"})
+	gh.state = "merged"
+	checks(t, false, gh.eval)
+	if n := delivered(t, bin); !strings.Contains(n, "[pr] acme/infra#11 is merged") {
+		t.Errorf("merge note %q", n)
+	}
+}
+
+// 11 Dec, whiteaway#6127: merged before anything watched it, then released to production while
+// the track still waited. The first look is quiet; production wakes the track.
+func TestCheckFollowsAMergedCardPRToProduction(t *testing.T) {
+	t.Setenv(freshEnv, "off")
+	id, bin := deskStarted(t)
+	setDeploy := fakeDeploy(t)
+	if out, code := cardIn("check: pr acme/shop#6127 merged\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("card: %d %s", code, out)
+	}
+	gh := &prGH{state: "merged", sha: "abc123"}
+	setDeploy(`{"state":"waiting","detail":"production hold"}`)
+	checks(t, false, gh.eval)
+	if p := trackPRList(t); len(p) != 1 || p[0].State != "merged" || p[0].DeployState != "waiting" {
+		t.Fatalf("first look: %+v", p)
+	}
+	if n := delivered(t, bin); strings.Contains(n, "[pr]") {
+		t.Errorf("first look woke: %q", n)
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "waits on release"})
+	setDeploy(`{"state":"production","detail":"v9"}`)
+	checks(t, false, gh.eval)
+	if n := delivered(t, bin); !strings.Contains(n, "[pr] acme/shop#6127 deploy: production: v9") {
+		t.Errorf("production note %q", n)
+	}
+	if p := trackPRList(t)[0]; p.DoneAt.IsZero() {
+		t.Errorf("not done: %+v", p)
+	}
+}
