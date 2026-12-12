@@ -238,3 +238,35 @@ func TestReviewAnswerSkipsThePRAuthor(t *testing.T) {
 		t.Errorf("own review: %q", got)
 	}
 }
+
+// 11 Dec, whiteaway#6133: a green check fired, the session pushed fixes and kept the same check,
+// and the second green read as unchanged. Checks running again re-arm it, so it wakes again.
+func TestGreenCheckWakesAgainAfterAPush(t *testing.T) {
+	id, bin := deskStarted(t)
+	if out, code := cardIn("where: #6133 waits on CI\ncheck: pr whiteaway/whiteaway#6133 green\n", "card", "cleanup"); code != 0 {
+		t.Fatalf("card: %d %s", code, out)
+	}
+	a := yes
+	eval := func(string, check) (string, error) { return a, nil }
+	if out, _ := checks(t, false, eval); !strings.Contains(out, "woke its session") {
+		t.Fatalf("first green: %q", out)
+	}
+	bgHook(t, map[string]any{"hook_event_name": "Stop", "session_id": id, "last_assistant_message": "Pushed fixes; CI reruns."})
+	a = pending
+	if out, _ := checks(t, false, eval); !strings.Contains(out, "pending again, re-armed") {
+		t.Fatalf("pending: %q", out)
+	}
+	if out, _ := checks(t, false, eval); !strings.Contains(out, "is pending, not recorded") {
+		t.Fatalf("pending twice: %q", out)
+	}
+	a = yes
+	if out, _ := checks(t, false, eval); !strings.Contains(out, "woke its session") {
+		t.Fatalf("second green: %q", out)
+	}
+	if n := delivered(t, bin); strings.Count(n, "[check] pr whiteaway/whiteaway#6133 green\n") != 2 {
+		t.Errorf("delivered %q", n)
+	}
+	if a := cleanupAsks(t); len(a) != 0 {
+		t.Errorf("Emil got an ask: %+v", a)
+	}
+}
