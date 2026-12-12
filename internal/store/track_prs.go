@@ -8,6 +8,10 @@ import (
 	"time"
 )
 
+// headlineSchema is the schema that added a track's headline, a PR's title and stage_at, and the
+// text of an events row (the board's data).
+const headlineSchema = 21
+
 // trackPRsSchema is the schema that added the track_prs table: every PR a track's sessions open,
 // watched by tracks check from open through merge to production.
 const trackPRsSchema = 20
@@ -30,6 +34,8 @@ type TrackPR struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DoneAt       time.Time // zero while the PR is watched
+	Title        string
+	StageAt      time.Time // when its state or deploy state last changed; the creation time before that
 }
 
 func addTrackPR(tx *wtx, trackID int64, pr, session string, now time.Time) error {
@@ -73,14 +79,14 @@ func (s *Store) AddSessionPR(session, pr string) error {
 	})
 }
 
-const trackPRCols = `t.id, t.name, t.dir, p.pr, p.session_id, p.state, p.merge_sha, p.deploy_state, p.deploy_detail, p.created_at, p.updated_at, p.done_at`
+const trackPRCols = `t.id, t.name, t.dir, p.pr, p.session_id, p.state, p.merge_sha, p.deploy_state, p.deploy_detail, p.created_at, p.updated_at, p.done_at, p.title, p.stage_at`
 
 func scanTrackPR(sc interface{ Scan(...any) error }) (TrackPR, error) {
 	var (
-		p                 TrackPR
-		created, upd, don sql.NullString
+		p                        TrackPR
+		created, upd, don, stage sql.NullString
 	)
-	if err := sc.Scan(&p.TrackID, &p.Track, &p.Dir, &p.PR, &p.Session, &p.State, &p.MergeSHA, &p.DeployState, &p.DeployDetail, &created, &upd, &don); err != nil {
+	if err := sc.Scan(&p.TrackID, &p.Track, &p.Dir, &p.PR, &p.Session, &p.State, &p.MergeSHA, &p.DeployState, &p.DeployDetail, &created, &upd, &don, &p.Title, &stage); err != nil {
 		return TrackPR{}, err
 	}
 	var err error
@@ -90,8 +96,16 @@ func scanTrackPR(sc interface{ Scan(...any) error }) (TrackPR, error) {
 	if p.UpdatedAt, err = parseTime(upd); err != nil {
 		return TrackPR{}, err
 	}
-	p.DoneAt, err = parseTime(don)
-	return p, err
+	if p.DoneAt, err = parseTime(don); err != nil {
+		return TrackPR{}, err
+	}
+	if p.StageAt, err = parseTime(stage); err != nil {
+		return TrackPR{}, err
+	}
+	if p.StageAt.IsZero() {
+		p.StageAt = p.CreatedAt
+	}
+	return p, nil
 }
 
 func (s *Store) trackPRs(where string, args ...any) ([]TrackPR, error) {
@@ -189,9 +203,24 @@ func (s *Store) RecordTrackPR(trackID int64, pr string, u TrackPRUpdate) (TrackP
 		if u.Done {
 			doneAt = fmtTime(now)
 		}
-		if _, err := tx.Exec(`UPDATE track_prs SET state = ?, merge_sha = ?, deploy_state = ?, deploy_detail = ?, updated_at = ?, done_at = ? WHERE track_id = ? AND pr = ?`,
-			u.State, u.MergeSHA, u.DeployState, u.DeployDetail, fmtTime(now), doneAt, trackID, pr); err != nil {
+		stageChanged := u.State != cur || u.DeployState != dstate
+		if _, err := tx.Exec(`UPDATE track_prs SET state = ?, merge_sha = ?, deploy_state = ?, deploy_detail = ?, updated_at = ?, done_at = ?,
+		  stage_at = CASE WHEN ? THEN ? ELSE stage_at END WHERE track_id = ? AND pr = ?`,
+			u.State, u.MergeSHA, u.DeployState, u.DeployDetail, fmtTime(now), doneAt, stageChanged, fmtTime(now), trackID, pr); err != nil {
 			return err
+		}
+		if stageChanged && !u.Quiet {
+			what := u.State
+			if u.State == cur {
+				what = "deploy " + u.DeployState
+			}
+			t, err := trackByID(tx, trackID)
+			if err != nil {
+				return err
+			}
+			if err := logEvent(tx, Event{At: now, Event: PREvent, TrackID: trackID, TrackName: t.Name, Kind: what, Text: pr + " " + what}); err != nil {
+				return err
+			}
 		}
 		if u.Quiet || !u.Notify && (u.State == cur || cur == "" && u.State == PROpen) {
 			return nil
@@ -207,4 +236,23 @@ func (s *Store) RecordTrackPR(trackID int64, pr string, u TrackPRUpdate) (TrackP
 		return nil
 	})
 	return res, err
+}
+
+// PREvent is the events row kind for a PR whose state or deploy state changed.
+const PREvent = "pr"
+
+// SetTrackPRTitle stores the title tracks check read for a PR of the track.
+func (s *Store) SetTrackPRTitle(trackID int64, pr, title string) error {
+	if s.stale || title == "" {
+		return nil
+	}
+	return s.tx(func(tx *wtx) error {
+		_, err := tx.Exec(`UPDATE track_prs SET title = ? WHERE track_id = ? AND pr = ? AND title != ?`, title, trackID, pr, title)
+		return err
+	})
+}
+
+// DonePRsSince lists the PRs of open tracks that were done at or after since.
+func (s *Store) DonePRsSince(since time.Time) ([]TrackPR, error) {
+	return s.trackPRs(`t.closed_at IS NULL AND p.done_at IS NOT NULL AND p.done_at >= ?`, fmtTime(since))
 }

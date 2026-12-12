@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/emilthaudal/prism/internal/deskui"
 )
@@ -55,6 +56,10 @@ func (m *mockSource) conversation(ctx context.Context, before string) (any, erro
 		list = []deskui.Entry{}
 	}
 	return map[string]any{"conversation": list}, nil
+}
+
+func (m *mockSource) activity(ctx context.Context, since time.Time) (any, error) {
+	return map[string]any{"events": m.f.Activity(since)}, nil
 }
 
 func (m *mockSource) act(ctx context.Context, kind, id, action string, body json.RawMessage) (int, any, error) {

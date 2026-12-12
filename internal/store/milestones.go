@@ -231,7 +231,7 @@ func (s *Store) MarkMilestone(name, ref string, done bool) (Milestone, int, erro
 		if done {
 			kind = "tick"
 		}
-		if err := logEvent(tx, Event{At: s.now(), Event: milestonesEvent, TrackID: t.ID, TrackName: t.Name, Kind: kind}); err != nil {
+		if err := logEvent(tx, Event{At: s.now(), Event: milestonesEvent, TrackID: t.ID, TrackName: t.Name, Kind: kind, Text: got.Title}); err != nil {
 			return err
 		}
 		return s.save(tx, &t, true)

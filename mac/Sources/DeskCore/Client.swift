@@ -6,6 +6,8 @@ public protocol DeskClient: Sendable {
     /// Changes after `seq`, in order. Ends when the connection closes.
     func events(since seq: Int) -> AsyncThrowingStream<StreamEvent, any Error>
     func transcript(session: String) async throws -> Transcript
+    /// The events log since a time, oldest first (`GET /v1/events?since=TIME`).
+    func activity(since: Date) async throws -> [TrackEvent]
     @discardableResult func perform(_ action: DeskAction) async throws -> ActionReply
 }
 

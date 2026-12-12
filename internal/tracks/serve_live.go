@@ -57,19 +57,86 @@ type apiTrack struct {
 	Milestones []apiMilestone `json:"milestones,omitempty"`
 	// MilestonesChangedAt is the last milestones set, tick or untick, left out until one is logged.
 	MilestonesChangedAt *time.Time `json:"milestones_changed_at,omitempty"`
+	// Headline is the track's work as a plain outcome, left out until its agent sets one.
+	Headline string `json:"headline,omitempty"`
+	// PRs are the PRs the track watches, and the ones done in the last day.
+	PRs []apiPR `json:"prs,omitempty"`
+}
+
+type apiPR struct {
+	PR          string    `json:"pr"`
+	Title       string    `json:"title"`
+	State       string    `json:"state"`
+	DeployState string    `json:"deploy_state"`
+	Since       time.Time `json:"since"`
+	Done        bool      `json:"done"`
+}
+
+func apiPRs(list []store.TrackPR) []apiPR {
+	var out []apiPR
+	for _, p := range list {
+		out = append(out, apiPR{PR: p.PR, Title: p.Title, State: p.State, DeployState: p.DeployState, Since: apiTime(p.StageAt), Done: !p.DoneAt.IsZero()})
+	}
+	return out
+}
+
+// apiActivity is one row of GET /v1/events?since=TIME.
+type apiActivity struct {
+	At    time.Time `json:"at"`
+	Track string    `json:"track"`
+	Kind  string    `json:"kind"`
+	Text  string    `json:"text"`
+}
+
+// activityText says an events row in words for the board's feed.
+func activityText(e store.Event) string {
+	switch e.Event {
+	case "milestones":
+		switch e.Kind {
+		case "tick":
+			return "reached: " + e.Text
+		case "untick":
+			return "reopened: " + e.Text
+		}
+		return "milestones set"
+	case "mode":
+		return "mode " + e.Kind
+	case "check":
+		if e.Kind == "yes" {
+			return "check woke the track"
+		}
+		return "check went no"
+	}
+	return e.Text
+}
+
+// eventsMax is how many events GET /v1/events?since=TIME returns.
+const eventsMax = 2000
+
+func (l *liveSource) activity(ctx context.Context, since time.Time) (any, error) {
+	var evs []store.Event
+	if err := withBareStore(func(st *store.Store) (err error) { evs, err = st.EventsSince(since, eventsMax); return err }); err != nil {
+		return nil, err
+	}
+	out := []apiActivity{}
+	for _, e := range evs {
+		out = append(out, apiActivity{At: apiTime(e.At), Track: e.TrackName, Kind: e.Event, Text: activityText(e)})
+	}
+	return map[string]any{"events": out}, nil
 }
 
 type apiMilestone struct {
-	Title   string `json:"title"`
-	Done    bool   `json:"done"`
-	PR      string `json:"pr,omitempty"`
-	PRState string `json:"pr_state,omitempty"`
+	Title     string     `json:"title"`
+	Done      bool       `json:"done"`
+	ReachedAt *time.Time `json:"reached_at,omitempty"`
+	PR        string     `json:"pr,omitempty"`
+	PRState   string     `json:"pr_state,omitempty"`
 }
 
 func apiMilestones(list []store.Milestone) []apiMilestone {
 	var out []apiMilestone
 	for _, m := range list {
-		out = append(out, apiMilestone{Title: m.Title, Done: m.Done(), PR: m.PR, PRState: m.PRState})
+		out = append(out, apiMilestone{Title: m.Title, Done: m.Done(), ReachedAt: apiTimePtr(m.ReachedAt), PR: m.PR, PRState: m.PRState})
 	}
 	return out
 }
@@ -283,6 +350,8 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		checks  []store.NamedCheck
 		miles   map[int64][]store.Milestone
 		changed map[int64]time.Time
+		heads   map[int64]string
+		prs     []store.TrackPR
 	)
 	now := time.Now()
 	err := withBareStore(func(st *store.Store) (err error) {
@@ -298,6 +367,17 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		if changed, err = st.MilestonesChanged(); err != nil {
 			return err
 		}
+		if heads, err = st.AllHeadlines(); err != nil {
+			return err
+		}
+		if prs, err = st.WatchedTrackPRs(); err != nil {
+			return err
+		}
+		done, err := st.DonePRsSince(now.Add(-serveRecent))
+		if err != nil {
+			return err
+		}
+		prs = append(prs, done...)
 		if list, err = st.Sessions(); err != nil {
 			return err
 		}
@@ -328,6 +408,10 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 			working[s.Track] = true
 		}
 	}
+	prsOf := map[int64][]store.TrackPR{}
+	for _, p := range prs {
+		prsOf[p.TrackID] = append(prsOf[p.TrackID], p)
+	}
 	checkOf := map[string]store.Check{}
 	for _, c := range checks {
 		checkOf[c.Track+": "+c.Text] = c.Check
@@ -339,7 +423,7 @@ func (l *liveSource) snapshot(ctx context.Context) (any, error) {
 		trackID[t.Name] = id
 		shown := shownMode(t.Mode, idle(t.Check, t.WaitingOn, len(v.Asks), working[t.Name]))
 		snap.Tracks = append(snap.Tracks, apiTrack{ID: id, Name: t.Name, Goal: t.Goal, Mode: t.Mode, ShownMode: shown, Tier: t.Tier, Rank: t.Rank, Today: t.Today,
-			Where: t.Where, WaitingOn: t.WaitingOn, Check: trackCheck(t.Check, rec, recOK), Links: nonNil(splitLinks(t.Links)), BlockedBy: nonNil(t.BlockedBy), UpdatedAt: apiTime(t.UpdatedAt), Milestones: apiMilestones(miles[t.ID]), MilestonesChangedAt: apiTimePtr(changed[t.ID])})
+			Where: t.Where, WaitingOn: t.WaitingOn, Check: trackCheck(t.Check, rec, recOK), Links: nonNil(splitLinks(t.Links)), BlockedBy: nonNil(t.BlockedBy), UpdatedAt: apiTime(t.UpdatedAt), Milestones: apiMilestones(miles[t.ID]), MilestonesChangedAt: apiTimePtr(changed[t.ID]), Headline: heads[t.ID], PRs: apiPRs(prsOf[t.ID])})
 	}
 	for _, s := range list {
 		if s.Host == "stopped" && now.Sub(s.UpdatedAt) > serveRecent {

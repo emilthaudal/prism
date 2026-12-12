@@ -46,6 +46,8 @@ actor ScriptedClient: DeskClient {
         return snapshots.count > 1 ? snapshots.removeFirst() : snapshots[0]
     }
 
+    func activity(since: Date) throws -> [TrackEvent] { [] }
+
     nonisolated func events(since seq: Int) -> AsyncThrowingStream<StreamEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<StreamEvent, any Error>.makeStream()
         Task {

@@ -71,9 +71,9 @@ func fakeDeploy(t *testing.T) (set func(line string)) {
 // prGH fakes gh for a PR: its state, its merge commit, the published release tags and which of
 // them hold the commit.
 type prGH struct {
-	state, sha string
-	tags       []string
-	holds      map[string]bool
+	state, sha, title string
+	tags              []string
+	holds             map[string]bool
 }
 
 func (g *prGH) eval(_ string, c check) (string, error) {
@@ -87,6 +87,8 @@ func (g *prGH) eval(_ string, c check) (string, error) {
 		return "behind", nil
 	case c.want == "mergesha":
 		return g.sha, nil
+	case c.want == "title":
+		return g.title, nil
 	}
 	return g.state, nil
 }

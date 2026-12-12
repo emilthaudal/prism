@@ -85,6 +85,8 @@ type serveSource interface {
 	changed() bool
 	transcript(ctx context.Context, session string) (any, error)
 	conversation(ctx context.Context, before string) (any, error)
+	// activity is the events log since a time, for GET /v1/events?since=RFC3339.
+	activity(ctx context.Context, since time.Time) (any, error)
 	// act runs an action: kind is desk, questions, sessions or tracks; id is "" for the desk.
 	act(ctx context.Context, kind, id, action string, body json.RawMessage) (status int, reply any, err error)
 }
@@ -300,7 +302,19 @@ func (h *hub) handler(token string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
 	})
-	mux.HandleFunc("GET /v1/events", h.events)
+	mux.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) {
+		// A time is the events log; a number is the change stream.
+		if at, err := time.Parse(time.RFC3339, r.URL.Query().Get("since")); err == nil {
+			v, err := h.src.activity(r.Context(), at)
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, v)
+			return
+		}
+		h.events(w, r)
+	})
 	mux.HandleFunc("GET /v1/conversation", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.src.conversation(r.Context(), r.URL.Query().Get("before"))
 		if err != nil {
