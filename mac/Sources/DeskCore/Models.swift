@@ -263,6 +263,16 @@ public struct TrackCheck: Codable, Equatable, Sendable {
     /// One line for the track's row: `pr 12 approved: yes`, or `not checked yet` before the first run.
     public var summary: String { text + ": " + (answer ?? "not checked yet") }
 
+    /// "Wakes when #191 is approved", or "Watching: TEXT" for a check text it doesn't know.
+    public var wakeLine: String {
+        let w = text.split(separator: " ").map(String.init)
+        if w.count == 3, w[0] == "pr", Int(w[1]) != nil, ["approved", "merged", "green"].contains(w[2]) {
+            return "Wakes when #\(w[1]) is \(w[2])"
+        }
+        if w.count == 3, w[0] == "ci", w[2] == "green" { return "Wakes when CI on \(w[1]) is green" }
+        return "Watching: \(text)"
+    }
+
     /// "Picks up when PR 191 is approved": what the track waits for, in words, for a track whose card will pick up again.
     /// nil for a check text it doesn't know.
     public var pickUpLine: String? {

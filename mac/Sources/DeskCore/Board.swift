@@ -160,6 +160,10 @@ public struct Sidebar: Equatable, Sendable {
     public var deskSessions: [SidebarSession]
     /// The header's one count: session questions, desk decisions and blocked sessions together.
     public var waitingOnYou: Int
+    /// Lane colours for the open tracks in the order the sidebar lists them; parked tracks keep their id's colour.
+    public var lanes: Lanes {
+        Lanes(order: sections.filter { $0.mode != "parked" }.flatMap(\.tracks).map(\.id))
+    }
 
     public init(_ s: Snapshot) {
         waitingOnYou = s.waitingOnYou

@@ -45,7 +45,7 @@ struct QuestionTextView: View {
                     }
                     .buttonStyle(.plain)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink2)
                 }
             }
         }
@@ -63,7 +63,7 @@ struct QuestionTextView: View {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                         Text(marker)
                             .font(.prismMono)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.ink2)
                             .frame(minWidth: Space.m, alignment: .trailing)
                         Text(Theme.questionMarkdown(s))
                             .lineLimit(folded ? Self.foldedLines : nil)

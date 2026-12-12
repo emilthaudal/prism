@@ -68,6 +68,10 @@ enum Theme {
     static let done = dynamic(light: 0x13985A, dark: 0x3DD68C)
     /// Emil's own messages: ink, the colour the icon's beam is before it splits.
     static let ink = dynamic(light: 0x141418, dark: 0xF1F1F4)
+    /// Greys tinted toward the ink (DESIGN.md): what follows, meta, faint.
+    static let ink2 = dynamic(light: 0x5D5D66, dark: 0xB4B4BD)
+    static let ink3 = dynamic(light: 0x8E8E97, dark: 0x85858E)
+    static let ink4 = dynamic(light: 0xB4B4BC, dark: 0x5C5C64)
     static let onInk = dynamic(light: 0xFFFFFF, dark: 0x18181C)
     static let queued = warn
     /// A usage limit from 75 %: amber, short of the magenta that asks for Emil.
@@ -154,7 +158,6 @@ enum Theme {
         }
     }
 
-    static func lane(of trackID: String?) -> Color? { trackID.map { lane(Lane.of($0)) } }
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -262,18 +265,23 @@ enum Rhythm {
     }
 }
 
-/// The type ramp: three sizes (15, 13 and 11 pt) and two weights (regular, semibold). Title and Question are the only
-/// rounded ones. Anything new picks one of these: `.body` for text, `.subheadline` for what sits beside it.
+/// The type ramp (DESIGN.md): SF Pro, not rounded; 400 and 500, 600 for titles only. Anything new picks one of these.
 extension Font {
-    /// 15 pt: Board, a track's title.
-    static let prismTitle = Font.system(.title3, design: .rounded, weight: .semibold)
-    /// 13 pt semibold: a decision wherever it is drawn.
-    static let prismQuestion = Font.system(.body, design: .rounded, weight: .semibold)
-    /// 11 pt, tabular digits: times, ages, counts, stats.
-    static let prismMeta = Font.subheadline.monospacedDigit()
+    /// 22 pt: the Flow overview's headline sentence only.
+    static let prismDisplay = Font.system(size: 22, weight: .regular)
+    /// 17 pt semibold: window and board titles, a track's title.
+    static let prismTitle = Font.system(size: 17, weight: .semibold)
+    /// 15 pt: the board's pulse sentence.
+    static let prismLead = Font.system(size: 15, weight: .regular)
+    /// 14 pt medium: a track's name.
+    static let prismName = Font.system(size: 14, weight: .medium)
+    /// 13 pt medium: a decision wherever it is drawn.
+    static let prismQuestion = Font.system(size: 13, weight: .medium)
+    /// 12 pt, tabular digits: times, ages, counts, stats.
+    static let prismMeta = Font.system(size: 12).monospacedDigit()
     /// A decision id.
-    static let prismID = Font.subheadline.monospaced().weight(.semibold)
-    static let prismMono = Font.subheadline.monospaced()
+    static let prismID = Font.system(size: 11.5, weight: .medium, design: .monospaced)
+    static let prismMono = Font.system(size: 11.5, design: .monospaced)
     /// A code span inside a decision's title.
     static let prismCode = Font.body.monospaced()
 }
@@ -387,6 +395,8 @@ struct PrismWall: View {
 extension EnvironmentValues {
     /// The window's content size, for the wall's shared centre.
     @Entry var windowSize: CGSize = .zero
+    /// Each open track's lane, by board order.
+    @Entry var lanes = Lanes()
 }
 
 struct Dot: View {
@@ -496,7 +506,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.subheadline.weight(.semibold))
+            .font(.subheadline.weight(.medium))
             // The word a step toward ink from its mark, so it reads as text (Superego's status-*-text).
             .foregroundStyle(color.mix(with: Theme.ink, by: 0.3))
             .padding(.horizontal, Space.s)
