@@ -153,7 +153,10 @@ struct MilestoneCard: View {
     @ViewBuilder
     private var openExtras: some View {
         if let check = brief.check {
-            Text(check.wakeLine + (check.ranAt.map { " · checked " + Theme.ago($0, now: now) + " ago" } ?? ""))
+            Text(check.wakeLine + (check.ranAt.map { ran in
+                    let ago = Theme.ago(ran, now: now)
+                    return ago == "now" ? " · checked just now" : " · checked \(ago) ago"
+                } ?? ""))
                 .font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2)
         }
         let links = brief.links.filter { !$0.isPull }
@@ -271,7 +274,8 @@ struct PRPipe: View {
         let at = Self.steps.firstIndex(of: stage) ?? Self.steps.count
         HStack(spacing: Space.xxs) {
             ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, _ in
-                Capsule().fill(i < at ? Theme.ink3 : i == at ? Theme.warn : Theme.ink4).frame(width: 14, height: 4)
+                // Production is where a PR is meant to end up: its step reads as passed, not as waiting.
+                Capsule().fill(i < at ? Theme.ink3 : i == at ? (stage == .production ? Theme.done : Theme.warn) : Theme.ink4).frame(width: 14, height: 4)
             }
         }
         .animation(Motion.fades(Motion.settle, reduce: reduce), value: stage)
