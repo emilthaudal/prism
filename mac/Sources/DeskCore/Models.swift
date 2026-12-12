@@ -136,7 +136,7 @@ public struct TrackPR: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// One row of `GET /v1/events?since=TIME`: a milestone, mode, check or PR event of a track.
+/// One row of `GET /v1/activity?since=TIME`: a milestone, mode, check or PR event of a track.
 public struct TrackEvent: Codable, Equatable, Sendable {
     public var at: Date
     public var track: String

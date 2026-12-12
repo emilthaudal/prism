@@ -9,7 +9,7 @@ import (
 )
 
 // The board's data: a track's headline, its PRs with title and stage time, reached times on its
-// milestones, and the events log behind GET /v1/events?since=TIME.
+// milestones, and the events log behind GET /v1/activity?since=TIME.
 func TestTheSnapshotAndEventsCarryWhatTheBoardNeeds(t *testing.T) {
 	t.Setenv(freshEnv, "off")
 	id, _ := deskStarted(t)
@@ -77,7 +77,7 @@ func TestTheSnapshotAndEventsCarryWhatTheBoardNeeds(t *testing.T) {
 		t.Fatal("track cleanup not in the snapshot")
 	}
 
-	code, b := c.req("GET", "/v1/events?since="+url.QueryEscape(before.Format(time.RFC3339)), serveToken, "")
+	code, b := c.req("GET", "/v1/activity?since="+url.QueryEscape(before.Format(time.RFC3339)), serveToken, "")
 	if code != 200 {
 		t.Fatalf("events: %d %s", code, b)
 	}
@@ -98,7 +98,7 @@ func TestTheSnapshotAndEventsCarryWhatTheBoardNeeds(t *testing.T) {
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("events %q, want %q", got, want)
 	}
-	if code, _ := c.req("GET", "/v1/events?since="+url.QueryEscape(time.Now().UTC().Add(time.Hour).Format(time.RFC3339)), serveToken, ""); code != 200 {
+	if code, _ := c.req("GET", "/v1/activity?since="+url.QueryEscape(time.Now().UTC().Add(time.Hour).Format(time.RFC3339)), serveToken, ""); code != 200 {
 		t.Errorf("events in the future: %d", code)
 	}
 }

@@ -80,7 +80,7 @@ func apiPRs(list []store.TrackPR) []apiPR {
 	return out
 }
 
-// apiActivity is one row of GET /v1/events?since=TIME.
+// apiActivity is one row of GET /v1/activity?since=TIME.
 type apiActivity struct {
 	At    time.Time `json:"at"`
 	Track string    `json:"track"`
@@ -110,7 +110,7 @@ func activityText(e store.Event) string {
 	return e.Text
 }
 
-// eventsMax is how many events GET /v1/events?since=TIME returns.
+// eventsMax is how many events GET /v1/activity?since=TIME returns.
 const eventsMax = 2000
 
 func (l *liveSource) activity(ctx context.Context, since time.Time) (any, error) {

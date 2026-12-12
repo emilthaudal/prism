@@ -76,7 +76,7 @@ type TrackPR struct {
 	Done        bool      `json:"done"`
 }
 
-// Activity is one row of GET /v1/events?since=TIME.
+// Activity is one row of GET /v1/activity?since=TIME.
 type Activity struct {
 	At    time.Time `json:"at"`
 	Track string    `json:"track"`
