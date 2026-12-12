@@ -93,6 +93,17 @@ import Testing
         #expect(try #require(digest(few)).hidden == 0)
     }
 
+    @Test func sinceYouLookedIsTheNewestFourAfterTheLastLook() throws {
+        var s = Snapshot()
+        s.tracks = [Track(id: "1", name: "pantry")]
+        s.handled = (0..<6).map { Handled(id: "h\($0)", at: ago(Double(10 + $0)), track: "1", kind: "nudged") }
+            + [Handled(id: "old", at: ago(eightHours + 5), track: "1", kind: "nudged")]
+        let d = try #require(digest(s))
+        #expect(d.recent.map(\.id) == ["h:h0", "h:h1", "h:h2", "h:h3"])
+        #expect(d.recent.allSatisfy { $0.at > d.since && $0.lane == "1" })
+        #expect(d.sinceHeading == "Since you looked, " + Away.clock(ago(eightHours), utc))
+    }
+
     @Test func wordsTheHeadingAndTheTimeAway() throws {
         let d = try #require(digest(snapshot(), away: 8 * 60 + 20))
         let since = ago(8 * 60 + 20)

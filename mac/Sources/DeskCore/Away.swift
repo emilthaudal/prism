@@ -27,6 +27,8 @@ public struct AwayEntry: Equatable, Sendable, Identifiable {
     /// What a click selects: a session, or a track.
     public var session: String?
     public var track: String?
+    /// The track whose lane chip the line wears: a session's track, else the handled entry's.
+    public var lane: String?
 }
 
 public struct AwayRow: Equatable, Sendable {
@@ -52,6 +54,11 @@ public struct AwayDigest: Equatable, Sendable {
     public var isEmpty: Bool { rows.isEmpty && timeline.isEmpty }
     public var shown: [AwayEntry] { Array(timeline.prefix(Away.shown)) }
     public var hidden: Int { max(0, timeline.count - Away.shown) }
+    /// The pulse's "Since you looked" block: the newest `Away.sinceShown` entries.
+    public var recent: [AwayEntry] { Array(timeline.prefix(Away.sinceShown)) }
+
+    /// "Since you looked, 22:40".
+    public var sinceHeading: String { "Since you looked, " + Away.clock(since, timeZone) }
 
     /// "Since 23:10".
     public var heading: String { "Since " + Away.clock(since, timeZone) }
@@ -80,6 +87,7 @@ public enum Away {
     /// How long the window must have been in front for the digest to count as read.
     public static let readAfter: TimeInterval = 60
     public static let shown = 8
+    public static let sinceShown = 4
 
     /// The digest for a window coming back after `lastLooked`, or nil when it was away less than `minimum`, or nothing happened.
     public static func digest(lastLooked: Date?, now: Date, snapshot s: Snapshot, timeZone: TimeZone = .current) -> AwayDigest? {
@@ -103,9 +111,9 @@ public enum Away {
                 } else {
                     verb = "finished"
                 }
-                entries.append(AwayEntry(id: "s:" + session.id, at: at, title: "\(session.displayName) \(verb)", detail: session.lastAnswerGist, changes: session.changes, session: session.id))
+                entries.append(AwayEntry(id: "s:" + session.id, at: at, title: "\(session.displayName) \(verb)", detail: session.lastAnswerGist, changes: session.changes, session: session.id, lane: session.track))
             } else if session.state == .error {
-                entries.append(AwayEntry(id: "s:" + session.id, at: at, title: "\(session.displayName) stopped with an error", detail: session.lastAnswerGist, changes: session.changes, session: session.id))
+                entries.append(AwayEntry(id: "s:" + session.id, at: at, title: "\(session.displayName) stopped with an error", detail: session.lastAnswerGist, changes: session.changes, session: session.id, lane: session.track))
             }
             if session.loop?.state == "ended" { d.loopsEnded += 1 }
         }
@@ -117,7 +125,7 @@ public enum Away {
             let name = handledName(entry, in: s)
             let kind = entry.kind.flatMap { $0.isEmpty ? nil : $0 }
             let isTrack = entry.track != nil && entry.track != "desk" && s.track(entry.track) != nil
-            entries.append(AwayEntry(id: "h:" + entry.id, at: at, title: [name, kind].compactMap { $0 }.joined(separator: " "), detail: entry.did.flatMap { $0.isEmpty ? nil : $0 }, track: isTrack ? entry.track : nil))
+            entries.append(AwayEntry(id: "h:" + entry.id, at: at, title: [name, kind].compactMap { $0 }.joined(separator: " "), detail: entry.did.flatMap { $0.isEmpty ? nil : $0 }, track: isTrack ? entry.track : nil, lane: isTrack ? entry.track : nil))
         }
 
         d.decisions = s.openQuestions.filter { after($0.createdAt) }.count
