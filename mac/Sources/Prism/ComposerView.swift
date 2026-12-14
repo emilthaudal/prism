@@ -38,7 +38,7 @@ struct ComposerView: View {
                             .glassEffectID("decision", in: glass)
                     } else if let pending {
                         CountdownPill(store: store, pending: pending)
-                            .glassEffect(.regular.interactive(), in: Capsule())
+                            .glassEffect(.regular, in: Capsule())
                             .glassEffectID("decision", in: glass)
                     } else {
                         QuestionComposer(store: store, model: model, question: q, position: open.firstIndex { $0.id == q.id }.map { ($0 + 1, open.count) }, focus: $focus)
@@ -53,7 +53,9 @@ struct ComposerView: View {
                         MessageComposer(store: store, model: model, waiting: active == nil ? open.count : 0, focus: $focus)
                     }
                 }
-                .glassEffect(.regular.interactive(), in: shape)
+                // Not .interactive(): its press and hover response updates the glass on every frame of a pour, about half
+                // the composer's main-thread time while one moves (make perf, Dec 14).
+                .glassEffect(.regular, in: shape)
                 .glassEffectID("field", in: glass)
             }
         }
