@@ -137,6 +137,20 @@ func TestResumeAllLeavesTheDesksSessionsOutOfRexPanes(t *testing.T) {
 	noTyping(t, bin)
 }
 
+// Resuming one of them by name is refused too, whoever runs it: it would open a second claude
+// on the session beside the desk's background one.
+func TestResumeByNameRefusesTheDesksSession(t *testing.T) {
+	_, bin := deskStarted(t)
+	resumeStub(t, bin)
+	for _, args := range [][]string{{"cleanup"}, {"cleanup", "--dry-run"}} {
+		out, code := resumeDo(args...)
+		if code != 1 || !strings.Contains(out, "refused: cleanup is "+deskRunsDetail) || !strings.Contains(out, "tracks rex cleanup") {
+			t.Fatalf("resume %v: %d\n%s", args, code, out)
+		}
+	}
+	noTyping(t, bin)
+}
+
 func TestSendRefusesASessionEmilTookOver(t *testing.T) {
 	id, bin := deskStarted(t)
 	bgHook(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "I'll do this myself"})
