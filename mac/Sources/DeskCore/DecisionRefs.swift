@@ -28,6 +28,10 @@ public enum DecisionRefs {
     public static func questions(in text: String, from snapshot: Snapshot) -> [Question] {
         ids(in: text).compactMap { snapshot.question($0) }
     }
+
+    public static func questions(in text: String, from questions: [Question]) -> [Question] {
+        ids(in: text).compactMap { id in questions.first { $0.id == id } }
+    }
 }
 
 extension Question {

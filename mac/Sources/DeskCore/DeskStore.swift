@@ -59,6 +59,7 @@ public final class DeskStore {
         didSet {
             let w = Self.work(of: snapshot)
             if w != work { work = w }
+            if snapshot.conversation != conversation { conversation = snapshot.conversation }
             if let id = notice?.questionID, snapshot.question(id)?.isOpen != true { notice = nil }
         }
     }
@@ -69,11 +70,37 @@ public final class DeskStore {
             boardCache = nil
             let open = Sidebar(work).lanes
             if open != lanes { lanes = open }
+            let names = work.tracks.map(\.name)
+            if names != trackNames { trackNames = names }
+            if work.tracks != tracks { tracks = work.tracks }
+            if work.questions != questions { questions = work.questions }
+            let b = board
+            if b.needsYou != needsYou { needsYou = b.needsYou }
+            if b.readyToLand != readyToLand { readyToLand = b.readyToLand }
+            if b.summary != boardSummary { boardSummary = b.summary }
+            let asking = Set(work.sessions.filter(\.waitsOnPermission).map(\.id))
+            if asking != permissionSessions { permissionSessions = asking }
             if !work.sessions.isEmpty, dismissedLanded.pruned(to: work.sessions.map(\.id)) != dismissedLanded { dismissedLanded = dismissedLanded.pruned(to: work.sessions.map(\.id)) }
         }
     }
     /// Each open track's lane colour, by board order: what sidebar, board and conversation draw.
     public private(set) var lanes = Lanes()
+    /// The tracks' names, set only when one changes: the window sizes its sidebar from them without reading the snapshot.
+    public private(set) var trackNames: [String] = []
+    // Parts of the snapshot, each set only when it changes. A session's activity line changes several times a second
+    // while agents work; a view that reads only these (the conversation, the composer) stays still while it does.
+    public private(set) var conversation: [ConversationEntry] = []
+    public private(set) var tracks: [Track] = []
+    public private(set) var questions: [Question] = []
+    /// The board's Needs you, in its order.
+    public private(set) var needsYou: [Question] = []
+    public private(set) var readyToLand: [Session] = []
+    /// The board in a line, for the window's subtitle.
+    public private(set) var boardSummary = ""
+    /// The sessions waiting on a permission prompt.
+    public private(set) var permissionSessions: Set<String> = []
+    public func track(_ id: String?) -> Track? { id.flatMap { id in tracks.first { $0.id == id } } }
+    public func question(_ id: String) -> Question? { questions.first { $0.id == id } }
     /// The landed sessions Emil cleared from the board.
     public private(set) var dismissedLanded = LandedDismissals() {
         didSet {
@@ -279,8 +306,8 @@ public final class DeskStore {
 
     /// A permission prompt is answered on its own and never batched.
     private func isPermission(_ q: Question) -> Bool {
-        // `work`: every board card asks this, and a chat message must not redraw them (EMI-504).
-        q.session.flatMap { work.session($0) }?.waitsOnPermission == true
+        // Not `work`: every card and the composer ask this, and an activity line must not redraw them.
+        q.session.map(permissionSessions.contains) == true
     }
 
     /// The open questions of `q`'s dialog that an answer can still be staged for: not counting down, not permission
@@ -293,7 +320,7 @@ public final class DeskStore {
     /// dialog. A permission prompt and the desk's own questions are shown alone.
     public func dialog(of q: Question) -> [Question] {
         guard !isPermission(q), q.track != nil || q.session != nil else { return [q] }
-        return board.needsYou.filter { $0.dialog == q.dialog && !isPermission($0) }
+        return needsYou.filter { $0.dialog == q.dialog && !isPermission($0) }
     }
 
     /// The question of `q`'s dialog that the keys answer: `q` while it is undecided, else the first undecided one.
@@ -313,15 +340,15 @@ public final class DeskStore {
 
     /// The staged answers of `dialog`, in the board's order.
     public func stagedItems(for dialog: String) -> [BatchItem] {
-        board.needsYou.compactMap { q in q.dialog == dialog ? staged[q.id].map { c in BatchItem(question: q.id, choice: c, againstRecommendation: q.recommendedChoice.map { $0 != c } ?? false) } : nil }
+        needsYou.compactMap { q in q.dialog == dialog ? staged[q.id].map { c in BatchItem(question: q.id, choice: c, againstRecommendation: q.recommendedChoice.map { $0 != c } ?? false) } : nil }
     }
 
     public func stagedCount(for dialog: String) -> Int { stagedItems(for: dialog).count }
 
     /// The dialog ⌘↩ sends for: `preferring`'s, else the first with a staged answer.
     public func stagedDialog(preferring questionID: String?) -> String? {
-        if let id = questionID, let q = work.question(id), stagedCount(for: q.dialog) > 0 { return q.dialog }
-        return board.needsYou.first { staged[$0.id] != nil }?.dialog
+        if let id = questionID, let q = question(id), stagedCount(for: q.dialog) > 0 { return q.dialog }
+        return needsYou.first { staged[$0.id] != nil }?.dialog
     }
 
     /// Starts the 5-second countdown; `tick` sends it when it runs out. A dialog with other open questions has the answer

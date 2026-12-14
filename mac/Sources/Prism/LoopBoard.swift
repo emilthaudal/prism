@@ -17,7 +17,7 @@ struct LoopsSection: View {
             }
             BoardGroup {
                 ForEach(loops) { brief in
-                    LoopCard(store: store, brief: brief) { model.selection = .session(brief.session.id) }
+                    LoopCard(store: store, brief: brief) { model.selection = .session(brief.session.id) }.equatable()
                         .arrives(brief.id)
                 }
             }

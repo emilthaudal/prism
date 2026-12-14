@@ -40,6 +40,29 @@ It exits 1 when a step fails. A line reads:
 - The last line compares the final frame with a still taken after the run (the window controls left out, as a
   screenshot draws them differently).
 
+## Frame budget (`make perf`)
+
+`make perf` plays every scenario once (sample, dismiss, arrive, composer) and judges each step against the display's
+frame budget: 6.9 ms at 144 Hz. The app notes its main thread's spells of work while a script plays (`BusyMeter` in
+ScriptPlayer.swift: a run loop observer from waking to going back to sleep, after Core Animation's commit) and the
+display's highest rate, and the checker adds to each step's line:
+
+```
+ 2  dismiss report weekly-brief  lag 80ms  dur 166ms (asks 200ms)  ...  main 178ms (update 54ms, longest while moving 10ms)  FAIL slow update, over frame budget
+```
+
+- **update**: the longest spell before the change's first frame, the work of the change itself. Over two frames fails
+  (`slow update`); a step can allow more with `maxUpdateMs`.
+- **longest while moving**: the longest spell after the first frame until the motion ends. Over one frame fails
+  (`over frame budget`): that frame could not be drawn on time. This sees what the display link's 33 ms `late`
+  threshold can't, since a ProMotion display slows a background window's link when little moves.
+- **main**: all main-thread work from the step to the end of its motion.
+- The header line gives the share of the quiet lead the main thread was busy. Near 0 % when nothing moves; a SwiftUI
+  animation that never ends (`repeatForever`) puts it at 60 % or more.
+
+On 14 Dec 2026 every scenario failed it: each change held the main thread 40 to 110 ms before its first frame, a change
+that showed nothing still cost a 45 ms spell, and the composer's glass stalled 90 to 124 ms mid-motion.
+
 ## Scripts
 
 A script (see `scripts/motion-sample.json`) has `lead` (quiet seconds first; the checker ignores pixels that change on

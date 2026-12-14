@@ -10,6 +10,12 @@ public struct Timings: Codable, Equatable, Sendable {
     public var steps: [Step]
     /// The display link's frame times inside the app.
     public var ticks: [Double]
+    /// The main thread's spells of work as [start, end] pairs: from its run loop waking to it going back to sleep, after
+    /// Core Animation's commit. Nil from runs before the meter (EMI perf budget).
+    public var busy: [[Double]]?
+    /// One frame of the window's display at its highest rate (1/144 s on a 144 Hz monitor): the budget a spell of work
+    /// must fit in for the frame to be on time.
+    public var frameInterval: Double?
 
     public struct Step: Codable, Equatable, Sendable {
         public var name: String
@@ -22,8 +28,10 @@ public struct Timings: Codable, Equatable, Sendable {
         public var lateFrames: Int?
         /// The longest this step may take on screen, in milliseconds; nil allows what `expect` asks for plus two 60 Hz frames.
         public var maxMs: Double?
+        /// The longest the step's own update may hold the main thread before its first frame, in milliseconds; nil allows two frames.
+        public var maxUpdateMs: Double?
 
-        public init(name: String, start: Double, expect: Double? = nil, continuous: Bool = false, crossfade: Bool = false, lateFrames: Int? = nil, maxMs: Double? = nil) {
+        public init(name: String, start: Double, expect: Double? = nil, continuous: Bool = false, crossfade: Bool = false, lateFrames: Int? = nil, maxMs: Double? = nil, maxUpdateMs: Double? = nil) {
             self.name = name
             self.start = start
             self.expect = expect
@@ -31,15 +39,18 @@ public struct Timings: Codable, Equatable, Sendable {
             self.crossfade = crossfade
             self.lateFrames = lateFrames
             self.maxMs = maxMs
+            self.maxUpdateMs = maxUpdateMs
         }
     }
 
-    public init(leadStart: Double, end: Double, reduceMotion: Bool = false, steps: [Step], ticks: [Double]) {
+    public init(leadStart: Double, end: Double, reduceMotion: Bool = false, steps: [Step], ticks: [Double], busy: [[Double]]? = nil, frameInterval: Double? = nil) {
         self.leadStart = leadStart
         self.end = end
         self.reduceMotion = reduceMotion
         self.steps = steps
         self.ticks = ticks
+        self.busy = busy
+        self.frameInterval = frameInterval
     }
 }
 

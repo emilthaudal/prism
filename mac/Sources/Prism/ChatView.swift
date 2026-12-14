@@ -24,25 +24,24 @@ struct ChatView: View {
     var model: WindowModel
 
     var body: some View {
-        let s = store.snapshot
-        let board = store.board
-        ChatScroll(ids: s.conversation.map(\.id), model: model) {
+        // The conversation and the questions, not the snapshot: a session's activity line leaves the chat alone.
+        let conversation = store.conversation
+        ChatScroll(ids: conversation.map(\.id), model: model) {
             LazyVStack(alignment: .leading, spacing: Space.none) {
-                let kinds = s.conversation.map { Self.kind(of: $0) }
-                ForEach(Array(s.conversation.enumerated()), id: \.element.id) { i, entry in
-                    let prev = i > 0 ? (kind: kinds[i - 1], at: s.conversation[i - 1].at) : nil
+                let kinds = conversation.map { Self.kind(of: $0) }
+                ForEach(Array(conversation.enumerated()), id: \.element.id) { i, entry in
+                    let prev = i > 0 ? (kind: kinds[i - 1], at: conversation[i - 1].at) : nil
                     Group {
                         switch entry.role {
                         case "emil":
                             EmilBubble(text: entry.text).modifier(AskedVisibility(id: entry.id, model: model))
                         case "report":
-                            let session = s.session(entry.session)
-                            ReportCard(entry: entry, session: session, readyToLand: session.map { board.readyToLand.contains($0) } ?? false)
+                            ChatReport(store: store, entry: entry)
                         default:
                             if entry.outcome == "reasked" {
                                 ReaskedMessage(text: entry.text, at: entry.at)
                             } else {
-                                let named = DecisionRefs.questions(in: entry.text, from: s)
+                                let named = DecisionRefs.questions(in: entry.text, from: store.questions)
                                 VStack(alignment: .leading, spacing: Space.s) {
                                     // Open questions are links in the text that load the composer; only answered ones get a line.
                                     AgentMessage(who: "Prism", text: entry.text, steps: entry.steps, at: entry.at, showsName: !Rhythm.joins(kinds[i], at: entry.at, after: prev), openIDs: Set(named.filter(\.isOpen).map(\.id))) { model.pick($0) }
@@ -65,7 +64,7 @@ struct ChatView: View {
         }
         .scrollsBelowTitle()
         .overlay {
-            if s.conversation.isEmpty {
+            if conversation.isEmpty {
                 VStack(spacing: Space.xs) {
                     Text("Nothing here yet").font(.prismTitle)
                     Text("Tell Prism what to work on, and it starts a track.").foregroundStyle(Theme.ink2)
@@ -75,7 +74,7 @@ struct ChatView: View {
                 .transition(Motion.fadeTransition)
             }
         }
-        .overlay { AskedRail(entries: s.conversation, model: model) }
+        .overlay { AskedRail(entries: conversation, model: model) }
         .overlay(alignment: .bottomTrailing) {
             ToBottomButton(model: model).padding(.trailing, Space.xxl + Space.s).padding(.bottom, Space.m)
         }
@@ -444,7 +443,7 @@ struct OwnerBar: View {
         let shape = RoundedRectangle(cornerRadius: Theme.composerRadius, style: .continuous)
         GlassEffectContainer(spacing: Space.xs) {
             VStack(spacing: Space.s) {
-                if let q = model.activeQuestion(in: store.snapshot), q.session == session.id {
+                if let q = model.activeQuestion(in: store), q.session == session.id {
                     QuestionComposer(store: store, model: model, question: q, position: nil, focus: $focus)
                         .glassEffect(.regular, in: shape)
                         .onChange(of: model.focus) { _, request in
@@ -479,5 +478,16 @@ struct OwnerBar: View {
         .padding(.bottom, Space.l)
         .frame(maxWidth: Theme.chatMaxWidth)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// A report in the chat with its session, looked up in its own body: only the report cards re-run when sessions change.
+private struct ChatReport: View {
+    var store: DeskStore
+    var entry: ConversationEntry
+
+    var body: some View {
+        let session = store.work.session(entry.session)
+        ReportCard(entry: entry, session: session, readyToLand: session.map { store.readyToLand.contains($0) } ?? false)
     }
 }

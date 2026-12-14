@@ -7,14 +7,16 @@ struct DeskWindow: View {
     var model: WindowModel
     var fixture: Bool
 
+    // The root reads no snapshot: a change it read re-ran the split view, the inspector, the toolbar and the window's
+    // sizing on every change of every kind, about 40 ms of the main thread for a session's activity line.
     var body: some View {
         @Bindable var model = model
-        let board = store.board
         NavigationSplitView(columnVisibility: Binding(get: { model.overview ? .detailOnly : model.columns }, set: { if !model.overview { model.columns = $0 } })) {
-            SidebarView(store: store, model: model)
-                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: Theme.sidebarIdealWidth(names: store.snapshot.tracks.map(\.name)), max: Theme.sidebarMaxWidth)
+            FillColumn { SidebarView(store: store, model: model) }
+                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: store.sidebarIdealWidth, max: Theme.sidebarMaxWidth)
         } detail: {
-            MiddleColumn(store: store, model: model)
+            FillColumn { MiddleColumn(store: store, model: model) }
+                .modifier(WindowTitle(store: store, model: model, fixture: fixture))
                 // The conversation sits on paper over the wall; the wall runs on under the sidebar's and board's glass.
                 .background { PrismWall().ignoresSafeArea().overlay(Theme.paper.ignoresSafeArea()).backgroundExtensionEffect() }
                 .overlay {
@@ -26,15 +28,13 @@ struct DeskWindow: View {
                 }
                 .animation(Motion.fade, value: model.overview)
                 .inspector(isPresented: Binding(get: { model.boardShown && !model.overview }, set: { model.boardShown = $0 })) {
-                    BoardView(store: store, model: model, board: board)
+                    FillColumn { BoardColumn(store: store, model: model) }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.boardWidth = $0 }
                         .onDisappear { model.boardWidth = 0 }
                         .background { PrismWall().ignoresSafeArea().overlay(Theme.glass.ignoresSafeArea()) }
                         .inspectorColumnWidth(min: Theme.boardMinWidth, ideal: Theme.boardIdealWidth, max: 900)
                 }
         }
-        .navigationTitle(title)
-        .navigationSubtitle(subtitle(board))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -57,24 +57,47 @@ struct DeskWindow: View {
     }
 
     @State private var windowSize: CGSize = .zero
+}
+
+/// The board with the store's board, read here rather than in the window's root.
+private struct BoardColumn: View {
+    var store: DeskStore
+    var model: WindowModel
+
+    var body: some View { BoardView(store: store, model: model, board: store.board) }
+}
+
+/// The window's title and subtitle: what is selected, else the board's summary. Their own view, so a snapshot change
+/// re-runs this and not the window's root.
+private struct WindowTitle: ViewModifier {
+    var store: DeskStore
+    var model: WindowModel
+    var fixture: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationSubtitle(subtitle)
+    }
 
     private var title: String {
-        guard let s = model.session(in: store.snapshot) else {
-            if case .track(let id) = model.selection, let t = store.snapshot.track(id) { return t.name }
+        guard let s = model.session(in: store) else {
+            if case .track(let id) = model.selection, let t = store.track(id) { return t.name }
             return "Prism"
         }
         return s.displayName
     }
 
-    private func subtitle(_ board: Board) -> String {
+    private var subtitle: String {
         var parts: [String] = []
-        if model.session(in: store.snapshot) == nil, case .track = model.selection {
+        let session = model.session(in: store)
+        if session == nil, case .track = model.selection {
             parts.append("no session")
-        } else if let s = model.session(in: store.snapshot) {
+        } else if let s = session {
             parts.append(s.isEmils ? "yours" : "Prism's")
             parts.append(s.state.rawValue)
         } else {
-            parts.append(board.summary)
+            parts.append(store.boardSummary)
         }
         if fixture { parts.append("fixture") }
         if case .offline = store.connection { parts.append("offline") }
@@ -107,10 +130,10 @@ struct MiddleColumn: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else if let session = model.session(in: store.snapshot) {
+            } else if let session = model.session(in: store) {
                 notice
                 TranscriptView(store: store, model: model, session: session)
-            } else if case .track(let id) = model.selection, let track = store.snapshot.track(id) {
+            } else if case .track(let id) = model.selection, let track = store.track(id) {
                 notice
                 TrackSummaryView(track: track, now: store.now)
             } else {

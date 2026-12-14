@@ -13,6 +13,12 @@ public struct MotionCheck: Sendable {
     public var settleMargin = 0.05
     /// Fewer changed pixels than this between two frames is noise, such as a pixel of antialiasing.
     public var minPixels = 6
+    /// The longest spell of main-thread work while a step moves, in display frames: one longer than a frame is a frame
+    /// the app could not draw on time, which the display link alone can't tell from ProMotion slowing a background window.
+    public var movingBudget = 1.0
+    /// The longest spell of work a change's own update may take before its first frame, in display frames, unless the step
+    /// says otherwise (`maxUpdateMs`): two frames at 144 Hz is 14 ms, quicker than a click can be felt.
+    public var updateBudget = 2.0
     /// A frame whose change is under this share of the step's largest is a tail (the last sub-pixel stretch of an ease), not motion.
     public var tailShare = 0.1
     /// The shortest a visible change may be, as a share of what the code asks for: an ease's last stretch moves less than a picture pixel.
@@ -48,6 +54,12 @@ public struct MotionCheck: Sendable {
         public var changes: [Change] = []
         /// The app's late frame intervals, in seconds.
         public var lateIntervals: [Double] = []
+        /// Main-thread work, when the run has the meter, in seconds: the spell the step's change ran in (what delays its
+        /// first frame), the longest spell after it while the step moves (one longer than a frame drops a frame), and all
+        /// the work from the step to the end of its motion.
+        public var response: Double?
+        public var longest: Double?
+        public var work: Double?
     }
 
     public struct Change: Equatable, Sendable {
@@ -65,6 +77,10 @@ public struct MotionCheck: Sendable {
         /// How the last frame differs from the still, if it does.
         public var endChange: Change?
         public var nominalInterval: Double
+        /// The display's frame at its highest rate, when the run recorded it.
+        public var frameInterval: Double?
+        /// The share of the quiet lead the main thread was busy: near 0 when nothing on screen moves.
+        public var idleBusy: Double?
         public var failed: Bool { steps.contains { !$0.problems.isEmpty } || endClean == false }
     }
 
@@ -80,7 +96,7 @@ public struct MotionCheck: Sendable {
         var results: [StepResult] = []
         for (i, step) in timings.steps.enumerated() {
             let end = i + 1 < timings.steps.count ? timings.steps[i + 1].start : timings.end
-            results.append(checkStep(step, until: end, frames: frames, pictures: pictures, mask: mask, width: recording.width, missed: missedFrames(timings), reduceMotion: timings.reduceMotion, film: film))
+            results.append(checkStep(step, until: end, frames: frames, pictures: pictures, mask: mask, width: recording.width, missed: missedFrames(timings), reduceMotion: timings.reduceMotion, film: film, busy: timings.busy, frame: timings.frameInterval))
         }
         var endClean: Bool?
         var endChange: Change?
@@ -94,10 +110,15 @@ public struct MotionCheck: Sendable {
             endClean = (box?.pixels ?? 0) < minPixels
             endChange = box.map { Change(at: timings.end - last.t, pixels: $0.pixels, box: $0.box) }
         }
-        return Report(steps: results, endClean: endClean, endChange: endChange, nominalInterval: nominal)
+        // The lead's first half second still holds the launch settling.
+        let quiet = (timings.leadStart + 0.5)...max(timings.leadStart + 0.5, firstStep)
+        let idleBusy = timings.busy.map { spells in
+            Self.busyTime(spells, in: quiet) / max(quiet.upperBound - quiet.lowerBound, 0.001)
+        }
+        return Report(steps: results, endClean: endClean, endChange: endChange, nominalInterval: nominal, frameInterval: timings.frameInterval, idleBusy: idleBusy)
     }
 
-    private func checkStep(_ step: Timings.Step, until end: Double, frames: [Recording.Frame], pictures: [[UInt8]], mask: [Bool], width: Int, missed: [(at: Double, by: Double)], reduceMotion: Bool, film: Double) -> StepResult {
+    private func checkStep(_ step: Timings.Step, until end: Double, frames: [Recording.Frame], pictures: [[UInt8]], mask: [Bool], width: Int, missed: [(at: Double, by: Double)], reduceMotion: Bool, film: Double, busy: [[Double]]?, frame: Double?) -> StepResult {
         var r = StepResult(name: step.name, expect: step.expect)
         guard let startIndex = frames.lastIndex(where: { $0.t <= step.start && !$0.idle }) ?? frames.firstIndex(where: { !$0.idle }) else {
             r.problems.append("no frames")
@@ -148,8 +169,19 @@ public struct MotionCheck: Sendable {
         r.lateIntervals = missed.filter { m in moving.contains { $0.contains(m.at) && m.at > $0.lowerBound + Self.alignment } }.map(\.by)
         r.late = r.lateIntervals.count
 
+        if let busy {
+            let motionEnd = runs.last.map { max($0.upperBound, $0.lowerBound + (step.expect ?? 0)) } ?? step.start + (step.expect ?? 0)
+            let until = min(end, motionEnd + Self.alignment)
+            let spells = busy.filter { $0[1] > step.start && $0[0] < until }
+            // The spells before the first change on screen hold the change's own update; the ones after it, the motion.
+            let shown = runs.first?.lowerBound ?? until
+            r.response = spells.filter { $0[0] < shown - Self.alignment }.map { $0[1] - $0[0] }.max() ?? 0
+            r.longest = spells.filter { $0[0] >= shown - Self.alignment }.map { $0[1] - $0[0] }.max() ?? 0
+            r.work = Self.busyTime(spells, in: step.start...max(step.start, until))
+        }
+
         guard !step.continuous, let first = runs.first?.lowerBound, let last = runs.last?.upperBound else {
-            r.problems = problems(r, step: step, reduceMotion: reduceMotion, film: film)
+            r.problems = problems(r, step: step, reduceMotion: reduceMotion, film: film, frame: frame)
             return r
         }
         // Inside a run, a frame equal to the one before is a stall.
@@ -173,12 +205,16 @@ public struct MotionCheck: Sendable {
                 } else if jumped == nil, isMove(picture, before: before, after: after, moved) { r.moves += 1 }
             }
         }
-        r.problems = problems(r, step: step, reduceMotion: reduceMotion, film: film)
+        r.problems = problems(r, step: step, reduceMotion: reduceMotion, film: film, frame: frame)
         return r
     }
 
-    private func problems(_ r: StepResult, step: Timings.Step, reduceMotion: Bool, film: Double) -> [String] {
+    private func problems(_ r: StepResult, step: Timings.Step, reduceMotion: Bool, film: Double, frame: Double?) -> [String] {
         var p: [String] = []
+        if let frame {
+            if let update = r.response, update > (step.maxUpdateMs.map { $0 / 1000 } ?? updateBudget * frame) { p.append("slow update") }
+            if let longest = r.longest, longest > movingBudget * frame { p.append("over frame budget") }
+        }
         if r.late > (step.lateFrames ?? 0) || r.duplicates > 0 { p.append("hitch") }
         if !step.continuous && r.runs > 1 { p.append("played \(r.runs) times") }
         if r.doubles > 0 { p.append("double") }
@@ -302,6 +338,11 @@ public struct MotionCheck: Sendable {
         return n
     }
 
+    /// The main thread's busy time inside `range`.
+    static func busyTime(_ spells: [[Double]], in range: ClosedRange<Double>) -> Double {
+        spells.reduce(0) { $0 + max(0, min($1[1], range.upperBound) - max($1[0], range.lowerBound)) }
+    }
+
     /// How far apart the recorder's and the app's idea of when a frame showed can be.
     static let alignment = 0.03
 
@@ -368,7 +409,8 @@ extension MotionCheck.Report {
             let asks = s.expect.map { " (asks \(ms($0)))" } ?? ""
             let lag = s.lag.map { "lag \(ms($0))  " } ?? ""
             let verdict = s.problems.isEmpty ? "ok" : "FAIL " + s.problems.joined(separator: ", ")
-            return "\(String(format: "%2d", i + 1))  \(name)  \(lag)dur \(dur)\(asks)  late \(s.late)  dup \(s.duplicates)  runs \(s.runs)  doubles \(s.doubles)  moves \(s.moves)  \(verdict)"
+            let main = s.work.map { "  main \(ms($0)) (update \(ms(s.response ?? 0)), longest while moving \(ms(s.longest ?? 0)))" } ?? ""
+            return "\(String(format: "%2d", i + 1))  \(name)  \(lag)dur \(dur)\(asks)  late \(s.late)  dup \(s.duplicates)  runs \(s.runs)  doubles \(s.doubles)  moves \(s.moves)\(main)  \(verdict)"
         }
         switch endClean {
         case true?: out.append("end state matches the still: ok")

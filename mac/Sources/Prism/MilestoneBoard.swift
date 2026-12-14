@@ -40,12 +40,13 @@ struct MilestoneSection: View {
             MilestoneCard(brief: brief, open: opened.contains(brief.id), now: now, toggle: { toggle(brief.id) }) { branch in
                 Task { await store.sendMessage(Landing.message(track: brief.track.name, branch: branch)) }
             }
+            .equatable()
             .targetID("milestones:\(brief.id)")
             ForEach(Array(Set(asks.map(\.dialog))).sorted(), id: \.self) { dialog in
                 StagedBar(store: store, dialog: dialog).padding(.horizontal, Theme.boardCardPadding).padding(.bottom, Space.s)
             }
             ForEach(asks) { q in
-                QuestionCard(store: store, question: q, track: snapshot.track(q.track), session: snapshot.session(q.session), selected: q.id == active, now: now, inline: true) { model.pick(q.id) }
+                QuestionCard(store: store, question: q, track: snapshot.track(q.track), session: snapshot.session(q.session), selected: q.id == active, now: now, inline: true) { model.pick(q.id) }.equatable()
                     .arrives(q.id)
             }
         }

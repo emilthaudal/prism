@@ -165,7 +165,7 @@ struct KeptSection: View {
 
     var body: some View {
         // Reads the conversation only when something is kept, so a report arriving leaves an empty Kept alone (EMI-504).
-        let rows = model.kept.isEmpty ? [] : Array(Answers.kept(model.kept, in: store.snapshot.conversation).reversed())
+        let rows = model.kept.isEmpty ? [] : Array(Answers.kept(model.kept, in: store.conversation).reversed())
         if !rows.isEmpty {
             SectionHeading("Kept", count: rows.count)
             BoardGroup {

@@ -10,7 +10,7 @@ MOTION_OUT ?= build/motion
 UI_SCRIPT ?= scripts/ui-sample.json
 UI_OUT ?= build/ui
 
-.PHONY: build test app icon install run demo ask-shots shots readme-shots motion motion-arrive motion-composer ui-check ui-baseline stress clean
+.PHONY: build test app icon install run demo ask-shots shots readme-shots motion motion-arrive motion-composer perf ui-check ui-baseline stress clean
 
 build:
 	swift build
@@ -90,6 +90,11 @@ motion-arrive:
 # Loading, answering, undoing and sending a decision in the composer (EMI-461).
 motion-composer:
 	$(MAKE) motion SCRIPT=scripts/motion-composer.json
+
+# Every motion scenario once, judged against the display's frame budget, with each step's main-thread work. See docs/motion.md.
+perf: app
+	swift build -c release --product prism-motion
+	scripts/perf.sh
 
 motion: app
 	swift build -c release --product prism-motion

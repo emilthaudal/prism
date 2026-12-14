@@ -15,6 +15,7 @@ final class ScriptPlayer: NSObject {
     private let uiDir: URL?
     private var ticks: [Double] = []
     private var link: CADisplayLink?
+    private let meter = BusyMeter()
     private let signposter = OSSignposter(subsystem: "dk.thaudal.prism", category: "motion")
 
     /// How long to wait for the recorder (or, for stills, the driving script with the window's id) before playing anyway.
@@ -39,6 +40,7 @@ final class ScriptPlayer: NSObject {
             if let dir = motionDir ?? uiDir { await waitForRecorder(dir) }
             link = view.displayLink(target: self, selector: #selector(frame(_:)))
             link?.add(to: .main, forMode: .common)
+            meter.start()
 
             let leadStart = CACurrentMediaTime()
             let start = leadStart + script.lead
@@ -48,7 +50,7 @@ final class ScriptPlayer: NSObject {
                 await sleep(until: start + step.at)
                 if let interval { signposter.endInterval("step", interval) }
                 interval = signposter.beginInterval("step", id: signposter.makeSignpostID(), "\(step.name)")
-                played.append(Timings.Step(name: step.name, start: CACurrentMediaTime(), expect: step.expect, continuous: step.continuous, crossfade: step.crossfade, lateFrames: step.lateFrames, maxMs: step.maxMs))
+                played.append(Timings.Step(name: step.name, start: CACurrentMediaTime(), expect: step.expect, continuous: step.continuous, crossfade: step.crossfade, lateFrames: step.lateFrames, maxMs: step.maxMs, maxUpdateMs: step.maxUpdateMs))
                 await perform(step.action)
                 if let name = step.shot { await shoot(name) }
                 if let again = step.again {
@@ -61,9 +63,10 @@ final class ScriptPlayer: NSObject {
             await sleep(until: start + (script.steps.last?.at ?? 0) + script.tail)
             if let interval { signposter.endInterval("step", interval) }
             link?.invalidate()
+            meter.stop()
             if let uiDir { FileManager.default.createFile(atPath: uiDir.appendingPathComponent("done").path, contents: nil) }
             guard let dir = motionDir else { return }
-            let timings = Timings(leadStart: leadStart, end: CACurrentMediaTime(), reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, steps: played, ticks: ticks)
+            let timings = Timings(leadStart: leadStart, end: CACurrentMediaTime(), reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, steps: played, ticks: ticks, busy: meter.spans, frameInterval: 1 / Double(max(view.window?.screen?.maximumFramesPerSecond ?? 60, 1)))
             do {
                 try JSONEncoder().encode(timings).write(to: dir.appendingPathComponent(RunFiles.timings), options: .atomic)
             } catch {
@@ -148,5 +151,34 @@ final class ScriptPlayer: NSObject {
         case ("session", let id?) where parts.count == 2: return .session(id)
         default: return nil
         }
+    }
+}
+
+/// Notes each spell of main-thread work: from the run loop waking to it going back to sleep, after Core Animation's
+/// commit (the sleep observer runs last). A spell longer than a display frame is a frame the app could not draw on time.
+@MainActor
+final class BusyMeter {
+    private(set) var spans: [[Double]] = []
+    private var began: Double?
+    private var observers: [CFRunLoopObserver] = []
+
+    func start() {
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.began = CACurrentMediaTime() }
+        }
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, let began = self.began else { return }
+                self.spans.append([began, CACurrentMediaTime()])
+                self.began = nil
+            }
+        }
+        observers = [wake, sleep].compactMap { $0 }
+        for o in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes) }
+    }
+
+    func stop() {
+        for o in observers { CFRunLoopObserverInvalidate(o) }
+        observers = []
     }
 }
