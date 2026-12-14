@@ -140,7 +140,7 @@ func TestDecisionsJSONShapeAndClose(t *testing.T) {
 func TestDecideEachFormAndWaitPrintsTheDeskItsAnswers(t *testing.T) {
 	decisionHome(t, "alpha")
 	for i := 0; i < 3; i++ {
-		do(strings.Fields(addArgs)...)
+		do(strings.Fields(addArgs + " --force")...)
 	}
 	if out, code := do("decide", "D1", "2"); code != 0 || out != "answered D1: wait\n" {
 		t.Fatalf("option: %d %q", code, out)

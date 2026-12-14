@@ -253,6 +253,19 @@ func (s *Store) reconcileAsks(tx *wtx, trackID int64, texts []string) (repeated 
 			order = append(order, open[i].ID)
 			continue
 		}
+		// D1231: a reworded open agent ask keeps its id, so its decision is updated in place
+		// rather than closed and asked again under a new D number.
+		i = slices.IndexFunc(open, func(a Ask) bool {
+			return a.Kind == kindAgent && !keep[a.ID] && !answered[a.ID] && nearSame(a.Text, text)
+		})
+		if i >= 0 {
+			if _, err := tx.Exec(`UPDATE asks SET text = ? WHERE id = ?`, text, open[i].ID); err != nil {
+				return nil, err
+			}
+			keep[open[i].ID] = true
+			order = append(order, open[i].ID)
+			continue
+		}
 		// An ask Emil already answered on this track, open or closed, is not asked again: an agent
 		// that re-lists it copied its old list, or never got the answer, which then still waits
 		// to be delivered (EMI-526: lai-523's two asks reached Emil three times on 30 Nov).

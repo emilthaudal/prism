@@ -448,7 +448,7 @@ func TestMigrationTo13MarksEarlierAgentAnswersDelivered(t *testing.T) {
 }
 
 // A "Confirm in …" card ask and the Elicitation hook's decision are one confirm: only the
-// decision stays, whichever arrives first.
+// decision is one, whichever arrives first, and the card ask alone is none (D1231).
 func TestAConfirmAskIsNotAskedTwice(t *testing.T) {
 	const ask = "Confirm in Gatekeeper: pantry #429 to production — pop-up in this track's pane"
 	open := func(s *Store) (n int) {
@@ -477,7 +477,7 @@ func TestAConfirmAskIsNotAskedTwice(t *testing.T) {
 		if _, err := s.Card("alpha", CardUpdate{Asks: []string{ask}, Where: ptr("w")}); err != nil {
 			t.Fatal(err)
 		}
-		eq(t, "before the prompt", open(s), 1)
+		eq(t, "before the prompt", open(s), 0)
 		prompt(s)
 		eq(t, "after the prompt", open(s), 1)
 	})

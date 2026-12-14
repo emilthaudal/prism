@@ -117,7 +117,7 @@ type QuestionSpec struct {
 	Recommended                      int
 	Evidence                         []Evidence
 	Links                            []string
-	// Force adds the question although the track has an open one on the same PRs, tickets or links.
+	// Force adds the question although the track has an open one that asks the same.
 	Force bool
 }
 
@@ -518,15 +518,10 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 			continue
 		}
 		if isConfirmAsk(a.Text) {
-			// The elicitation decision is the one decision for this confirm: a track that also
-			// wrote a card ask for it would put it in front of Emil twice.
-			dup, err := hasOpenElicitation(tx, trackID)
-			if err != nil {
-				return err
-			}
-			if dup {
-				continue
-			}
+			// The elicitation decision is the one decision for this confirm. A card ask for it is
+			// written just before the confirm opens, so mirroring it until then put the same
+			// confirm in front of Emil for seconds, once per rewrite (D1231: D1103, D1109, D1110).
+			continue
 		}
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM questions WHERE ask_id = ?`, a.ID).Scan(&n); err != nil {
@@ -564,7 +559,10 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	return closeConfirmDuplicates(tx, trackID, now)
+	// Confirm card asks mirrored before D1231 close.
+	_, err = tx.Exec(`UPDATE questions SET closed_at = ? WHERE track_id = ? AND ask_id IS NOT NULL AND answered_at IS NULL AND closed_at IS NULL
+		AND question LIKE ?`, fmtTime(now), trackID, confirmAskPrefix+"%")
+	return err
 }
 
 // emilsTrack is whether Emil runs the track himself, so Prism does not drive it: its newest
@@ -590,28 +588,6 @@ const confirmAskPrefix = "Confirm in "
 // isConfirmAsk is whether a card ask is such a confirm.
 func isConfirmAsk(text string) bool {
 	return strings.HasPrefix(strings.TrimSpace(text), confirmAskPrefix)
-}
-
-// openElicitationWhere matches a track's open MCP approval question, which the Elicitation hook added.
-const openElicitationWhere = `track_id = ? AND from_kind = 'agent' AND session_id IS NOT NULL AND session_id != '' AND ask_id IS NULL
-	AND answered_at IS NULL AND closed_at IS NULL AND options LIKE '%"Done, continue"%'`
-
-func hasOpenElicitation(tx *wtx, trackID int64) (bool, error) {
-	var n int
-	err := tx.QueryRow(`SELECT count(*) FROM questions WHERE `+openElicitationWhere, trackID).Scan(&n)
-	return n > 0, err
-}
-
-// closeConfirmDuplicates closes the track's open confirm card asks while an open elicitation
-// decision covers the same confirm.
-func closeConfirmDuplicates(tx *wtx, trackID int64, now time.Time) error {
-	dup, err := hasOpenElicitation(tx, trackID)
-	if err != nil || !dup {
-		return err
-	}
-	_, err = tx.Exec(`UPDATE questions SET closed_at = ? WHERE track_id = ? AND ask_id IS NOT NULL AND answered_at IS NULL AND closed_at IS NULL
-		AND question LIKE ?`, fmtTime(now), trackID, confirmAskPrefix+"%")
-	return err
 }
 
 func nullInt(n int) any {
