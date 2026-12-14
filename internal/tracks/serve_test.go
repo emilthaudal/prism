@@ -105,7 +105,7 @@ func addDecision(t *testing.T, track string) string {
 	var q store.Question
 	err := withBareStore(func(st *store.Store) (err error) {
 		q, err = st.AddQuestion(store.QuestionSpec{Track: track, From: "desk", Question: "Merge?",
-			Options: []store.QOption{{Label: "merge"}, {Label: "wait"}}, Recommended: 1})
+			Options: []store.QOption{{Label: "merge"}, {Label: "wait"}}, Recommended: 1, Force: true})
 		return err
 	})
 	if err != nil {

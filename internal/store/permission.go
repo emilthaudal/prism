@@ -64,13 +64,7 @@ func (s *Store) AddPromptOptions(session, question string, opts []QOption, links
 		}
 		ok = true
 		id, err = res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		if track.Valid {
-			return closeConfirmDuplicates(tx, track.Int64, s.now())
-		}
-		return nil
+		return err
 	})
 	return id, ok, err
 }
