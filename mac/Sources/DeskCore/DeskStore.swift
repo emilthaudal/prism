@@ -562,10 +562,14 @@ public final class DeskStore {
         notice = Notice(text: reply.status ?? "the desk is restarting", symbol: "arrow.clockwise")
     }
 
-    /// Marks a finished session seen when Emil opens it.
+    /// Marks a finished session seen when Emil opens or dismisses it. Its report leaves the board at once rather than
+    /// after the server's round trip; the server's upsert confirms it, and a failed send puts it back.
     public func opened(_ sessionID: String) async {
-        guard let s = snapshot.session(sessionID), s.isUnseenDone else { return }
-        await send(.seen(session: sessionID))
+        guard let i = snapshot.sessions.firstIndex(where: { $0.id == sessionID }), snapshot.sessions[i].isUnseenDone else { return }
+        snapshot.sessions[i].seenAt = now
+        if await send(.seen(session: sessionID)) == nil, let j = snapshot.sessions.firstIndex(where: { $0.id == sessionID }) {
+            snapshot.sessions[j].seenAt = nil
+        }
     }
 
     public func transcript(_ sessionID: String) async throws -> Transcript {

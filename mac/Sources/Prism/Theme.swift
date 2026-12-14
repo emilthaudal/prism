@@ -30,8 +30,8 @@ enum Motion {
     static let pour = Animation.snappy(duration: 0.24)
     /// Opacity alone.
     static let fade = Animation.easeOut(duration: 0.15)
-    /// An agent working: its dot's slow breath.
-    static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
+    /// An agent working: its dot's slow breath, full to faint and back (BreathingDot runs it on its own layer).
+    static let breathPeriod: TimeInterval = 3.2
     /// "Needs you" showing up, once.
     static let needsYou = Animation.smooth(duration: 0.4)
 
@@ -513,6 +513,76 @@ private struct SpinnerRing: NSViewRepresentable {
             let now = CACurrentMediaTime()
             spin.beginTime = ring.convertTime(now - now.truncatingRemainder(dividingBy: Motion.spinPeriod), from: nil)
             ring.add(spin, forKey: "spin")
+        }
+    }
+}
+
+/// The board's working mark: a dot that breathes between full and 35 % once every 3.2 s. Like the spinner it is a Core
+/// Animation animation on its own layer: as a SwiftUI `repeatForever` it made the app redraw the whole window's display
+/// list on every frame for as long as an agent worked, about two thirds of the main thread at 144 Hz, so every other
+/// change on the board missed frames. Under Reduce Motion it holds still.
+struct BreathingDot: View {
+    var color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        BreathingLayer(color: color, breathes: !reduce).frame(width: Theme.dotSize, height: Theme.dotSize)
+    }
+}
+
+private struct BreathingLayer: NSViewRepresentable {
+    var color: Color
+    var breathes: Bool
+
+    func makeNSView(context: Context) -> DotView { DotView() }
+
+    func updateNSView(_ view: DotView, context: Context) {
+        view.dot.backgroundColor = color.resolve(in: context.environment).cgColor
+        view.breathes = breathes
+    }
+
+    final class DotView: NSView {
+        let dot = CALayer()
+        var breathes = true { didSet { if breathes != oldValue { updateBreath() } } }
+
+        init() {
+            super.init(frame: .zero)
+            wantsLayer = true
+            layer?.addSublayer(dot)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            dot.frame = bounds
+            dot.cornerRadius = min(bounds.width, bounds.height) / 2
+            CATransaction.commit()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            updateBreath()
+        }
+
+        /// Every dot in step: each starts at the same phase of the media clock, as the spinners do.
+        private func updateBreath() {
+            dot.removeAnimation(forKey: "breath")
+            guard breathes, window != nil else { return }
+            let breath = CABasicAnimation(keyPath: "opacity")
+            breath.fromValue = 1
+            breath.toValue = 0.35
+            breath.duration = Motion.breathPeriod / 2
+            breath.autoreverses = true
+            breath.repeatCount = .infinity
+            breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            breath.isRemovedOnCompletion = false
+            let now = CACurrentMediaTime()
+            breath.beginTime = dot.convertTime(now - now.truncatingRemainder(dividingBy: Motion.breathPeriod), from: nil)
+            dot.add(breath, forKey: "breath")
         }
     }
 }

@@ -231,15 +231,10 @@ struct MilestoneCard: View {
 /// someone else or a PR stage or a watch, a short bar for a stalled track.
 struct HolderMark: View {
     var holder: Holder
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @State private var dim = false
-
     var body: some View {
         switch holder {
         case .you: StatusDiamond(color: Theme.question)
-        case .agent: Dot(color: Theme.done).opacity(dim && !reduce ? 0.35 : 1)
-            .animation(reduce ? nil : Motion.breathe, value: dim)
-            .onAppear { dim = true }
+        case .agent: BreathingDot(color: Theme.done)
         case .others, .stage, .watching: Dot(color: Theme.warn, hollow: true)
         case .stalled: StatusDash(color: Theme.warn)
         }

@@ -28,3 +28,30 @@ import Testing
         #expect(seen.readyToLand.map(\.id) == ["a"])
     }
 }
+
+@MainActor
+@Suite struct DismissReportTests {
+    private func loaded() async throws -> (DeskStore, ScriptedClient) {
+        let done = Session(id: "a", track: "1", status: "done", lastAnswer: "shipped")
+        let client = ScriptedClient(snapshots: [Snapshot(seq: 1, sessions: [done])], batches: [])
+        let store = DeskStore(client: client)
+        _ = try await store.syncOnce()
+        #expect(store.board.reports.map(\.id) == ["a"])
+        return (store, client)
+    }
+
+    @Test func aDismissedReportLeavesWithoutWaitingForTheServer() async throws {
+        let (store, client) = try await loaded()
+        await store.opened("a")
+        #expect(await client.actions == [.seen(session: "a")])
+        #expect(store.board.reports.isEmpty)
+    }
+
+    @Test func aDismissTheServerRefusedPutsTheReportBack() async throws {
+        let (store, client) = try await loaded()
+        await client.setFailure(.notRunning(path: "test"))
+        await store.opened("a")
+        #expect(store.board.reports.map(\.id) == ["a"])
+        #expect(store.notice?.isError == true)
+    }
+}

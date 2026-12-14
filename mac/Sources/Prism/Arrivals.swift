@@ -30,6 +30,8 @@ private struct Arrives: ViewModifier {
     func body(content: Content) -> some View {
         let hidden = arrivals.fade != nil && arrivals.fresh.contains(id) && !shown
         content
+            // The row moves as one piece when the list around it changes (see BoardGroup).
+            .geometryGroup()
             .offset(y: hidden ? arrivals.rise : 0)
             .animation(arrivals.rise > 0 ? Motion.arrive : nil, value: hidden)
             .opacity(hidden ? 0 : 1)

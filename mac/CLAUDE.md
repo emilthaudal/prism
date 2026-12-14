@@ -34,5 +34,10 @@ Prism is the desk's native window (renamed from Desk on 2026-11-25; the CLI keep
   and report cards, the composer, its question and option rows; `appear`/`disappear` per row button, by target). Run the binary on `big` with `--background --demo-script build/stress/big/replay.json` and count
   them: the replay's reports should add none to the board (EMI-504). The board reads `store.work`, the snapshot without
   the conversation; a board view that reads `store.snapshot` redraws on every chat message.
+- Nothing animates forever through SwiftUI (`repeatForever`, a `TimelineView` at frame rate): each frame re-renders the
+  whole window's display list on the main thread. The working spinner and the breathing dot are Core Animation layers
+  (`Spinner`, `BreathingDot`); an idle window should leave the main thread near 0 %, not ~64 % as the SwiftUI breath did.
+- Board rows move as one piece (`.geometryGroup()` in `BoardGroup` and `.arrives`): without it each text inside a row
+  animates its own frame, slides apart from its card and is set again on every frame of the move.
 - One spacing scale (`Space` in Theme.swift), native controls first, text never closer to a shape's edge than its corner
   radius.
