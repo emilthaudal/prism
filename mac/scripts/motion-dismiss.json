@@ -1,0 +1,189 @@
+{
+  "lead": 3,
+  "tail": 1.5,
+  "steps": [
+    {
+      "name": "decisions close, three reports wait",
+      "at": 0,
+      "do": "events",
+      "events": [
+        {
+          "op": "remove",
+          "kind": "question",
+          "value": {
+            "id": "D14"
+          }
+        },
+        {
+          "op": "remove",
+          "kind": "question",
+          "value": {
+            "id": "D15"
+          }
+        },
+        {
+          "op": "upsert",
+          "kind": "session",
+          "value": {
+            "id": "b25e44d1-7c8d-4e9f-8a1b-2c3d4e5f6a72",
+            "short": "b25e44d1",
+            "track": "121",
+            "parent": "c45dc3eb-5f0e-4d6a-9a8e-1b2c3d4e5f60",
+            "owner": "desk",
+            "host": "background",
+            "name": "queue-api",
+            "status": "done",
+            "waiting_for": "",
+            "activity": "",
+            "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+            "changes": {
+              "added": 14,
+              "removed": 14,
+              "files": 2,
+              "branch": "bun/queue-api",
+              "merged": false
+            },
+            "seen_at": null,
+            "updated_at": "2026-12-14T10:00:00Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "kind": "session",
+          "value": {
+            "id": "7a8b070e-2c1d-4e5f-9a0b-c1d2e3f4a5b6",
+            "short": "7a8b070e",
+            "track": "114",
+            "parent": "c45dc3eb-5f0e-4d6a-9a8e-1b2c3d4e5f60",
+            "owner": "desk",
+            "host": "background",
+            "name": "recipe-search",
+            "status": "done",
+            "waiting_for": "",
+            "activity": "",
+            "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+            "changes": {
+              "added": 212,
+              "removed": 40,
+              "files": 6,
+              "branch": "emi-377",
+              "merged": false
+            },
+            "seen_at": null,
+            "updated_at": "2026-12-14T10:01:00Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "kind": "session",
+          "value": {
+            "id": "9a1b2c3d-0e1f-4a2b-9c3d-5e6f7a8b9ca5",
+            "short": "9a1b2c3d",
+            "track": "108",
+            "parent": null,
+            "owner": "emil",
+            "host": "rex",
+            "name": "weekly-brief",
+            "status": "done",
+            "waiting_for": "",
+            "activity": "",
+            "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+            "changes": null,
+            "seen_at": null,
+            "updated_at": "2026-12-14T10:02:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dismiss report weekly-brief",
+      "at": 1.5,
+      "do": "event",
+      "expect": 0.2,
+      "event": {
+        "op": "upsert",
+        "kind": "session",
+        "value": {
+          "id": "9a1b2c3d-0e1f-4a2b-9c3d-5e6f7a8b9ca5",
+          "short": "9a1b2c3d",
+          "track": "108",
+          "parent": null,
+          "owner": "emil",
+          "host": "rex",
+          "name": "weekly-brief",
+          "status": "done",
+          "waiting_for": "",
+          "activity": "",
+          "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+          "changes": null,
+          "seen_at": "2026-12-14T11:00:00Z",
+          "updated_at": "2026-12-14T10:02:00Z"
+        }
+      }
+    },
+    {
+      "name": "dismiss report recipe-search",
+      "at": 3,
+      "do": "event",
+      "expect": 0.2,
+      "event": {
+        "op": "upsert",
+        "kind": "session",
+        "value": {
+          "id": "7a8b070e-2c1d-4e5f-9a0b-c1d2e3f4a5b6",
+          "short": "7a8b070e",
+          "track": "114",
+          "parent": "c45dc3eb-5f0e-4d6a-9a8e-1b2c3d4e5f60",
+          "owner": "desk",
+          "host": "background",
+          "name": "recipe-search",
+          "status": "done",
+          "waiting_for": "",
+          "activity": "",
+          "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+          "changes": {
+            "added": 212,
+            "removed": 40,
+            "files": 6,
+            "branch": "emi-377",
+            "merged": false
+          },
+          "seen_at": "2026-12-14T11:00:00Z",
+          "updated_at": "2026-12-14T10:01:00Z"
+        }
+      }
+    },
+    {
+      "name": "dismiss report queue-api",
+      "at": 4.5,
+      "do": "event",
+      "expect": 0.2,
+      "event": {
+        "op": "upsert",
+        "kind": "session",
+        "value": {
+          "id": "b25e44d1-7c8d-4e9f-8a1b-2c3d4e5f6a72",
+          "short": "b25e44d1",
+          "track": "121",
+          "parent": "c45dc3eb-5f0e-4d6a-9a8e-1b2c3d4e5f60",
+          "owner": "desk",
+          "host": "background",
+          "name": "queue-api",
+          "status": "done",
+          "waiting_for": "",
+          "activity": "",
+          "last_answer": "I merged #957 through Conveyor, and the master pipeline is now building it; at 12:50 I request the staging hold, then production once master smoke tests pass.\n\n- **Merge:** #957 was approved with all checks green and no code freeze on orders-service. It went in at 11:22 as bd12241.\n- **Pipeline:** the build jobs are still running, so the staging hold isn't in Conveyor's list yet.",
+          "changes": {
+            "added": 14,
+            "removed": 14,
+            "files": 2,
+            "branch": "bun/queue-api",
+            "merged": false
+          },
+          "seen_at": "2026-12-14T11:00:00Z",
+          "updated_at": "2026-12-14T10:00:00Z"
+        }
+      }
+    }
+  ]
+}

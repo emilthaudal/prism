@@ -16,6 +16,9 @@ Prism is the desk's native window (renamed from Desk on 2026-11-25; the CLI keep
 - `make motion` plays `scripts/motion-sample.json` on the fixture, films the window in the background with
   ScreenCaptureKit and fails on a step that hitches, plays twice or shows doubles (docs/motion.md). Run it before and
   after a motion change.
+- `make perf` plays every motion scenario against the display's frame budget (6.9 ms at 144 Hz) and prints each step's
+  main-thread work: the update before its first frame (two frames at most) and the longest spell while it moves (one
+  frame at most). See docs/motion.md, "Frame budget". The goal is that every scenario passes.
 - `make motion-composer` plays loading, answering, Undo and sending a decision in the composer (EMI-461).
 - `make motion-arrive` plays the arrival and leaving scenarios on a longer fixture (docs/motion.md); `Motion` in Theme.swift holds the
   animation tokens and nothing else in `Sources/Prism` should write an animation literal.

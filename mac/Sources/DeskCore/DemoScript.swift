@@ -23,12 +23,14 @@ public struct DemoScript: Decodable, Equatable, Sendable {
         public var lateFrames: Int?
         /// The longest the step may take on screen in milliseconds; nil allows `expect` plus two 60 Hz frames.
         public var maxMs: Double?
+        /// The longest the step's own update may hold the main thread, in milliseconds (`Timings.Step.maxUpdateMs`).
+        public var maxUpdateMs: Double?
         /// Plays the action again this many seconds later inside the same step, as a change that fires twice would.
         public var again: Double?
         /// `make ui-check`: takes a still of the window under this name once the action has settled.
         public var shot: String?
 
-        private enum CodingKeys: String, CodingKey { case name, at, `do`, event, events, direction, question, option, track, mode, fold, target, field, item, text, entry, expect, continuous, crossfade, lateFrames, maxMs, again, shot }
+        private enum CodingKeys: String, CodingKey { case name, at, `do`, event, events, direction, question, option, track, mode, fold, target, field, item, text, entry, expect, continuous, crossfade, lateFrames, maxMs, maxUpdateMs, again, shot }
 
         public init(name: String, at: Double, action: Action, expect: Double? = nil, continuous: Bool = false, crossfade: Bool = false, lateFrames: Int? = nil, maxMs: Double? = nil, again: Double? = nil, shot: String? = nil) {
             self.name = name
@@ -52,6 +54,7 @@ public struct DemoScript: Decodable, Equatable, Sendable {
             crossfade = try c.decodeIfPresent(Bool.self, forKey: .crossfade) ?? false
             lateFrames = try c.decodeIfPresent(Int.self, forKey: .lateFrames)
             maxMs = try c.decodeIfPresent(Double.self, forKey: .maxMs)
+            maxUpdateMs = try c.decodeIfPresent(Double.self, forKey: .maxUpdateMs)
             again = try c.decodeIfPresent(Double.self, forKey: .again)
             shot = try c.decodeIfPresent(String.self, forKey: .shot)
             switch try c.decode(String.self, forKey: .do) {

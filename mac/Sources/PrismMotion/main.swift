@@ -88,9 +88,10 @@ func record(pid: Int32, dir: URL) async throws {
     _ = CGMainDisplayID()
     let fm = FileManager.default
     var window: SCWindow?
-    for _ in 0..<50 where window == nil {
+    // A freshly signed app can take several seconds to show its window, and shows it small before its first layout.
+    for _ in 0..<150 where window == nil {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        window = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 }
+        window = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width >= 200 && $0.frame.height >= 200 }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
         if window == nil { try await Task.sleep(for: .milliseconds(200)) }
     }
@@ -158,6 +159,9 @@ func check(dir: URL, detail: Bool) throws -> MotionCheck.Report {
     let recorded = recording.frames.filter { !$0.idle && $0.t >= timings.leadStart }
     let span = (recorded.last?.t ?? 0) - (recorded.first?.t ?? 0)
     print(String(format: "app frames %.0f fps · recorded %d frames (%.0f fps while changing or not)%@", fps, recorded.count, span > 0 ? Double(recorded.count) / span : 0, timings.reduceMotion ? " · Reduce Motion on" : ""))
+    if let idle = report.idleBusy, let frame = report.frameInterval {
+        print(String(format: "display %.0f Hz (frame budget %.1f ms) · main thread busy %.1f %% while idle", 1 / frame, frame * 1000, idle * 100))
+    }
     report.lines.forEach { print($0) }
     if detail {
         let leadLate = MotionCheck().missedFrames(timings).filter { $0.at < (timings.steps.first?.start ?? timings.end) }.map(\.by)
