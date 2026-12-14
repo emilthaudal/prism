@@ -96,6 +96,11 @@ func resumeCmd(args []string, out io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("no card for %q", name)
 		}
+		// Whoever asks, the desk included: a pane would run the session beside its background
+		// process (14 Dec: the desk resumed three of its own tracks into Rex after a restart).
+		if deskRuns(c) {
+			return fmt.Errorf("refused: %s is %s; the desk reaches it with tracks send, and tracks rex %s takes it over", name, deskRunsDetail, name)
+		}
 		cards = []*Card{c}
 	}
 	if !dry {
