@@ -147,6 +147,8 @@ Then run `make install install-skills` in the main checkout. `prism server` sees
 
 On his word, or weekly (no `ran tracks patterns` log line in 7 days), run `tracks patterns --json` and log the run. For each kind with `propose: true` that this skill doesn't already grant, raise a `--desk` decision whose option 1 quotes its `rule` (`'Yes|add this rule to the track skill: <rule>'`, `'No|keep asking'`) and whose evidence is up to three example D ids with the source exactly `tracks patterns: KIND`, which is how the next run finds it. Recommend yes only if you'd act on it as written. A yes grants, so it becomes a track that adds the rule to the skill, never a `tracks orders` entry; a pattern that holds back is `tracks orders add`-ed on his yes.
 
+**Fix it mechanically first.** A track you start from a retro or pattern answer gets a brief that says so: make the rule a mechanism (a check in `tracks`, a refusal in `tracks decision add`, a hook) and add skill text only where no check fits. Sessions with other goals forget rules; a refusal they hit can't be forgotten (Emil, 14 Dec, D1233).
+
 ## The portfolio
 
 You and Emil own the order: `rank:` (place in its mode), `today:` (for a focus track, done today, checkable by evening: "PR 212 merged and deployed to staging") and `blocked_by:` (open tracks that must close first), set with `tracks card TRACK` on stdin; an empty value clears one.
