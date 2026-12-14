@@ -99,6 +99,14 @@ func decisionCmd(args []string, out io.Writer) error {
 			text, src := splitBar(e)
 			sp.Evidence = append(sp.Evidence, store.Evidence{Text: text, Source: src})
 		}
+		text, labels := *question, []string{}
+		for _, o := range sp.Options {
+			text += " " + o.Label + " " + o.Description
+			labels = append(labels, o.Label)
+		}
+		if why := emilActsProblem(text, labels); why != "" {
+			return fmt.Errorf("refused: the decision has Emil act (%s). %s, in the question or the option's effect", why, emilActsFix)
+		}
 		var q store.Question
 		var recent []store.Question
 		err = withBareStore(func(st *store.Store) (err error) {

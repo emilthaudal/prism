@@ -373,3 +373,23 @@ func TestBindMakesTheCardAndRecordsTheSession(t *testing.T) {
 		t.Errorf("bind changed more than rex_session:\n%s", readCard("x"))
 	}
 }
+
+func TestEmilActsProblem(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		labels []string
+		found  bool
+	}{
+		{"Emil installs main now? install: Emil runs make install", []string{"install", "not now"}, true},  // D1228
+		{"PR 676 duplicates PR 679.", []string{"Emil closes it", "keep it open"}, false},                   // label only, checked via text below
+		{"PR 676 duplicates PR 679. Emil closes it", []string{"Emil closes it", "keep it open"}, true},     // D900
+		{"Sessions record PRs once settings.json has the hook. Steps:", []string{"done", "not now"}, true}, // D1164
+		{"auto mode refused the edit; Emil edits settings.json", []string{"done", "not now"}, false},       // reason given
+		{"Emil signs in to AWS SSO; the session waits.", []string{"done", "not now"}, false},               // sign-in is his
+		{"Emil deploys #348 through Conveyor; lai-523 sends the test request", []string{"yes", "no"}, false},
+	} {
+		if got := emilActsProblem(c.text, c.labels) != ""; got != c.found {
+			t.Errorf("emilActsProblem(%q, %q) = %v, want %v", c.text, c.labels, got, c.found)
+		}
+	}
+}

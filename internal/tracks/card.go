@@ -73,8 +73,46 @@ func askNotes(u *cardUpdate, asks []string, out io.Writer) {
 		case p.Recommended == 0:
 			fmt.Fprintf(out, "note: ask %d's Recommend: picks none of its options. Start it with the option's number: Recommend: N, because ….\n", i+1)
 		}
+		if why := emilActsProblem(a, optionLabels(p.Options)); why != "" {
+			fmt.Fprintf(out, "note: ask %d has Emil act (%s). %s.\n", i+1, why, emilActsFix)
+		}
 	}
 }
+
+// emilActs and actReason find an ask that hands Emil an action with no word on why the agent
+// can't take it (D900, D1098, D1164, D1228: he answered "you do it"). An option labelled done
+// is one too (D1164: steps for Emil, options done|not now). tracks card notes it; tracks
+// decision add refuses it, since the desk can rewrite before Emil sees it.
+var (
+	emilActs  = regexp.MustCompile(`\bEmil (runs|installs|closes|edits|adds|removes|deletes|restarts|copies|pastes|opens|does|types)\b`)
+	actReason = regexp.MustCompile(`(?i)refused|blocked|sign[ -]?in|password|2fa|permission|grant|only Emil|can't|cannot|no access`)
+)
+
+// emilActsProblem says what in an ask has Emil act with no reason why the agent can't, else "".
+func emilActsProblem(text string, labels []string) string {
+	if actReason.MatchString(text) {
+		return ""
+	}
+	if m := emilActs.FindString(text); m != "" {
+		return fmt.Sprintf("%q", m)
+	}
+	for _, l := range labels {
+		if strings.EqualFold(strings.TrimSpace(l), "done") {
+			return "an option done"
+		}
+	}
+	return ""
+}
+
+func optionLabels(os []store.QOption) []string {
+	ls := make([]string, len(os))
+	for i, o := range os {
+		ls[i] = o.Label
+	}
+	return ls
+}
+
+const emilActsFix = "If the tier, a standing order or ~/.claude/CLAUDE.md lets the agent do it, do it instead; else name what stops the agent (auto mode refused it, a sign-in, a permission grant), or ask for the go-ahead for the agent to do it"
 
 // splitNames reads a list of track names separated by commas or spaces.
 func splitNames(s string) []string {
