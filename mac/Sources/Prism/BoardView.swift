@@ -53,7 +53,7 @@ struct BoardView: View {
                         StagedBar(store: store, dialog: dialog).padding(.leading, Space.m)
                     }
                     ForEach(loose) { q in
-                        QuestionCard(store: store, question: q, track: s.track(q.track), session: s.session(q.session), selected: q.id == active, now: now) { model.pick(q.id) }
+                        QuestionCard(store: store, question: q, track: s.track(q.track), session: s.session(q.session), selected: q.id == active, now: now) { model.pick(q.id) }.equatable()
                             .arrives(q.id)
                     }
                 }
@@ -68,7 +68,7 @@ struct BoardView: View {
                     SectionHeading("Reports", count: board.reports.count)
                     BoardGroup {
                         ForEach(board.reports) { session in
-                            DoneReport(store: store, session: session) { model.selection = .session(session.id) }
+                            DoneReport(store: store, session: session) { model.selection = .session(session.id) }.equatable()
                                 .arrives(session.id)
                         }
                     }
@@ -85,7 +85,7 @@ struct BoardView: View {
                     if landedOpen {
                         VStack(spacing: Space.xs) {
                             ForEach(board.landed) { session in
-                                LaneRow(session: session, detail: session.changes?.branch ?? "merged", dismiss: { store.dismissLanded([session.id]) })
+                                LaneRow(session: session, detail: session.changes?.branch ?? "merged", dismiss: { store.dismissLanded([session.id]) }).equatable()
                                     .arrives(session.id)
                             }
                         }

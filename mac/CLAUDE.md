@@ -40,6 +40,11 @@ Prism is the desk's native window (renamed from Desk on 2026-11-25; the CLI keep
 - Nothing animates forever through SwiftUI (`repeatForever`, a `TimelineView` at frame rate): each frame re-renders the
   whole window's display list on the main thread. The working spinner and the breathing dot are Core Animation layers
   (`Spinner`, `BreathingDot`); an idle window should leave the main thread near 0 %, not ~64 % as the SwiftUI breath did.
+- A view reads the narrowest part of the store that it shows: `conversation`, `questions`, `tracks`, `needsYou`, `readyToLand`
+  and `boardSummary` are each set only when they change, while `work` and `snapshot` change with every session's activity line
+  (several times a second while agents work). Cards and rows that take a closure conform to Equatable in
+  EquatableCards.swift and are built with `.equatable()`; compare `now` to the minute, since `store.now` is the clock.
+  Each split-view column sits in `FillColumn`, so AppKit's minimum-size query measures nothing.
 - Board rows move as one piece (`.geometryGroup()` in `BoardGroup` and `.arrives`): without it each text inside a row
   animates its own frame, slides apart from its card and is set again on every frame of the move.
 - One spacing scale (`Space` in Theme.swift), native controls first, text never closer to a shape's edge than its corner

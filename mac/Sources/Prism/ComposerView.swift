@@ -12,9 +12,9 @@ struct ComposerView: View {
 
     var body: some View {
         let _ = BodyProbe.hit("composer")
-        let s = store.snapshot
-        let open = Board(s).needsYou
-        let active = model.activeQuestion(in: s)
+        // The store's questions, not the snapshot: a session's activity line leaves the composer alone.
+        let open = store.needsYou
+        let active = model.activeQuestion(in: store)
         let dialog = active.map { store.dialog(of: $0) } ?? []
         // One decision pours; a track's dialog of several keeps its own answer fields and the message field under it.
         let single = dialog.count == 1 ? active : nil
@@ -200,8 +200,7 @@ struct DecisionDialog: View {
     @State private var listHeight: CGFloat = 0
 
     var body: some View {
-        let s = store.snapshot
-        let track = questions.first?.track.flatMap { s.track($0)?.name }
+        let track = questions.first?.track.flatMap { store.track($0)?.name }
         let batch = questions.lazy.compactMap { store.answers.batch(containing: $0.id) }.first
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
@@ -294,7 +293,7 @@ struct QuestionComposer: View {
             }
             .padding(.horizontal, Space.s)
             if let notice = store.notice, notice.isQuiet, notice.questionID == question.id {
-                AskedLine(track: question.track.flatMap { store.snapshot.track($0)?.name } ?? question.id)
+                AskedLine(track: question.track.flatMap { store.track($0)?.name } ?? question.id)
                     .padding(.horizontal, Space.s)
             }
             if let pending = store.answers.pending(for: question.id) {
@@ -603,7 +602,7 @@ struct StagedBar: View {
                 Image(systemName: "tray.and.arrow.up").foregroundStyle(Theme.ink2)
                 // The board's column is narrow: the short form rather than a wrap beside the button.
                 ViewThatFits(in: .horizontal) {
-                    Text("\(count) staged, \(store.snapshot.openQuestions.filter { $0.dialog == dialog }.count - count) not answered yet")
+                    Text("\(count) staged, \(store.questions.filter { $0.isOpen && $0.dialog == dialog }.count - count) not answered yet")
                     Text("\(count) staged")
                 }
                 .lineLimit(1)

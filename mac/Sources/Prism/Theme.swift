@@ -762,3 +762,22 @@ extension DeskStore {
     /// The sidebar's ideal width for the tracks' names.
     var sidebarIdealWidth: CGFloat { Theme.sidebarIdealWidth(names: trackNames) }
 }
+
+/// A column's content that fills what it is offered and asks for a fixed minimum. AppKit asks each column's hosting
+/// view for its minimum size on every update; without this SwiftUI measures every card and line in the column to answer.
+struct FillColumn: Layout {
+    var minWidth: CGFloat = 0
+    var minHeight: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: max(proposal.width ?? minWidth, minWidth), height: max(proposal.height ?? minHeight, minHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews { view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+
+    // A column has no baseline to align: the default asks every child where its own is, which lays the column out.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
+}

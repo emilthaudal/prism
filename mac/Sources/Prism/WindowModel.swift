@@ -148,6 +148,28 @@ final class WindowModel {
         }
     }
 
+    /// The session the middle column shows, reading the store's sessions only when one is selected: the conversation
+    /// and the composer stay still while a session's activity changes.
+    func session(in store: DeskStore) -> Session? {
+        switch selection {
+        case .desk, nil: nil
+        default: session(in: store.work)
+        }
+    }
+
+    /// activeQuestion(in:) from the store's parts, so that on the desk it reads no session.
+    func activeQuestion(in store: DeskStore) -> Question? {
+        if let id = pickedQuestion, let q = store.question(id), q.isOpen { return q }
+        if questionDismissed { return nil }
+        switch selection {
+        case .desk, nil:
+            return store.needsYou.first
+        case .track, .session:
+            guard let session = session(in: store) else { return nil }
+            return store.questions.first { $0.isOpen && $0.session == session.id }
+        }
+    }
+
     /// The question enter, 1–9 and the composer answer.
     func activeQuestion(in s: Snapshot) -> Question? {
         if let id = pickedQuestion, let q = s.question(id), q.isOpen { return q }
@@ -164,7 +186,7 @@ final class WindowModel {
     /// The question 1–9, enter, space and m act on: in a track's dialog, the first one still undecided, so answering
     /// one moves the keys on to the next.
     func keyedQuestion(_ store: DeskStore) -> Question? {
-        activeQuestion(in: store.snapshot).map(store.nextUndecided)
+        activeQuestion(in: store).map(store.nextUndecided)
     }
 
     func pick(_ question: String) {

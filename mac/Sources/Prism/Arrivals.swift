@@ -77,7 +77,8 @@ struct ArrivalScroll<Content: View>: View {
     @State private var position = ScrollPosition()
     /// How far down the content the view's top edge is, 0 to 1, so a jump knows which side it comes from. Read from the
     /// geometry, not scroll targets: a lazy stack laid out as scroll targets kept every row the 200-entry cap dropped.
-    @State private var topFraction: Double?
+    /// Held in a box, not state: it changes on every scrolled frame and only a jump reads it, so it re-runs nothing.
+    @State private var top = TopFraction()
 
     var body: some View {
         let animate = windowVisible && pinned && !before.isEmpty
@@ -108,7 +109,7 @@ struct ArrivalScroll<Content: View>: View {
             before = new
         }
         .onScrollGeometryChange(for: Double.self) { $0.contentSize.height > 0 ? $0.visibleRect.minY / $0.contentSize.height : 0 } action: { _, top in
-            topFraction = top
+            self.top.value = top
         }
         .onChange(of: jumpRequest) { _, request in
             guard let request else { return }
@@ -136,7 +137,7 @@ struct ArrivalScroll<Content: View>: View {
 
     /// The entry at the view's top edge, estimated from how far down the content it is.
     private var topIndex: Int? {
-        topFraction.map { min(max(Int($0 * Double(ids.count)), 0), max(ids.count - 1, 0)) }
+        top.value.map { min(max(Int($0 * Double(ids.count)), 0), max(ids.count - 1, 0)) }
     }
 
     /// Animates `scroll` with the settle token, first skipping to within `Settle.run` entries of `to` when it is farther
@@ -151,4 +152,9 @@ struct ArrivalScroll<Content: View>: View {
         // The skip has to be drawn before the settle starts from it; the next turn of the run loop is too soon.
         DispatchQueue.main.asyncAfter(deadline: .now() + Settle.skipFrame) { withAnimation(animation, scroll) }
     }
+}
+
+/// Where the view's top edge is, kept out of SwiftUI's change tracking.
+private final class TopFraction {
+    var value: Double?
 }

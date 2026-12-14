@@ -12,11 +12,12 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        let s = store.snapshot
+        // The work, not the snapshot: a message in the chat leaves the sidebar alone. The desk's row reads the desk.
+        let s = store.work
         let sidebar = Sidebar(s)
         let now = store.now
         List(selection: $model.selection) {
-            DeskRow(desk: s.desk, children: sidebar.deskSessions.count)
+            DeskRowLive(store: store, children: sidebar.deskSessions.count)
                 .modifier(ScriptedShade(id: "row:desk", model: model, item: .desk))
                 .tag(SidebarItem.desk)
             ForEach(sidebar.deskSessions) { item in sessionRows(item, now: now) }
@@ -64,7 +65,7 @@ struct SidebarView: View {
         .onChange(of: model.selection) { _, item in
             model.pickedQuestion = nil
             model.questionDismissed = false
-            if let session = model.session(in: store.snapshot) {
+            if let session = model.session(in: store) {
                 Task { await store.opened(session.id) }
             }
             _ = item
@@ -79,7 +80,7 @@ struct SidebarView: View {
     private func rows(_ section: SidebarSection, _ s: Snapshot, now: Date) -> some View {
         ForEach(section.tracks) { row in
             let expanded = folds.isExpanded(row)
-            TrackRow(row: row, expanded: expanded, now: now) { toggle(row) }
+            TrackRow(row: row, expanded: expanded, now: now) { toggle(row) }.equatable()
             .modifier(ScriptedShade(id: "row:track:\(row.id)", model: model, item: .track(row.id)))
             .tag(SidebarItem.track(row.id))
             .contextMenu { TrackMenu(store: store, row: row) }
@@ -94,7 +95,7 @@ struct SidebarView: View {
     /// A session's row with its subagents one level further in, joined to its track by tree lines in the lane colour.
     @ViewBuilder
     private func sessionRows(_ item: SidebarSession, now: Date, lane: Color? = nil, track: String? = nil, last: Bool = true) -> some View {
-        SessionRow(item: item, now: now, lane: lane, track: track)
+        SessionRow(item: item, now: now, lane: lane, track: track).equatable()
             .padding(.leading, Theme.childIndent)
             .modifier(TreeLines(color: lane, place: TreePlace(depth: 1, last: last, hasChildren: !item.subagents.isEmpty)))
             // After the indent, so the shade spans the row as the list's highlight does.
@@ -424,4 +425,12 @@ struct WaitingHeader: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Waiting on you: \(count)")
     }
+}
+
+/// The desk's row, reading the desk's status in its own body.
+private struct DeskRowLive: View {
+    var store: DeskStore
+    var children: Int
+
+    var body: some View { DeskRow(desk: store.snapshot.desk, children: children) }
 }
