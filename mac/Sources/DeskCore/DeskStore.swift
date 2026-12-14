@@ -69,11 +69,15 @@ public final class DeskStore {
             boardCache = nil
             let open = Sidebar(work).lanes
             if open != lanes { lanes = open }
+            let names = work.tracks.map(\.name)
+            if names != trackNames { trackNames = names }
             if !work.sessions.isEmpty, dismissedLanded.pruned(to: work.sessions.map(\.id)) != dismissedLanded { dismissedLanded = dismissedLanded.pruned(to: work.sessions.map(\.id)) }
         }
     }
     /// Each open track's lane colour, by board order: what sidebar, board and conversation draw.
     public private(set) var lanes = Lanes()
+    /// The tracks' names, set only when one changes: the window sizes its sidebar from them without reading the snapshot.
+    public private(set) var trackNames: [String] = []
     /// The landed sessions Emil cleared from the board.
     public private(set) var dismissedLanded = LandedDismissals() {
         didSet {

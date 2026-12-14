@@ -757,3 +757,8 @@ struct KeyHint: View {
             .opacity(live ? 1 : 0.55)
     }
 }
+
+extension DeskStore {
+    /// The sidebar's ideal width for the tracks' names.
+    var sidebarIdealWidth: CGFloat { Theme.sidebarIdealWidth(names: trackNames) }
+}

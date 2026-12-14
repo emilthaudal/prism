@@ -7,14 +7,16 @@ struct DeskWindow: View {
     var model: WindowModel
     var fixture: Bool
 
+    // The root reads no snapshot: a change it read re-ran the split view, the inspector, the toolbar and the window's
+    // sizing on every change of every kind, about 40 ms of the main thread for a session's activity line.
     var body: some View {
         @Bindable var model = model
-        let board = store.board
         NavigationSplitView(columnVisibility: Binding(get: { model.overview ? .detailOnly : model.columns }, set: { if !model.overview { model.columns = $0 } })) {
             SidebarView(store: store, model: model)
-                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: Theme.sidebarIdealWidth(names: store.snapshot.tracks.map(\.name)), max: Theme.sidebarMaxWidth)
+                .navigationSplitViewColumnWidth(min: Theme.sidebarMinWidth, ideal: store.sidebarIdealWidth, max: Theme.sidebarMaxWidth)
         } detail: {
             MiddleColumn(store: store, model: model)
+                .modifier(WindowTitle(store: store, model: model, fixture: fixture))
                 // The conversation sits on paper over the wall; the wall runs on under the sidebar's and board's glass.
                 .background { PrismWall().ignoresSafeArea().overlay(Theme.paper.ignoresSafeArea()).backgroundExtensionEffect() }
                 .overlay {
@@ -26,15 +28,13 @@ struct DeskWindow: View {
                 }
                 .animation(Motion.fade, value: model.overview)
                 .inspector(isPresented: Binding(get: { model.boardShown && !model.overview }, set: { model.boardShown = $0 })) {
-                    BoardView(store: store, model: model, board: board)
+                    BoardColumn(store: store, model: model)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.boardWidth = $0 }
                         .onDisappear { model.boardWidth = 0 }
                         .background { PrismWall().ignoresSafeArea().overlay(Theme.glass.ignoresSafeArea()) }
                         .inspectorColumnWidth(min: Theme.boardMinWidth, ideal: Theme.boardIdealWidth, max: 900)
                 }
         }
-        .navigationTitle(title)
-        .navigationSubtitle(subtitle(board))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -57,6 +57,28 @@ struct DeskWindow: View {
     }
 
     @State private var windowSize: CGSize = .zero
+}
+
+/// The board with the store's board, read here rather than in the window's root.
+private struct BoardColumn: View {
+    var store: DeskStore
+    var model: WindowModel
+
+    var body: some View { BoardView(store: store, model: model, board: store.board) }
+}
+
+/// The window's title and subtitle: what is selected, else the board's summary. Their own view, so a snapshot change
+/// re-runs this and not the window's root.
+private struct WindowTitle: ViewModifier {
+    var store: DeskStore
+    var model: WindowModel
+    var fixture: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationSubtitle(subtitle(store.board))
+    }
 
     private var title: String {
         guard let s = model.session(in: store.snapshot) else {
