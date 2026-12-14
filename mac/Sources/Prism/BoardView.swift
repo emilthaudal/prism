@@ -238,7 +238,10 @@ struct BoardGroup<Content: View>: View {
             Group(subviews: content) { rows in
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     if i > 0 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, Theme.boardCardPadding) }
-                    row
+                    // One piece as the board moves: the row settles at its new place as a whole, instead of each text,
+                    // label and button inside it animating its own frame (which slid them apart and set every line again
+                    // on each frame of the move).
+                    row.geometryGroup()
                 }
             }
         }
