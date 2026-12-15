@@ -120,6 +120,12 @@ func decisionCmd(args []string, out io.Writer) error {
 			return fmt.Errorf("refused: %w", err)
 		}
 		fmt.Fprintln(out, decisionLabel(q.ID))
+		for _, e := range sp.Evidence {
+			text += " " + e.Text
+		}
+		if why := noCauseProblem(*question, text); why != "" {
+			fmt.Fprintf(out, "note: %s is about bad data or stuck work (%q) and names no cause. %s. Close it and raise it again.\n", decisionLabel(q.ID), why, noCauseFix)
+		}
 		// D884: a re-ask that ignored an answer from a minute before. Show the track's recent
 		// answers so the asker acts on one, or names it and what changed.
 		for _, a := range recent {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // questionsSchema is the schema that keyed a question to the card ask it mirrors.
@@ -710,13 +711,30 @@ func numberedOptions(q string, refs []Attachment) ([]QOption, []Attachment) {
 		if label == "" {
 			return nil, nil
 		}
-		o := QOption{Label: clip(label, maxLabelRunes)}
+		o := askOption(label)
 		if len(got) > 0 {
 			o.Attachment, spare = &got[0], append(spare, got[1:]...)
 		}
 		out = append(out, o)
 	}
 	return out, spare
+}
+
+// askOption is a numbered option as a label and, when it is too long for one, the rest as its
+// description, so the effect an ask spells out still reaches Emil (D1284 lost all three).
+func askOption(s string) QOption {
+	if utf8.RuneCountInString(s) <= maxLabelRunes {
+		return QOption{Label: s}
+	}
+	for _, sep := range []string{": ", " ("} {
+		if a, b, ok := strings.Cut(s, sep); ok && utf8.RuneCountInString(a) <= maxLabelRunes {
+			if sep == " (" {
+				b = strings.TrimSuffix(b, ")")
+			}
+			return QOption{Label: a, Description: b}
+		}
+	}
+	return QOption{Label: clip(s, maxLabelRunes), Description: s}
 }
 
 var (
