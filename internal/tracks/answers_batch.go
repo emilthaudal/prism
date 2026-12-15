@@ -100,6 +100,8 @@ func answerBatch(items []batchAnswer, by string) (status string, queued bool, er
 			return "", false, fmt.Errorf("%s is in the batch twice", decisionLabel(it.ID))
 		case !q.Open():
 			return "", false, fmt.Errorf("%s: %w", decisionLabel(q.ID), store.ErrQuestionClosed)
+		case q.Discussing():
+			return "", false, fmt.Errorf("%s: %w", decisionLabel(q.ID), store.ErrDiscussing)
 		case isHookPrompt(q):
 			return "", false, fmt.Errorf("%s is a session's prompt: answer it on its own", decisionLabel(q.ID))
 		case askerKey(q) != askerKey(qs[0]):
@@ -173,6 +175,8 @@ func askQuestion(id int64, words string, showOptions bool, toDesk func(string) e
 	switch {
 	case !q.Open():
 		return "", false, store.ErrQuestionClosed
+	case q.Discussing():
+		return "", false, store.ErrDiscussing
 	case isHookPrompt(q):
 		return "", false, fmt.Errorf("%s is a session's prompt: there is no one to ask", decisionLabel(id))
 	case showOptions && len(q.Options) == 0:

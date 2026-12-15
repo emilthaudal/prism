@@ -88,7 +88,7 @@ func senderFor(s store.Session) string {
 // reaches a session the desk runs: it is delivered when the session's cursor passes it.
 func postTo(s store.Session, from, kind, text string, questions []int64) (store.Message, error) {
 	label := sessionLabel(s.Track, s.Name, s.ID)
-	if s.Owner == "emil" && !emilsHand() {
+	if s.Owner == "emil" && from != "system" && !emilsHand() {
 		return store.Message{}, fmt.Errorf("refused: %s is Emil's", label)
 	}
 	// A row for a session a fresh one replaced goes to the fresh one (store.Post).

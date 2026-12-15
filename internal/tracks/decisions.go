@@ -470,6 +470,9 @@ func answerQuestionQueued(id int64, option int, words, by, hint string) (status 
 	if !q.Open() {
 		return "", false, store.ErrQuestionClosed
 	}
+	if q.Discussing() {
+		return "", false, store.ErrDiscussing
+	}
 	if isPermission(q) {
 		status, err := answerPermission(q, option, words, by)
 		return status, false, err

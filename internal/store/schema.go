@@ -1,6 +1,6 @@
 package store
 
-const schemaVersion = headlineSchema
+const schemaVersion = discussSchema
 
 const schema = `
 CREATE TABLE IF NOT EXISTS tracks (
@@ -157,7 +157,8 @@ CREATE TABLE IF NOT EXISTS questions (
   delivered_at  TEXT,
   closed_at     TEXT,
   control       TEXT NOT NULL DEFAULT '',
-  message_id    INTEGER
+  message_id    INTEGER,
+  discussing_at TEXT
 );
 CREATE TABLE IF NOT EXISTS messages (
   id           INTEGER PRIMARY KEY,

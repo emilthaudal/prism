@@ -82,6 +82,8 @@ type Question struct {
 	AnsweredBy            string
 	AnsweredAt            time.Time
 	DeliveredAt, ClosedAt time.Time
+	// DiscussingAt is when Emil started discussing it with its track, zero when he is not.
+	DiscussingAt time.Time
 	// Control is how the answer was read: a control kind (ControlKinds), "words" for an answer
 	// delivered as words, "unsure" when the reader could not tell; "" when nobody read it.
 	Control string
@@ -124,16 +126,16 @@ type QuestionSpec struct {
 
 const questionCols = `q.id, COALESCE(t.name, ''), COALESCE(q.track_id, 0), COALESCE(q.session_id, ''), q.from_kind, q.question,
   q.options, COALESCE(q.recommended, 0), q.recommendation, q.evidence, q.links, COALESCE(q.ask_id, 0), q.created_at,
-  COALESCE(q.answer_option, 0), q.answer_text, q.answered_by, q.answered_at, q.delivered_at, q.closed_at, q.attachments, q.control`
+  COALESCE(q.answer_option, 0), q.answer_text, q.answered_by, q.answered_at, q.delivered_at, q.closed_at, q.attachments, q.control, q.discussing_at`
 
 const questionFrom = ` FROM questions q LEFT JOIN tracks t ON t.id = q.track_id`
 
 func scanQuestion(r scanner) (Question, error) {
 	var q Question
 	var opts, ev, links, att string
-	var created, answered, delivered, closed sql.NullString
+	var created, answered, delivered, closed, discussed sql.NullString
 	err := r.Scan(&q.ID, &q.Track, &q.TrackID, &q.SessionID, &q.From, &q.Question, &opts, &q.Recommended, &q.Recommendation,
-		&ev, &links, &q.AskID, &created, &q.AnswerOption, &q.AnswerText, &q.AnsweredBy, &answered, &delivered, &closed, &att, &q.Control)
+		&ev, &links, &q.AskID, &created, &q.AnswerOption, &q.AnswerText, &q.AnsweredBy, &answered, &delivered, &closed, &att, &q.Control, &discussed)
 	if err != nil {
 		return q, err
 	}
@@ -151,7 +153,7 @@ func scanQuestion(r scanner) (Question, error) {
 			q.Links = append(q.Links, l)
 		}
 	}
-	return q, parseTimes(created, &q.CreatedAt, answered, &q.AnsweredAt, delivered, &q.DeliveredAt, closed, &q.ClosedAt)
+	return q, parseTimes(created, &q.CreatedAt, answered, &q.AnsweredAt, delivered, &q.DeliveredAt, closed, &q.ClosedAt, discussed, &q.DiscussingAt)
 }
 
 func questionByID(q querier, id int64) (Question, error) {
@@ -222,6 +224,9 @@ func (s *Store) AddQuestion(sp QuestionSpec) (Question, error) {
 				}
 				if mine {
 					return ErrEmilsTrack
+				}
+				if _, on, err := discussing(tx, r.Track.ID); err != nil || on {
+					return errors.Join(err, ErrDiscussing)
 				}
 			}
 			track = r.Track.ID
@@ -567,8 +572,12 @@ func mirrorAsks(tx *wtx, trackID int64, now time.Time) error {
 }
 
 // emilsTrack is whether Emil runs the track himself, so Prism does not drive it: its newest
-// session is his, or it has none yet and is bound to a Rex session.
+// session is his, or it has none yet and is bound to a Rex session. A track he only discusses a
+// decision with is still Prism's: its decisions stay open.
 func emilsTrack(q querier, trackID int64) (bool, error) {
+	if _, on, err := discussing(q, trackID); err != nil || on {
+		return false, err
+	}
 	var owner string
 	err := q.QueryRow(`SELECT owner FROM sessions WHERE track_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1`, trackID).Scan(&owner)
 	if err == nil {

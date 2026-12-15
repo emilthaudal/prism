@@ -416,6 +416,9 @@ func (s *Store) CloseTrack(name string) error {
 			fmtTime(now), closedByClosed, t.ID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`UPDATE questions SET discussing_at = NULL WHERE track_id = ? AND discussing_at IS NOT NULL`, t.ID); err != nil {
+			return err
+		}
 		if _, err := dropPending(tx, `s.track_id = ?`, now, "close", t.ID); err != nil {
 			return err
 		}
@@ -561,7 +564,11 @@ func (s *Store) RecordCheck(name, text string, answer bool) (CheckResult, error)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if owner == "desk" {
+		_, on, err := discussing(tx, t.ID)
+		if err != nil {
+			return err
+		}
+		if owner == "desk" || on {
 			res.Wake = sid
 			if err := s.save(tx, &t, true); err != nil {
 				return err

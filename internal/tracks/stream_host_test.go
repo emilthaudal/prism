@@ -103,6 +103,7 @@ type streamTest struct {
 	mu       sync.Mutex
 	notified []string
 	opened   []string
+	prompts  []string // what each pane's claude started from
 	alive    bool
 }
 
@@ -162,10 +163,11 @@ func newStreamTestDelay(t *testing.T, log, delay string) *streamTest {
 	h := newStreamHost(func(string, ...any) {}, func(l string) { st.mu.Lock(); st.notified = append(st.notified, l); st.mu.Unlock() })
 	h.claude = os.Args[0]
 	h.env = []string{fakeStreamEnv + "=1", fakeStreamLogEnv + "=" + log, fakeStreamDelayEnv + "=" + delay}
-	h.openPane = func(label, dir, id string) (string, error) {
+	h.openPane = func(label, dir, id, prompt string) (string, error) {
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		st.opened = append(st.opened, label+"|"+dir+"|"+id)
+		st.prompts = append(st.prompts, prompt)
 		return "session:rex-1", nil
 	}
 	h.paneAlive = func(string) (bool, bool) { st.mu.Lock(); defer st.mu.Unlock(); return st.alive, true }

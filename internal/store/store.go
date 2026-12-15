@@ -228,6 +228,7 @@ var addedColumns = []struct{ table, name, def string }{
 	{"track_prs", "title", "TEXT NOT NULL DEFAULT ''"},
 	{"track_prs", "stage_at", "TEXT"},
 	{"events", "text", "TEXT NOT NULL DEFAULT ''"},
+	{"questions", "discussing_at", "TEXT"},
 }
 
 func ensureColumn(tx *wtx, col struct{ table, name, def string }) error {
