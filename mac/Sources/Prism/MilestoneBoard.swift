@@ -228,13 +228,14 @@ struct MilestoneCard: View {
     }
 }
 
-/// The holder's mark, from the app's own shapes: a diamond for Emil, a breathing dot while the agent works, a ring for
+/// The holder's mark, from the app's own shapes: a diamond for Emil, a ring in its colour while he discusses, a breathing dot while the agent works, a ring for
 /// someone else or a PR stage or a watch, a short bar for a stalled track.
 struct HolderMark: View {
     var holder: Holder
     var body: some View {
         switch holder {
         case .you: StatusDiamond(color: Theme.question)
+        case .discussing: Dot(color: Theme.question, hollow: true)
         case .agent: BreathingDot(color: Theme.done)
         case .others, .stage, .watching: Dot(color: Theme.warn, hollow: true)
         case .stalled: StatusDash(color: Theme.warn)

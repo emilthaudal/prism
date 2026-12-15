@@ -5,6 +5,8 @@ public struct Board: Equatable, Sendable {
     public var needsYou: [Question]
     /// Answers recorded while the agent was busy, until they are typed into it.
     public var queued: [Question]
+    /// Decisions Emil is discussing in Rex: their tracks are paused until he hands them back.
+    public var discussing: [Question]
     public var inFlight: [Session]
     /// Finished sessions Emil hasn't opened or dismissed: each keeps its outcome, last answer and the git facts.
     public var reports: [Session]
@@ -29,6 +31,7 @@ public struct Board: Equatable, Sendable {
             return ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast)
         }
         queued = s.queuedQuestions.sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+        discussing = s.discussedQuestions.sorted { ($0.discussingAt ?? .distantPast) < ($1.discussingAt ?? .distantPast) }
         let work = s.sessions.filter { $0.id != s.desk.session }
         inFlight = work.filter { [.working, .blocked, .error].contains($0.state) || ($0.state == .idle && !$0.isEmils) }
         reports = work.filter(\.isUnseenDone).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
@@ -42,6 +45,7 @@ public struct Board: Equatable, Sendable {
         var out: [String: String] = [:]
         for q in needsYou { out[q.id] = "needsYou" }
         for q in queued { out[q.id] = "queued" }
+        for q in discussing { out[q.id] = "discussing" }
         for s in reports { out[s.id] = "reports" }
         for s in inFlight { out[s.id] = "inFlight" }
         for s in landed { out[s.id] = "landed" }

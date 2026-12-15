@@ -239,21 +239,21 @@ In the sessions column, pantry-api: its transcript with tool calls folded into s
 
 ```text
 ╭─ Sessions ─────────────────────╮╭─ pantry-api · transcript ────────────────────────────────────────────────────────── desk · background · ◐ now ─╮╭─ Board ───────────────── 2 need you · 1 running ─╮
-│  ● Prism                  idle ││                                                                                                                ││ Tuesday 24 Nov                          5 tracks │
-│                                ││  Now: Bash: bun test --shard 2/3                                                                               ││ 3 landed · 2 ready · 3 in flight                 │
+│  ● Prism                  idle ││  Prism  13:25                                                                                                  ││ Tuesday 24 Nov                          5 tracks │
+│                                ││    [desk] fact: the bun 1.3 image is already cached on the CI runners, so the first shard won't pull it.       ││ 3 landed · 2 ready · 3 in flight                 │
 │  FOCUS                         ││                                                                                                                ││ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
-│  recipe-search  ? Question  2m ││  Prism  12:58                                                                                                  ││                                                  │
-│  bun-rollout        3 sessions ││    Replace node with bun in pantry-api: Dockerfile, CI and package scripts. Run bun test. Stop at a commit on  ││ NEEDS YOU                                      2 │
-│ ▌ ├ pantry-api           ◐ now ││    bun/pantry-api.                                                                                             ││  ◆ D14 recipe-search                   desk · 2m │
-│   ├ queue-api           ● done ││                                                                                                                ││    Merge PR #418 in pantry-api now?              │
-│   └ app-template-node ○ queued ││  pantry-api  13:20                                                                                             ││    ★1 Merge now  2 Wait for Alex                 │
-│  scanner-skips-sh…  ▲ Perm  6m ││    Swapped the base image to oven/bun:1.3 and moved the scripts to bun run. Running the test suite in three    ││    3 Hold until tomorrow                         │
-│                                ││    shards.                                                                                                     ││    ✓ CI green                    CircleCI #48211 │
-│  FACTORY                       ││    ▸ 12 steps                                                                                                  ││    ✓ Approved                      Jordan, 12:51 │
-│  weekly-brief      emil ● done ││                                                                                                                ││    ✓ No code freeze                   Gatekeeper │
-│                                ││  pantry-api  13:31                                                                                             ││    o https://github.com/acme/pantry-api/pull/418 │
-│  WAITING                       ││    Shard 1/3 passed. Shard 2/3 is running.                                                                     ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
-│  invoice-export      Alex · 3h ││    ▸ 3 steps                                                                                                   ││    Run gh pr create --draft --base main?         │
+│  recipe-search  ? Question  2m ││  compaction  13:28                                                                                             ││                                                  │
+│  bun-rollout        3 sessions ││                                                                                                                ││ NEEDS YOU                                      2 │
+│ ▌ ├ pantry-api           ◐ now ││                                                                                                                ││  ◆ D14 recipe-search                   desk · 2m │
+│   ├ queue-api           ● done ││  Prism  13:30                                                                                                  ││    Merge PR #418 in pantry-api now?              │
+│   └ app-template-node ○ queued ││    [check] ci bun/pantry-api green                                                                             ││    ★1 Merge now  2 Wait for Alex                 │
+│  scanner-skips-sh…  ▲ Perm  6m ││                                                                                                                ││    3 Hold until tomorrow                         │
+│                                ││  pantry-api  13:31                                                                                             ││    ✓ CI green                    CircleCI #48211 │
+│  FACTORY                       ││    Shard 1/3 passed. Shard 2/3 is running.                                                                     ││    ✓ Approved                      Jordan, 12:51 │
+│  weekly-brief      emil ● done ││    ▸ 3 steps                                                                                                   ││    ✓ No code freeze                   Gatekeeper │
+│                                ││                                                                                                                ││    o https://github.com/acme/pantry-api/pull/418 │
+│  WAITING                       ││  Prism  13:32                                                                                                  ││  ▲ D15 scanner-skips-shop-api         agent · 6m │
+│  invoice-export      Alex · 3h ││    Nice. Post the shard summary when 2/3 is done.                                                              ││    Run gh pr create --draft --base main?         │
 │                                ││                                                                                                                ││    ★1 Allow once  2 Allow for this session       │
 │  PARKED 2 ▸                    ││  pantry-api  13:33                                                                                             ││    3 Deny                                        │
 │                                ││    Here is the shard summary.                                                                                  ││    ✓ A draft PR is where desk sessions stop · T… │

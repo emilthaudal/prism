@@ -172,7 +172,7 @@ extension AgentMessage {
     }
 }
 
-/// An answered decision, one line: its id, what was asked, the answer.
+/// An answered decision, one line: its id, what was asked, the answer; or one being discussed.
 struct DecisionRecord: View {
     var question: Question
 
@@ -181,7 +181,7 @@ struct DecisionRecord: View {
             Text(question.id).font(.prismID)
             Text(Theme.markdown(question.question)).lineLimit(1)
             Text(question.chipSummary.replacingOccurrences(of: "answered: ", with: "")).fontWeight(.medium).lineLimit(1)
-            Image(systemName: "checkmark")
+            if !question.isDiscussing { Image(systemName: "checkmark") }
         }
         .font(.prismMeta)
         .foregroundStyle(Theme.ink2)
@@ -231,6 +231,8 @@ struct DecisionChip: View {
                 Spacer(minLength: Space.s)
                 if question.isOpen {
                     Pill(text: picked ? "In the composer" : "Answer", color: Theme.question)
+                } else if question.isDiscussing {
+                    Pill(text: "Discussing", color: Theme.question)
                 } else {
                     Image(systemName: "checkmark").foregroundStyle(Theme.ink2)
                 }
@@ -243,7 +245,7 @@ struct DecisionChip: View {
         }
         .buttonStyle(RowButtonStyle(fill: Theme.cardFill, radius: Theme.cardRadius, card: true))
         .disabled(!question.isOpen)
-        .help(question.isOpen ? "Answer \(question.id) in the composer" : "\(question.id) is answered")
+        .help(question.isOpen ? "Answer \(question.id) in the composer" : question.isDiscussing ? "You are discussing \(question.id) in Rex" : "\(question.id) is answered")
     }
 }
 

@@ -42,6 +42,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public func question(_ id: String?) -> Question? { id.flatMap { id in questions.first { $0.id == id } } }
     public var openQuestions: [Question] { questions.filter(\.isOpen) }
     public var queuedQuestions: [Question] { questions.filter(\.isQueued) }
+    public var discussedQuestions: [Question] { questions.filter(\.isDiscussing) }
 
     /// Everything that waits on Emil, as one number: the open questions (a session's, and the desk's decisions about a
     /// track), plus a blocked session that has no open question of its own.
@@ -497,9 +498,15 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
     public var delivery: String?
     /// True while a factory track's decision waits for the next digest: in the queue, with no notification (EMI-550).
     public var held: Bool?
+    /// When Emil opened it in Rex to discuss it with its track; nil when he is not. Until the hand back it takes no answer.
+    public var discussingAt: Date?
+    /// Whether it can be discussed: an open question from a track's card.
+    public var canDiscuss: Bool?
 
-    public init(id: String, track: String? = nil, session: String? = nil, from: String? = "desk", question: String, options: [Option] = [], recommended: Int? = nil, recommendation: String? = nil, evidence: [Evidence]? = nil, links: [String]? = nil, attachments: [Attachment]? = nil, createdAt: Date? = nil, answer: AnswerRecord? = nil, delivery: String? = nil, held: Bool? = nil) {
+    public init(id: String, track: String? = nil, session: String? = nil, from: String? = "desk", question: String, options: [Option] = [], recommended: Int? = nil, recommendation: String? = nil, evidence: [Evidence]? = nil, links: [String]? = nil, attachments: [Attachment]? = nil, createdAt: Date? = nil, answer: AnswerRecord? = nil, delivery: String? = nil, held: Bool? = nil, discussingAt: Date? = nil, canDiscuss: Bool? = nil) {
         self.held = held
+        self.discussingAt = discussingAt
+        self.canDiscuss = canDiscuss
         self.id = id
         self.track = track
         self.session = session
@@ -533,9 +540,13 @@ public struct Question: Codable, Equatable, Sendable, Identifiable {
         answer = try c.decodeIfPresent(AnswerRecord.self, forKey: .answer)
         delivery = try c.decodeIfPresent(String.self, forKey: .delivery)
         held = try c.decodeIfPresent(Bool.self, forKey: .held)
+        discussingAt = try c.decodeIfPresent(Date.self, forKey: .discussingAt)
+        canDiscuss = try c.decodeIfPresent(Bool.self, forKey: .canDiscuss)
     }
 
-    public var isOpen: Bool { answer == nil }
+    /// Waits for Emil's answer. One he is discussing is neither open nor answered (`isDiscussing`).
+    public var isOpen: Bool { answer == nil && discussingAt == nil }
+    public var isDiscussing: Bool { answer == nil && discussingAt != nil }
 
     /// A digest lists merges first, then scope, then the rest, oldest first within each (EMI-550).
     public static func digestOrder(_ qs: [Question]) -> [Question] {

@@ -13,6 +13,8 @@ public enum KeyCommand: Equatable, Sendable {
     case preview
     /// Ask the agent about the open question instead of answering it.
     case askMore
+    /// Open the question's track in Rex to discuss it.
+    case discuss
     /// Put the cursor in the desk field.
     case focusDesk
     /// Send the staged answers now, past the last open question.
@@ -63,6 +65,7 @@ public enum Keys {
         case "t": return .openInRex
         case "g": return .handBack
         case "m": return .askMore
+        case "d": return .discuss
         case " ": return .preview
         default: return nil
         }

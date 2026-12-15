@@ -31,6 +31,9 @@ var (
 
 func (q Question) Discussing() bool { return !q.DiscussingAt.IsZero() }
 
+// Discussable is whether q came from a track's card, so there is an agent to discuss it with.
+func (q Question) Discussable() bool { return q.From == "agent" && q.AskID != 0 && q.TrackID != 0 }
+
 // discussing is the question Emil discusses with track trackID, ok false for none.
 func discussing(q querier, trackID int64) (out Question, ok bool, err error) {
 	list, err := queryQuestions(q, `q.track_id = ? AND q.discussing_at IS NOT NULL`, trackID)
@@ -51,7 +54,7 @@ func (s *Store) Discuss(id int64, session string) error {
 			return err
 		case !q.Open():
 			return ErrQuestionClosed
-		case q.From != "agent" || q.AskID == 0 || q.TrackID == 0:
+		case !q.Discussable():
 			return ErrNotDiscussable
 		}
 		if _, on, err := discussing(tx, q.TrackID); err != nil || on {

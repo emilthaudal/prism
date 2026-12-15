@@ -4,6 +4,8 @@ import Foundation
 public enum Holder: Hashable, Sendable {
     /// An open question, or a blocked session.
     case you
+    /// Emil discusses one of its decisions in Rex: neither waiting on him nor working on its own.
+    case discussing
     /// A session of the track is working.
     case agent
     /// `waiting_on` names a person or a team.
@@ -31,6 +33,9 @@ public struct HolderLine: Equatable, Sendable {
     /// First match wins: you, agent, others, a PR stage, watching, stalled. `questions` are the open ones of this track,
     /// `sessions` its own.
     public static func of(_ track: Track, sessions: [Session], questions: [Question]) -> HolderLine {
+        if let q = questions.first(where: { $0.isDiscussing && $0.track == track.id }) {
+            return HolderLine(holder: .discussing, lead: "Discussing", detail: q.id, separator: ": ")
+        }
         let asking = questions.filter { $0.isOpen && $0.track == track.id }
         let blocked = sessions.filter { $0.state == .blocked }
         if !asking.isEmpty || !blocked.isEmpty {

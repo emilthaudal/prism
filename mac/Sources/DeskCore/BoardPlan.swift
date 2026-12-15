@@ -113,7 +113,7 @@ public enum BoardPlan {
     /// A brief per focus, background and waiting track without a live loop, whatever the board's state.
     public static func openBriefs(_ s: Snapshot) -> [TrackBrief] {
         let looping = Set(LoopBrief.all(s).compactMap { $0.track?.id })
-        return Sidebar(s).sections.filter { ["focus", "background", "waiting"].contains($0.mode) }.flatMap(\.tracks).filter { !looping.contains($0.track.id) }.map { row in brief(row, sessions: s.sessions.filter { $0.track == row.track.id }, questions: s.openQuestions) }
+        return Sidebar(s).sections.filter { ["focus", "background", "waiting"].contains($0.mode) }.flatMap(\.tracks).filter { !looping.contains($0.track.id) }.map { row in brief(row, sessions: s.sessions.filter { $0.track == row.track.id }, questions: s.openQuestions + s.discussedQuestions) }
     }
 
     /// The board's track cards: a track with an open question first, then the rest, each in the plan's own order.

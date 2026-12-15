@@ -43,6 +43,7 @@ extension Question {
             if let t = answer.text, !t.isEmpty { return "answered: \(t)\(read)" }
             return "closed"
         }
+        if isDiscussing { return "being discussed in Rex" }
         if options.isEmpty { return recommendationText.map { "recommend: \($0)" } ?? "open" }
         return options.enumerated().map { i, o in "\(i + 1) \(o.label)\(i == recommendedIndex ? " ★" : "")" }.joined(separator: " · ")
     }

@@ -225,6 +225,8 @@ type apiQuestion struct {
 	// DiscussingAt is when Emil opened it to discuss with its track, left out when he is not: until
 	// the hand back it takes no answer.
 	DiscussingAt *time.Time `json:"discussing_at,omitempty"`
+	// CanDiscuss is whether Emil can discuss it with its track: an open question from its card.
+	CanDiscuss bool `json:"can_discuss,omitempty"`
 }
 
 type apiEntry struct {
@@ -308,6 +310,7 @@ func apiQuestionOf(q store.Question, trackID map[string]string) apiQuestion {
 	}
 	if q.Open() {
 		a.DiscussingAt = apiTimePtr(q.DiscussingAt)
+		a.CanDiscuss = !q.Discussing() && q.Discussable()
 	}
 	if q.From == "agent" && !q.AnsweredAt.IsZero() && !isHookPrompt(q) {
 		d := "delivered"

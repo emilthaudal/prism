@@ -383,6 +383,15 @@ struct QuestionComposer: View {
             .buttonStyle(.plain)
             .foregroundStyle(Theme.ink2)
             .font(.body)
+            if question.canDiscuss == true {
+                Button { Task { await store.discuss(question.id) } } label: {
+                    HStack(spacing: Space.xs) { Text("Discuss in Rex"); KeyHint(text: "d") }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.ink2)
+                .font(.body)
+                .help("Opens the track in Rex on this question and pauses it until you hand it back")
+            }
             if question.canShowOptions {
                 let asked = store.optionsRequested.contains(question.id)
                 Button(asked ? "Asked for pictures\u{2026}" : "Show me the options") { Task { await store.showOptions(question.id) } }

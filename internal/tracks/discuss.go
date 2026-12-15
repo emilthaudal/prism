@@ -65,7 +65,7 @@ func discuss(id int64) (int, any, error) {
 		return 0, nil, storeErr(err)
 	case !q.Open():
 		return 0, nil, storeErr(store.ErrQuestionClosed)
-	case q.From != "agent" || q.AskID == 0 || q.Track == "":
+	case !q.Discussable():
 		return 0, nil, storeErr(store.ErrNotDiscussable)
 	case q.Discussing():
 		return 0, nil, storeErr(store.ErrDiscussing)
