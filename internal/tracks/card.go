@@ -76,6 +76,9 @@ func askNotes(u *cardUpdate, asks []string, out io.Writer) {
 		if why := emilActsProblem(a, optionLabels(p.Options)); why != "" {
 			fmt.Fprintf(out, "note: ask %d has Emil act (%s). %s.\n", i+1, why, emilActsFix)
 		}
+		if why := noCauseProblem(a, a); why != "" {
+			fmt.Fprintf(out, "note: ask %d is about bad data or stuck work (%q) and names no cause. %s.\n", i+1, why, noCauseFix)
+		}
 	}
 }
 
@@ -85,7 +88,7 @@ func askNotes(u *cardUpdate, asks []string, out io.Writer) {
 // decision add refuses it, since the desk can rewrite before Emil sees it.
 var (
 	emilActs  = regexp.MustCompile(`\bEmil (runs|installs|closes|edits|adds|removes|deletes|restarts|copies|pastes|opens|does|types)\b`)
-	actReason = regexp.MustCompile(`(?i)refused|blocked|sign[ -]?in|password|2fa|permission|grant|only Emil|can't|cannot|no access`)
+	actReason = regexp.MustCompile(`(?i)refused|blocked|signs?[ -]?in|password|2fa|permission|grant|only Emil|can't|cannot|no access`)
 )
 
 // emilActsProblem says what in an ask has Emil act with no reason why the agent can't, else "".
@@ -113,6 +116,26 @@ func optionLabels(os []store.QOption) []string {
 }
 
 const emilActsFix = "If the tier, a standing order or ~/.claude/CLAUDE.md lets the agent do it, do it instead; else name what stops the agent (auto mode refused it, a sign-in, a permission grant), or ask for the go-ahead for the agent to do it"
+
+// badData and namesCause find an ask about bad data or stuck work that never says what caused it
+// (D1284: three ways to clean up 44 stuck orders, no cause; it ended in a code fix and a redrive).
+// Only these words: "fails" and "error" misfired on about half of 756 past decisions. Both
+// commands note it and neither refuses, since the cause can be there in words this can't read.
+var (
+	badData    = regexp.MustCompile(`(?i)\b(DLQs?|dead[- ]letter|stuck|outage|incident|corrupt\w*|orphan\w*|redrive|backfill|data loss)\b`)
+	namesCause = regexp.MustCompile(`(?i)\bcaus(e|es|ed|ing)\b|\bdue to\b|\b(comes?|came) from\b`)
+)
+
+// noCauseProblem is the word that makes question one about bad data when text, all the ask says,
+// names no cause, else "".
+func noCauseProblem(question, text string) string {
+	if namesCause.MatchString(text) {
+		return ""
+	}
+	return badData.FindString(question)
+}
+
+const noCauseFix = "Name the root cause and how it is known, and say for each option whether it removes the cause or only cleans up; if the cause is unknown, find it before asking, or say cause unknown and why this can't wait"
 
 // splitNames reads a list of track names separated by commas or spaces.
 func splitNames(s string) []string {

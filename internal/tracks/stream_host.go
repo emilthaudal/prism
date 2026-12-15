@@ -144,7 +144,7 @@ type streamHost struct {
 	// claude, args and env start each process (tests); the rest reach Rex and Claude's agents list.
 	claude    string
 	args, env []string
-	openPane  func(label, dir, id string) (string, error)
+	openPane  func(label, dir, id, prompt string) (string, error)
 	paneAlive func(rex string) (alive, known bool)
 	closePane func(rex string) error
 	// running is whether a claude process other than the host's runs session id.
@@ -287,7 +287,9 @@ func (h *streamHost) pullLocked(id string) error {
 		return nil
 	}
 	if p == nil || !p.b.busy() {
-		if row, ok := streamRow(id); ok && freshDue(row) {
+		// What Emil just agreed in a discussion is only in this session's own conversation.
+		talked := slices.ContainsFunc(rows, func(m store.Message) bool { return strings.HasPrefix(m.Text, discussMark) })
+		if row, ok := streamRow(id); ok && !talked && freshDue(row) {
 			line, fresh := freshStart(row)
 			h.logf("%s", line)
 			if fresh == "" {
@@ -496,6 +498,12 @@ func (h *streamHost) shutdown() {
 // its folder; the session becomes Emil's, so it stops reporting and its open prompts close. With
 // no Rex it answers the command for Emil to run himself.
 func (h *streamHost) openInRex(id string) (command string, err error) {
+	return h.openWith(id, "", func(st *store.Store) error { return st.SetOwner(id, "emil") })
+}
+
+// openWith is openInRex with the write that makes the session Emil's, and the prompt its claude
+// starts from in the pane, "" for none.
+func (h *streamHost) openWith(id, prompt string, own func(*store.Store) error) (command string, err error) {
 	h.moving.Lock()
 	defer h.moving.Unlock()
 	rec, ok := readStream(id)
@@ -512,12 +520,12 @@ func (h *streamHost) openInRex(id string) (command string, err error) {
 		return "", err
 	}
 	h.closeProc(id)
-	if err := withBareStore(func(st *store.Store) error { return st.SetOwner(id, "emil") }); err != nil {
+	if err := withBareStore(own); err != nil {
 		rec.Rex = ""
 		return "", errors.Join(err, writeStream(rec))
 	}
 	rec.Rex, rec.RexAt = rexTerminal, time.Now()
-	pane, perr := h.openPane(sessionLabel(rec.Track, row.Name, id), dir, id)
+	pane, perr := h.openPane(sessionLabel(rec.Track, row.Name, id), dir, id, prompt)
 	if perr == nil && pane != "" {
 		rec.Rex = pane
 	}
@@ -525,7 +533,11 @@ func (h *streamHost) openInRex(id string) (command string, err error) {
 		return "", err
 	}
 	if rec.Rex == rexTerminal {
-		return "cd " + shellQuote(dir) + " && claude --resume " + id, nil
+		command = "cd " + shellQuote(dir) + " && claude --resume " + id
+		if prompt != "" {
+			command += " " + shellQuote(prompt)
+		}
+		return command, nil
 	}
 	return "", nil
 }
@@ -557,7 +569,14 @@ func (h *streamHost) handBack(id string) error {
 			return errors.New("end claude in its pane first: a claude --resume of it still runs")
 		}
 	}
-	if err := withBareStore(func(st *store.Store) error { return st.SetOwner(id, "desk") }); err != nil {
+	var (
+		q                 store.Question
+		talked, discussed bool
+	)
+	if err := withStore(func(st *store.Store) (err error) {
+		q, talked, discussed, err = st.HandBack(id, discussedNote)
+		return err
+	}); err != nil {
 		return err
 	}
 	rec.Rex, rec.RexAt = "", time.Time{}
@@ -570,7 +589,18 @@ func (h *streamHost) handBack(id string) error {
 	if err != nil {
 		return err
 	}
-	h.notify(sessionLabel(rec.Track, "", id) + " is yours again: Emil handed it back from Rex (" + shortID(id) + ")")
+	line := sessionLabel(rec.Track, "", id) + " is yours again: Emil handed it back from Rex (" + shortID(id) + ")"
+	switch {
+	case talked:
+		line += " after discussing " + decisionLabel(q.ID) + ", which is closed; the session goes on from what they agreed"
+	case discussed:
+		line += "; he opened " + decisionLabel(q.ID) + " to discuss it and typed nothing, so it is open again"
+	}
+	h.notify(line)
+	if discussed {
+		// Now, not at the next tick: what he agreed, then the checks that waited.
+		return h.pull(id)
+	}
 	return nil
 }
 
@@ -652,9 +682,9 @@ func resumeRunning(id string) bool {
 	return exec.Command("pgrep", "-f", "claude.*--resume "+id).Run() == nil
 }
 
-// openRexPane opens claude --resume ID in a new Rex session in dir and shows it; it answers the
-// Rex session's id.
-func openRexPane(label, dir, id string) (string, error) {
+// openRexPane opens claude --resume ID in a new Rex session in dir, starting from prompt when there
+// is one, and shows it; it answers the Rex session's id.
+func openRexPane(label, dir, id, prompt string) (string, error) {
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		return "", err
@@ -664,7 +694,11 @@ func openRexPane(label, dir, id string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	b, err := rexRun(ctx, "new", label, "--json", "--cwd", dir, "--", claude, "--resume", id)
+	args := []string{"new", label, "--json", "--cwd", dir, "--", claude, "--resume", id}
+	if prompt != "" {
+		args = append(args, prompt)
+	}
+	b, err := rexRun(ctx, args...)
 	if err != nil {
 		return "", err
 	}

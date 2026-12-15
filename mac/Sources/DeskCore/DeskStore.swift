@@ -516,8 +516,25 @@ public final class DeskStore {
         return await send(.message(text)) != nil
     }
 
+    /// Opens the question's track in Rex on the question, so Emil can object to it.
+    public func discuss(_ questionID: String) async {
+        answers.undo(questionID)
+        staged[questionID] = nil
+        await opened(send(.discuss(question: questionID)))
+    }
+
+    /// Ends the discussion of a question: its track's session goes back to the desk.
+    public func handBack(discussed q: Question) async {
+        guard let session = work.sessions.first(where: { $0.track == q.track && $0.isEmils }) else { return }
+        await handBack(session.id)
+    }
+
     public func openInRex(_ sessionID: String) async {
-        guard let reply = await send(.rex(session: sessionID)) else { return }
+        await opened(send(.rex(session: sessionID)))
+    }
+
+    private func opened(_ reply: ActionReply?) {
+        guard let reply else { return }
         if let command = reply.command {
             notice = Notice(text: "Rex isn't running. Open it in a terminal:", command: command)
         }

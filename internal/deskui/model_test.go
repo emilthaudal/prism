@@ -317,7 +317,7 @@ func TestScrollDownShowsNew(t *testing.T) {
 }
 
 func TestBackgroundSessionReadOnly(t *testing.T) {
-	tm := newTest(t, 200, 50)
+	tm := newTest(t, 200, 80) // tall enough for the whole transcript
 	tm.typeText("my draft")
 	tm.press("tab", "tab")           // sessions
 	tm.press("down", "down", "down") // recipe-search, bun-rollout, pantry-api

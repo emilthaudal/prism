@@ -222,6 +222,11 @@ type apiQuestion struct {
 	// Held is true while a factory track's decision waits for the next digest (EMI-550): it stays
 	// in the queue, but raises no notification or sound.
 	Held bool `json:"held,omitempty"`
+	// DiscussingAt is when Emil opened it to discuss with its track, left out when he is not: until
+	// the hand back it takes no answer.
+	DiscussingAt *time.Time `json:"discussing_at,omitempty"`
+	// CanDiscuss is whether Emil can discuss it with its track: an open question from its card.
+	CanDiscuss bool `json:"can_discuss,omitempty"`
 }
 
 type apiEntry struct {
@@ -302,6 +307,10 @@ func apiQuestionOf(q store.Question, trackID map[string]string) apiQuestion {
 		}
 	case !q.ClosedAt.IsZero():
 		a.Answer = map[string]any{"note": q.AnswerText, "by": "", "at": apiTime(q.ClosedAt)}
+	}
+	if q.Open() {
+		a.DiscussingAt = apiTimePtr(q.DiscussingAt)
+		a.CanDiscuss = !q.Discussing() && q.Discussable()
 	}
 	if q.From == "agent" && !q.AnsweredAt.IsZero() && !isHookPrompt(q) {
 		d := "delivered"
@@ -580,6 +589,13 @@ func (l *liveSource) act(ctx context.Context, kind, id, action string, body json
 		if action == "ask" {
 			return l.ask(id, in.Text, in.ShowOptions)
 		}
+		if action == "discuss" {
+			qid, err := questionID(id)
+			if err != nil {
+				return 0, nil, errorf(http.StatusNotFound, "%s", err.Error())
+			}
+			return discuss(qid)
+		}
 		return l.question(id, action, in.Option, in.Text, in.Note)
 	case "sessions":
 		return l.session(ctx, id, action)
@@ -597,7 +613,7 @@ func storeErr(err error) error {
 	switch {
 	case errors.Is(err, store.ErrNoQuestion), errors.Is(err, store.ErrNoSession), errors.Is(err, store.ErrNoTrack):
 		return errorf(http.StatusNotFound, "%s", err.Error())
-	case errors.Is(err, store.ErrQuestionClosed):
+	case errors.Is(err, store.ErrQuestionClosed), errors.Is(err, store.ErrDiscussing), errors.Is(err, store.ErrNotDiscussable):
 		return errorf(http.StatusConflict, "%s", err.Error())
 	case errors.Is(err, store.ErrBadOption), errors.Is(err, store.ErrEmptyAnswer):
 		return errorf(http.StatusBadRequest, "%s", err.Error())
@@ -865,7 +881,7 @@ func senderOf(text string, senders map[string]string) string {
 	switch {
 	case strings.HasPrefix(text, deskMark):
 		return "desk"
-	case strings.HasPrefix(text, "[check] "), strings.HasPrefix(text, "[review] "), strings.HasPrefix(text, "[milestone] "):
+	case strings.HasPrefix(text, "[check] "), strings.HasPrefix(text, "[review] "), strings.HasPrefix(text, "[milestone] "), strings.HasPrefix(text, discussMark):
 		return "system"
 	}
 	return "emil"

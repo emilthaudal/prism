@@ -111,6 +111,13 @@ public actor FixtureClient: DeskClient {
             guard q.isOpen else { throw ClientError.http(status: 409, message: "\(id) is already answered") }
             let busy = q.session.flatMap { state.session($0) }?.state == .working
             return ActionReply(delivery: busy ? "queued" : "delivered", status: "asked about \(id)")
+        case .discuss(let id):
+            guard var q = state.question(id) else { throw ClientError.http(status: 404, message: "no question \(id)") }
+            guard q.isOpen, q.canDiscuss == true else { throw ClientError.http(status: 409, message: "\(id) can't be discussed") }
+            q.discussingAt = now
+            q.canDiscuss = nil
+            emit(.question(q))
+            if let s = state.sessions.first(where: { $0.track == q.track }) { try changeSession(s.id) { $0.owner = "emil"; $0.status = SessionStatus.idle.rawValue } }
         case .close(let id, let note):
             guard var q = state.question(id) else { throw ClientError.http(status: 404, message: "no question \(id)") }
             q.answer = AnswerRecord(by: "emil", at: now, note: note.isEmpty ? "closed" : note)
@@ -119,7 +126,12 @@ public actor FixtureClient: DeskClient {
             let s = try changeSession(id) { $0.owner = "emil" }
             return ActionReply(command: "claude attach \(s.shortID)")
         case .handback(let id):
-            try changeSession(id) { $0.owner = "desk" }
+            let s = try changeSession(id) { $0.owner = "desk" }
+            for var q in state.discussedQuestions where q.track == s.track {
+                q.discussingAt = nil
+                q.answer = AnswerRecord(by: "", at: now, note: "discussed in Rex")
+                emit(.question(q))
+            }
         case .seen(let id):
             try changeSession(id) { $0.seenAt = now }
         case .stop(let id):

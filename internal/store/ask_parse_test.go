@@ -114,3 +114,17 @@ func TestAttachmentsSurviveTheStore(t *testing.T) {
 	eq(t, "stored", []any{qs[0].Question, qs[0].Options[0].Attachment, qs[0].Attachments},
 		[]any{"Icon?", &Attachment{"owl.png", "file:///tmp/owl.png", "image"}, []Attachment{{"sheet.png", "file:///tmp/sheet.png", "image"}}})
 }
+
+// A long option keeps its effect as the description (D1284 showed Emil three cut-off labels).
+func TestParseAskKeepsWhatALongOptionSays(t *testing.T) {
+	long := "leave every one of the orders exactly where it is today and come back to all of them after the freeze"
+	got := ParseAsk("Which? 1) one-off script writes OrderConfirmed for the 44 orders from their shipped lines (production write, reviewed) 2) fix the consumer: it stops rejecting confirmations, which removes the cause, then redrive the queue 3) " + long + ". Recommend: 2, it removes the cause")
+	want := []QOption{
+		{Label: "one-off script writes OrderConfirmed for the 44 orders from their shipped lines", Description: "production write, reviewed"},
+		{Label: "fix the consumer", Description: "it stops rejecting confirmations, which removes the cause, then redrive the queue"},
+		{Label: clip(long, maxLabelRunes), Description: long},
+	}
+	if !reflect.DeepEqual(got.Options, want) || got.Recommended != 2 {
+		t.Errorf("got %+v %d", got.Options, got.Recommended)
+	}
+}

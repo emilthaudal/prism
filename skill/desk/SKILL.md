@@ -32,6 +32,7 @@ It prints `D14`; log it as `noted`. It refuses a question with no options or no 
 Gather the evidence first, with the GitHub account Emil's CLAUDE.md names: CI on the head commit (`gh pr checks`; CircleCI `hold-*` jobs are gates, not checks), review state and open threads, anything holding the release such as a code freeze, and the size and anything outside the goal. One `--evidence` per fact. Emil reads a decision cold, so it carries:
 
 - **The premise, checked.** Name the fact the question rests on as `--evidence`, with how you know it. Never raise one on an assumption you could check, such as asking which AWS profile to use without listing the profiles; if you can't check it, say so.
+- **The root cause,** for a failure, an incident or bad data: the cause and how it is known, and in each option's effect whether it removes the cause or only cleans up. Cause unknown: have the session find it first, unless waiting does harm; then the question says `cause unknown`. Hold a session's ask to the same rule. `decision add` prints a `note:` when one names no cause (D1284).
 - **What each option does.** `--option 'label|effect'` says what happens on that pick.
 - **An earlier answer.** `decision add` prints a `note:` for a decision on the track answered in the last hour. If it asked the same thing, act on it and close yours (`tracks decision close D15 --note 'D14 answered it'`). Ask again only when something changed, naming it (`D14 said wait for the freeze; it lifted at 10:00. Merge #212 now?`).
 

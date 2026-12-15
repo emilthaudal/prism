@@ -295,6 +295,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let q = model.keyedQuestion(store), store.canAsk(q) else { return false }
             model.askingAbout = q.id
             model.requestFocus(.ask)
+        case .discuss:
+            guard let q = model.keyedQuestion(store), q.canDiscuss == true else { return false }
+            Task { await store.discuss(q.id) }
         case .focusDesk:
             model.requestFocus(.desk)
         case .sendStaged:
@@ -317,6 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func undoAnswer() { perform(.undo) }
     @objc private func sendStaged() { perform(.sendStaged) }
     @objc private func askMore() { perform(.askMore) }
+    @objc private func discuss() { perform(.discuss) }
     @objc private func focusDesk() { perform(.focusDesk) }
     @objc private func runOvernight() { model.overnightShown = true }
     @objc private func openInRex() { perform(.openInRex) }
@@ -404,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         answer.addItem(withTitle: "Undo Answer (z)", action: #selector(undoAnswer), keyEquivalent: "").target = self
         answer.addItem(withTitle: "Send Staged Answers (\u{2318}\u{21A9})", action: #selector(sendStaged), keyEquivalent: "").target = self
         answer.addItem(withTitle: "Ask for More (m)", action: #selector(askMore), keyEquivalent: "").target = self
+        answer.addItem(withTitle: "Discuss in Rex (d)", action: #selector(discuss), keyEquivalent: "").target = self
         answer.addItem(withTitle: "Message Prism (\u{2318}L)", action: #selector(focusDesk), keyEquivalent: "").target = self
         let overnight = answer.addItem(withTitle: "Run Overnight\u{2026}", action: #selector(runOvernight), keyEquivalent: "l")
         overnight.keyEquivalentModifierMask = [.command, .shift]

@@ -393,3 +393,25 @@ func TestEmilActsProblem(t *testing.T) {
 		}
 	}
 }
+
+// d1284 is the ask that made the rule, as the session wrote it.
+const d1284 = "44 wholesaleDK orders (placed 9 Nov–11 Dec) sit in OrderPlaced with no SalesOrderCreated left in any queue (checked all DLQs and sources), so 102 of their shipped, invoiced and track-and-trace events in the DLQs can never apply. 1) one-off script writes OrderConfirmed for the 44 from their shipped event's lines (production write, reviewed script) 2) orders-service confirms an OrderPlaced order from its first shipped event (code change to the state machine, also hides future lost confirms) 3) leave them in OrderPlaced; Emil purges those 102 messages. Recommend: 1, since #953 stops new cases and it touches only these 44 orders."
+
+func TestAnAskAboutBadDataNamesItsCause(t *testing.T) {
+	for _, c := range []struct {
+		ask   string
+		found bool
+	}{
+		{d1284, true},
+		{"44 orders sit in OrderPlaced, their events in the DLQs. Cause: the consumer rejected their confirmations before #953 (message bodies). 1) fix the consumer and redrive: removes the cause 2) script the 44: only cleans up. Recommend: 1, it also covers the next one.", false},
+		{"The DLQ grows by 100 an hour, cause unknown: the session reads the bodies now. Pause the producer meanwhile? Recommend: yes, orders are being lost.", false},
+		{"PR 189 needs a staging test of a failure path. Run it? Recommend: yes", false},
+		{"cargo-deny fails PR 222 on serde_json; main fails too. 1) ignore it 2) wait. Recommend: 2", false},
+	} {
+		var out bytes.Buffer
+		askNotes(&cardUpdate{asks: []string{c.ask}}, []string{c.ask}, &out)
+		if got := strings.Contains(out.String(), "names no cause"); got != c.found {
+			t.Errorf("%q: note %v, want %v\n%s", c.ask, got, c.found, out.String())
+		}
+	}
+}

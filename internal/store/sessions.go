@@ -141,6 +141,9 @@ func (s *Store) SessionHook(e SessionEvent) error {
 			if err = handBack(tx, e, now); err == nil {
 				_, err = tx.Exec(`UPDATE sessions SET host = ?, ended_at = NULL, status = 'working', waiting_for = '', updated_at = ? WHERE id = ?`, host, at, e.ID)
 			}
+			if err == nil && !harnessPrompt(unpasted(e.Prompt)) {
+				err = saidInDiscussion(tx, e.ID, now)
+			}
 			if err == nil {
 				_, err = tx.Exec(`DELETE FROM session_subagents WHERE session_id = ? AND status != 'working'`, e.ID)
 			}
@@ -346,7 +349,7 @@ func unpasted(p string) string { return strings.TrimSpace(pastedTag.ReplaceAllSt
 
 // selfTyped is the text the session's own timers and the desk or pane type into it (the shapes of
 // tracks' relayShape and deskMessage): never Emil typing (EMI-528).
-var selfTyped = regexp.MustCompile(`^(Events:|\[(check|timer|desk)\] |Emil answered D\d)`)
+var selfTyped = regexp.MustCompile(`^(Events:|\[(check|timer|desk|discuss)\] |Emil answered D\d)`)
 
 // harnessPrompt is whether a prompt is one Claude Code wrote itself: a background task's
 // notification, a system reminder, or a subagent's or another session's message (a finished

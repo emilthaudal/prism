@@ -27,6 +27,8 @@ public enum DeskAction: Equatable, Sendable {
     case ask(question: String, text: String)
     /// Asks the agent to render each option to an image and ask again.
     case showOptions(question: String)
+    /// Opens the question's track in Rex on the question and pauses the track until the hand back.
+    case discuss(question: String)
     case close(question: String, note: String)
     case rex(session: String)
     case handback(session: String)
@@ -53,6 +55,7 @@ public enum DeskAction: Equatable, Sendable {
         case .answers(let items): ("v1/answers", ["answers": items.map(\.json)])
         case .ask(let id, let text): ("v1/questions/\(Self.escape(id))/ask", ["text": text])
         case .showOptions(let id): ("v1/questions/\(Self.escape(id))/ask", ["show_options": true])
+        case .discuss(let id): ("v1/questions/\(Self.escape(id))/discuss", nil)
         case .close(let id, let note): ("v1/questions/\(Self.escape(id))/close", ["note": note])
         case .rex(let id): ("v1/sessions/\(Self.escape(id))/rex", nil)
         case .handback(let id): ("v1/sessions/\(Self.escape(id))/handback", nil)

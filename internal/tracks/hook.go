@@ -24,7 +24,7 @@ var classifier = []struct {
 
 // relayShape is the other text the desk and the pane type into a session: event digests, check and
 // timer notes, and the line that hands Emil's answer to a decision on.
-var relayShape = regexp.MustCompile(`^(Events:|\[(check|timer)\] |Emil answered D\d)`)
+var relayShape = regexp.MustCompile(`^(Events:|\[(check|timer|discuss)\] |Emil answered D\d)`)
 
 func classify(prompt string) string {
 	t := strings.TrimSpace(prompt)

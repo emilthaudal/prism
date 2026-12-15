@@ -237,7 +237,7 @@ func TestStreamRunnerHostAgainstRealClaude(t *testing.T) {
 		h := newStreamHost(t.Logf, func(l string) { t.Log("desk told:", l) })
 		h.claude, h.env = claude, []string{"HOME=" + me.HomeDir}
 		h.args = []string{"--permission-mode", "default", "--allowedTools", "Bash"}
-		h.openPane = func(string, string, string) (string, error) { return "", errors.New("no Rex in this test") }
+		h.openPane = func(string, string, string, string) (string, error) { return "", errors.New("no Rex in this test") }
 		streams = h
 		return h
 	}

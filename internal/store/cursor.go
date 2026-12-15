@@ -44,8 +44,18 @@ func (s *Store) Post(session, from, kind, text string, questions []int64) (Messa
 		if err := tx.QueryRow(`SELECT owner, track_id, `+parkedWhere+` FROM sessions s WHERE id = ?`, session).Scan(&owner, &trackID, &parked); err != nil {
 			return err
 		}
-		if owner != "desk" && (owner != "emil" || from != "emil") {
-			return ErrEmils
+		if owner != "desk" && from != "emil" {
+			// A check or review on a track Emil discusses a decision with waits for the hand back.
+			on := false
+			if from == "system" && trackID.Valid {
+				var err error
+				if _, on, err = discussing(tx, trackID.Int64); err != nil {
+					return err
+				}
+			}
+			if !on {
+				return ErrEmils
+			}
 		}
 		if parked {
 			return ErrParked

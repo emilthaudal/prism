@@ -222,6 +222,7 @@ private struct HolderToken: View {
     private var words: String {
         switch line.holder {
         case .you: line.detail ?? line.lead
+        case .discussing: line.sentence
         case .agent: line.detail ?? "working"
         case .others(let person): person
         case .watching: line.detail ?? line.lead

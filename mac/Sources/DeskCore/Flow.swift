@@ -88,7 +88,8 @@ public struct FlowPlan: Equatable, Sendable {
             let holder: FlowColumn?
             switch brief.holder.holder {
             case .you: holder = .you
-            case .agent: holder = .agent
+            // In the column that can't be the bottleneck: no decision waits while he is on it.
+            case .agent, .discussing: holder = .agent
             case .others, .watching, .stalled: holder = .others
             // A PR stage the track's PRs already show needs no token of its own; one only the check names does.
             case .stage(let stage): holder = FlowColumn(stage).flatMap { column in tokens.contains { $0.column == column } ? nil : column }

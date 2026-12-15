@@ -57,6 +57,13 @@ struct BoardView: View {
                             .arrives(q.id)
                     }
                 }
+                if !board.discussing.isEmpty {
+                    SectionHeading("Being discussed", count: board.discussing.count)
+                    ForEach(board.discussing) { q in
+                        DiscussingRow(store: store, question: q, track: s.track(q.track))
+                            .arrives(q.id)
+                    }
+                }
                 if !board.queued.isEmpty {
                     SectionHeading("Answered, waiting to send", count: board.queued.count)
                     ForEach(board.queued) { q in
@@ -345,6 +352,32 @@ struct QueuedRow: View {
                 Text("Sent when its agent can take it").font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(1)
             }
             Spacer(minLength: Space.s)
+        }
+        .padding(.vertical, Space.xs)
+        .padding(.horizontal, Space.m)
+    }
+}
+
+/// A decision Emil took to Rex: its track is paused until he hands it back, here or by ending claude there.
+struct DiscussingRow: View {
+    var store: DeskStore
+    var question: Question
+    var track: Track?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Dot(color: Theme.question, hollow: true)
+                .frame(width: Space.l)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Theme.dotSize / 2 }
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text("\(question.id) \(track?.name ?? "Prism")").font(.body.weight(.medium)).lineLimit(1)
+                Text("In Rex\(question.discussingAt.map { " since " + $0.formatted(Theme.time) } ?? ""). The track is paused.")
+                    .font(.prismMeta).foregroundStyle(Theme.ink2).lineLimit(2)
+            }
+            Spacer(minLength: Space.s)
+            Button("Hand Back") { Task { await store.handBack(discussed: question) } }
+                .controlSize(.small)
+                .help("The track goes on from what you agreed. If you typed nothing, the decision is open again.")
         }
         .padding(.vertical, Space.xs)
         .padding(.horizontal, Space.m)
